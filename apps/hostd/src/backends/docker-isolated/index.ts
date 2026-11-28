@@ -56,7 +56,7 @@ export class DockerIsolatedBackend implements ComputeDriver {
       HostConfig: {
         Runtime: runtime, NetworkMode: this.opts.network ?? 'flotilla-internal', NanoCpus: Math.floor(spec.cpus * 1_000_000_000), Memory: memory, MemorySwap: memory, PidsLimit: 256,
         CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], Privileged: false, ReadonlyRootfs: true, Tmpfs: { '/tmp': 'rw,noexec,nosuid,size=256m' },
-        Mounts: [{ Type: 'volume', Source: volumeName(spec.id), Target: '/home/agent' }], RestartPolicy: { Name: 'unless-stopped' }
+        Mounts: [{ Type: 'volume', Source: volumeName(spec.id), Target: '/home/agent' }], StorageOpt: { size: `${spec.diskGb}G` }, RestartPolicy: { Name: 'unless-stopped' }
       },
       Labels: { 'flotilla.compute': '1', 'flotilla.computer': spec.id }
     };
@@ -92,7 +92,7 @@ export class DockerIsolatedBackend implements ComputeDriver {
   }
   async destroy(id: string, opts: { keepDisk?: boolean } = {}): Promise<{ destroyed: boolean }> {
     await this.container(id).remove({ force: true }).catch(() => undefined);
-    if (opts.keepDisk === false) await this.docker.removeVolume?.(volumeName(id));
+    if (opts.keepDisk === false) { if (!this.docker.removeVolume) throw new Error('disk removal unsupported by docker adapter'); await this.docker.removeVolume(volumeName(id)); }
     this.specs.delete(id);
     return { destroyed: true };
   }
