@@ -41,6 +41,7 @@ pub struct ShellModel {
     pub pending_g: bool,
     pub selected_thread_id: Option<String>,
     pub selected_approval_id: Option<String>,
+    pub selected_captain_id: Option<String>,
 }
 
 impl Default for ShellModel {
@@ -52,6 +53,7 @@ impl Default for ShellModel {
             pending_g: false,
             selected_thread_id: None,
             selected_approval_id: None,
+            selected_captain_id: None,
         }
     }
 }
@@ -168,13 +170,23 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
         .child(muted("Captains       +"));
     for captain in state.captains.values() {
         let count = crew_for(state, &captain.id).len();
-        side = side.child(nav_row(
-            "nav-captain",
-            format!("◧ {}  {count}", captain.title),
-            route == Route::Captain,
-            Route::Captain,
-            cx,
-        ));
+        let captain_id = captain.id.clone();
+        let click_id = captain.id.clone();
+        side = side.child(
+            row(
+                format!("◧ {}  {count}", captain.title),
+                route == Route::Captain,
+            )
+            .id(format!("nav-captain-{captain_id}"))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
+                    return;
+                }
+                this.model.selected_captain_id = Some(click_id.clone());
+                this.model.route = Route::Captain;
+                cx.notify();
+            })),
+        );
     }
     side.child(div().flex_1()).child(divider()).child(nav_row(
         "nav-settings",
@@ -276,9 +288,11 @@ pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>)
     body
 }
 
-pub fn captain_screen(state: &AppState) -> Div {
+pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Div {
     let needs = needs_you(state);
-    let captain = state.captains.values().next();
+    let captain = selected_id
+        .and_then(|id| state.captains.get(id))
+        .or_else(|| state.captains.values().next());
     let crew = captain.map(|x| crew_for(state, &x.id)).unwrap_or_default();
     let active = crew.iter().filter(|x| x.status == "running").count();
     let mut body = card()
@@ -331,7 +345,7 @@ pub fn captain_screen(state: &AppState) -> Div {
         };
         if !text_digest.is_empty() {
             body = body.child(divider()).child(text("Digest", tokens::TEXT_1));
-            for line in text_digest.lines().take(4) {
+            for line in text_digest.lines() {
                 body = body.child(muted(line.to_string()));
             }
         }
@@ -595,16 +609,16 @@ pub fn budget_screen(state: &AppState, model: &ShellModel) -> Div {
         .child(muted("[Raise cap…] [Stop thread]"))
 }
 
-fn context_pane(state: &AppState) -> Div {
+fn context_pane(state: &AppState, selected_captain_id: Option<&str>) -> Div {
     div()
         .w(px(360.0))
         .h_full()
         .bg(rgb(tokens::BG_PANEL))
         .border_color(rgb(tokens::LINE))
-        .child(captain_screen(state))
+        .child(captain_screen(state, selected_captain_id))
 }
 
-fn thread_workspace(state: &AppState) -> Div {
+fn thread_workspace(state: &AppState, model: &ShellModel) -> Div {
     div()
         .flex()
         .flex_1()
@@ -615,7 +629,7 @@ fn thread_workspace(state: &AppState) -> Div {
                 .flex_1()
                 .child(transcript_screen(state)),
         )
-        .child(context_pane(state))
+        .child(context_pane(state, model.selected_captain_id.as_deref()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -675,6 +689,12 @@ impl ShellView {
 
     fn select_need(&mut self, need: &Need) {
         self.model.selected_thread_id = Some(need.thread_id.clone());
+        self.model.selected_captain_id = self
+            .state
+            .threads
+            .get(&need.thread_id)
+            .and_then(|thread| thread.captain_id.clone())
+            .or_else(|| self.state.captains.keys().next().cloned());
         self.model.selected_approval_id =
             (need.kind == NeedKind::Approval).then(|| need.target_id.clone());
     }
@@ -1036,8 +1056,8 @@ impl Render for ShellView {
             Route::Connect => self.connect_view(false, cx),
             Route::SessionExpired => self.connect_view(true, cx),
             Route::Inbox => inbox_screen(&self.state, self.model.focus, cx),
-            Route::Captain => thread_workspace(&self.state),
-            Route::Thread => thread_workspace(&self.state),
+            Route::Captain => thread_workspace(&self.state, &self.model),
+            Route::Thread => thread_workspace(&self.state, &self.model),
             Route::Computer => computer_screen(false),
             Route::Settings => settings_screen(),
             Route::NewThread => start_screen(),

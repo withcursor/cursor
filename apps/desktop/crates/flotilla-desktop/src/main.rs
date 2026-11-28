@@ -16,8 +16,8 @@ fn fake_state() -> AppState {
     state.events.insert(
         "thr_1".into(),
         vec![
-            serde_json::from_value(serde_json::json!({"seq":1,"kind":"message","data":{"text":"I filed ACM-128 and split it across WEB-41, WEB-42 and WEB-43."}})).unwrap(),
-            serde_json::from_value(serde_json::json!({"seq":2,"kind":"status","data":{"text":"All 3 threads finished · evidence: test run, diff, 2 shots"}})).unwrap(),
+            serde_json::from_value(serde_json::json!({"seq":1,"kind":"message","text":"I filed ACM-128 and split it across WEB-41, WEB-42 and WEB-43."})).unwrap(),
+            serde_json::from_value(serde_json::json!({"seq":2,"kind":"status","text":"All 3 threads finished · evidence: test run, diff, 2 shots"})).unwrap(),
         ],
     );
     state.digests.insert(
