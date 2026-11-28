@@ -227,7 +227,7 @@ export class AutomationStore {
     if (!trig && !force) return this.recordSkipped(a, type, key, payload, idem, 'no matching trigger');
     if (!force && !conditionsMatch(a.conditions, payload)) return this.recordSkipped(a, type, key, payload, idem, 'conditions did not match');
     if (!force && a.runWhen) {
-      const ok = await (this.deps.gate ?? (async () => false))({ runWhen: a.runWhen, prompt: a.prompt, payload, model: a.gateModel });
+      const ok = await (this.deps.gate ?? (async () => false))({ runWhen: a.runWhen, prompt: a.prompt, payload: { ...payload, ownerId: a.ownerId }, model: a.gateModel });
       if (!ok) return this.recordSkipped(a, type, key, payload, idem, 'run_when gate rejected');
     }
     let threadId: string | null = null;

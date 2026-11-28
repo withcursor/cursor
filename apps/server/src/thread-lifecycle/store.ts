@@ -2,6 +2,7 @@ import pg from 'pg';
 import { ApiFailure } from '../api-platform/types.js';
 import { migrate } from '../db/migrate.js';
 import { EventStore, type Tx } from '../events/store.js';
+import { adapterTextClient, backgroundTitleGenerator, resolveBackground } from '../background-model/index.js';
 import { BULK_ACTIONS, TITLE_MAX, type BulkThreadAction, type OwnershipTransfer, type RegenerateWhen, type ThreadAction, type ThreadCost, type ThreadLifecycle, type ThreadSettings, type TitleGenerator } from './types.js';
 
 type Row = Record<string, any>;
@@ -186,7 +187,7 @@ export class ThreadLifecycleStore {
     const t = (await this.q('SELECT owner_id FROM threads WHERE id=$1', [threadId]))[0];
     const messages = (await this.q(`SELECT payload->>'text' AS text FROM events WHERE thread_id=$1 AND kind='user.message' ORDER BY seq DESC LIMIT 20`, [threadId])).map((r) => String(r.text ?? '')).reverse();
     const [org, me] = await Promise.all([this.settings('org', 'org'), this.settings('user', t.owner_id)]);
-    const title = clipTitle(await this.titles({ messages, instructions: [org.titleInstructions, me.titleInstructions].filter(Boolean) })) || clipTitle(await heuristicTitle({ messages, instructions: [] }));
+    const title = clipTitle(await this.titles({ messages, instructions: [org.titleInstructions, me.titleInstructions].filter(Boolean), userId: t.owner_id })) || clipTitle(await heuristicTitle({ messages, instructions: [] }));
     await this.emit(threadId, { action: 'title-regenerated', title, ...payload }, (tx) => tx.query(`UPDATE threads SET title=$2, title_source='auto', updated_at=now() WHERE id=$1`, [threadId, title]), source);
   }
 
@@ -246,6 +247,6 @@ export class ThreadLifecycleStore {
 const stores = new Map<string, ThreadLifecycleStore>();
 export function threadLifecycle(databaseUrl = process.env.DATABASE_URL ?? 'postgres://postgres@postgres:5432/flotilla'): ThreadLifecycleStore {
   let s = stores.get(databaseUrl);
-  if (!s) stores.set(databaseUrl, (s = new ThreadLifecycleStore(databaseUrl)));
+  if (!s) { stores.set(databaseUrl, (s = new ThreadLifecycleStore(databaseUrl))); s.titles = backgroundTitleGenerator(adapterTextClient, resolveBackground(databaseUrl), async (messages) => heuristicTitle({ messages, instructions: [] })); }
   return s;
 }

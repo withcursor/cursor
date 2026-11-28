@@ -3,7 +3,7 @@ import type { CostTotals, ThreadId, ThreadStatus, UserId } from '@flotilla/core/
 export const TITLE_MAX = 50;
 export type Visibility = 'private' | 'shared';
 export type RegenerateWhen = 'never' | 'first-message' | 'each-message';
-export type TitleGenerator = (input: { messages: string[]; instructions: string[] }) => Promise<string>;
+export type TitleGenerator = (input: { messages: string[]; instructions: string[]; userId?: string }) => Promise<string>;
 
 /** One viewer's projection of a thread: shared lifecycle state plus that viewer's membership and read state. */
 export interface ThreadLifecycle {
