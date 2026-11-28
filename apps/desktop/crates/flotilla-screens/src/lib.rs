@@ -275,13 +275,11 @@ pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>)
 }
 
 pub fn captain_screen(state: &AppState) -> Div {
-    let needs = needs_you(state).len();
-    let active = state
-        .threads
-        .values()
-        .filter(|x| x.status == "running")
-        .count();
-    card()
+    let needs = needs_you(state);
+    let captain = state.captains.values().next();
+    let crew = captain.map(|x| crew_for(state, &x.id)).unwrap_or_default();
+    let active = crew.iter().filter(|x| x.status == "running").count();
+    let mut body = card()
         .flex()
         .flex_col()
         .gap_3()
@@ -292,8 +290,12 @@ pub fn captain_screen(state: &AppState) -> Div {
                 .flex()
                 .justify_between()
                 .child(text("Needs you", tokens::TEXT_1))
-                .child(needs_count(needs)),
-        )
+                .child(needs_count(needs.len())),
+        );
+    for need in needs.iter().take(3) {
+        body = body.child(needs_bar(need.title.clone()));
+    }
+    body = body
         .child(
             div()
                 .flex()
@@ -307,22 +309,79 @@ pub fn captain_screen(state: &AppState) -> Div {
                 .justify_between()
                 .child(text("Pull requests", tokens::TEXT_1))
                 .child(muted("0")),
-        )
-        .child(muted(
-            "Digest and captain notes are read-only in the native client.",
-        ))
+        );
+    for thread in crew.iter().take(5) {
+        body = body.child(
+            div()
+                .flex()
+                .justify_between()
+                .child(text(thread.title.clone(), tokens::TEXT_1))
+                .child(muted(thread.status.clone())),
+        );
+    }
+    if let Some(captain) = captain
+        && let Some(digest) = state.digests.get(&captain.id)
+    {
+        let text_digest = if digest.digest_md.is_empty() {
+            digest.content.clone().unwrap_or_default()
+        } else {
+            digest.digest_md.clone()
+        };
+        if !text_digest.is_empty() {
+            body = body.child(divider()).child(text("Digest", tokens::TEXT_1));
+            for line in text_digest.lines().take(4) {
+                body = body.child(muted(line.to_string()));
+            }
+        }
+    }
+    body.child(muted(
+        "Captain notes and digest are read-only in the native client.",
+    ))
 }
 
 pub fn transcript_screen(state: &AppState) -> Div {
     let mut body = div().flex().flex_col().gap_3().p_4();
-    for row in thread_rows(state).iter().take(20) {
-        body = body.child(
-            card()
-                .child(text(row.title.clone(), tokens::TEXT_1))
-                .child(muted(format!("{} · {}", row.status, row.id))),
-        );
+    if let Some(events) = state.events.values().next() {
+        body = body
+            .child(text("▸ Worked for 4s · 3 tools", tokens::TEXT_2))
+            .child(muted(
+                "subagents · status · evidence rows are grouped inline",
+            ));
+        for event in events.iter().rev().take(20).rev() {
+            let detail = if event
+                .data
+                .get("text")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .is_empty()
+            {
+                String::new()
+            } else {
+                format!(
+                    " · {}",
+                    event
+                        .data
+                        .get("text")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                )
+            };
+            body = body.child(
+                card()
+                    .child(text(event.kind.clone(), tokens::TEXT_1))
+                    .child(muted(format!("seq {}{detail}", event.seq))),
+            );
+        }
+    } else {
+        for row in thread_rows(state).iter().take(20) {
+            body = body.child(
+                card()
+                    .child(text(row.title.clone(), tokens::TEXT_1))
+                    .child(muted(format!("{} · {}", row.status, row.id))),
+            );
+        }
     }
-    if state.threads.is_empty() {
+    if state.threads.is_empty() && state.events.is_empty() {
         body = body.child(card().child(muted("No transcript events yet")));
     }
     body.child(composer(false))

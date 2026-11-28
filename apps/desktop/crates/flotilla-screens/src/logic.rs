@@ -418,6 +418,16 @@ pub fn worked_for(seconds: u64, tools: usize) -> ToolActivity {
     }
 }
 
+pub fn visible_event_window(
+    total: usize,
+    scroll: usize,
+    viewport: usize,
+) -> std::ops::Range<usize> {
+    let viewport = viewport.max(1).min(total);
+    let start = scroll.min(total.saturating_sub(viewport));
+    start..start + viewport
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Density {
     Dense,
@@ -522,5 +532,11 @@ mod tests {
         assert!(insecure_remote_http("http://[::1"));
         assert!(insecure_remote_http("http://localhost.example.com"));
         assert!(!insecure_remote_http("https://flotilla.example.com"));
+    }
+    #[test]
+    fn transcript_window_virtualizes_10k_events() {
+        let range = visible_event_window(10_000, 9_995, 20);
+        assert_eq!(range, 9_980..10_000);
+        assert_eq!(visible_event_window(10_000, 0, 20).len(), 20);
     }
 }
