@@ -234,9 +234,10 @@ export class DriveStore {
     const current = await this.view(thread, runId); const base = mounted ?? current.mounts;
     const saved: DriveItem[] = []; const failed = new Map<string, DriveFailureCard>();
     for (const e of entries) {
-      const [, dir, ...rest] = e.name.split('/');
-      const m = current.mounts.find((x) => x.dir === `${MOUNT_ROOT}/${dir}`); if (!m?.writable || !rest.length) continue;
-      let path: string; try { path = parsePath(rest.join('/')); } catch { continue; }
+      const inDrive = e.name.split('/').slice(1).join('/');
+      const match = current.mounts.map((x) => ({ mount: x, prefix: rel(x.dir).replace(/^flotilla\/drive\//, '') })).filter((x) => inDrive.startsWith(`${x.prefix}/`)).sort((a, b) => b.prefix.length - a.prefix.length)[0];
+      const m = match?.mount; if (!m?.writable) continue;
+      let path: string; try { path = parsePath(inDrive.slice(match.prefix.length + 1)); } catch { continue; }
       const was = base.find((x) => x.dir === m.dir)?.files.find((f) => f.path === path);
       if (was?.sha256 === sha256(e.data)) continue;
       try { saved.push(await this.save(m.scope, path, e.data, { by: thread.id, source: 'agent', baseVersion: was?.version ?? 0 })); }

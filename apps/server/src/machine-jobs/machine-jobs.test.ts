@@ -88,7 +88,7 @@ it('CAPY-171/172: automation drive state persists between runs and machine_size 
   await expect(automations.create('usr_u13', 'prj_u13', { name: 'bad', prompt: 'x', triggers: [{ type: 'manual' }], machineSize: 'xlarge' })).rejects.toThrow(/machineSize/);
   const a = await automations.create('usr_u13', 'prj_u13', { name: 'stateful', prompt: 'use state', triggers: [{ type: 'manual' }], threadMode: 'standing', machineSize: 'medium', driveScope: { drive: 'automation', path: '/state' } });
   starts.length = 0;
-  machineOut = tar([{ name: 'drive/automation/state/value.txt', data: Buffer.from('written-in-run-1') }]);
+  machineOut = tar([{ name: `drive/automation/${a.id}/state/value.txt`, data: Buffer.from('written-in-run-1') }]);
   const first = await automations.trigger('usr_u13', a.id, {});
   await automationFinished(a.id);
   expect(first.threadId).toBeTruthy();
@@ -98,7 +98,12 @@ it('CAPY-171/172: automation drive state persists between runs and machine_size 
   await automations.trigger('usr_u13', a.id, {});
   await waitFor(`SELECT 1 FROM automation_runs WHERE automation_id=$1 AND status='completed'`, [a.id], 2);
   const names = copied.flatMap((buf) => untar(buf).map((e) => [e.name, e.data.toString('utf8')] as const));
-  expect(names).toContainEqual(['flotilla/drive/automation/state/value.txt', 'written-in-run-1']);
+  expect(names).toContainEqual([`flotilla/drive/automation/${a.id}/state/value.txt`, 'written-in-run-1']);
+  const other = await automations.create('usr_u13', 'prj_u13', { name: 'other', prompt: 'other state', triggers: [{ type: 'manual' }], threadMode: 'existing', existingThreadId: first.threadId, machineSize: 'small', driveScope: { drive: 'automation', path: '/state' } });
+  machineOut = tar([{ name: 'drive/automation/state/value.txt', data: Buffer.from('residue-from-previous-automation') }]);
+  await automations.trigger('usr_u13', other.id, {});
+  await automationFinished(other.id);
+  expect((await pool.query(`SELECT 1 FROM drive_items WHERE scope_kind='automation' AND scope_id=$1 AND path='state/value.txt'`, [other.id])).rows.length).toBe(0);
   machineOut = Buffer.alloc(0);
   const [automationThread] = (await pool.query('SELECT * FROM threads WHERE id=$1', [first.threadId])).rows;
   expect((await drive.view({ ...automationThread, owner_id: 'usr_other' })).mounts.some((m) => m.scope.kind === 'automation')).toBe(false);
