@@ -23,6 +23,11 @@
       "types": "./src/kernel/autofix.ts",
       "development": "./src/kernel/autofix.ts",
       "import": "./dist/kernel/autofix.js"
+    },
+    "./compute/*": {
+      "types": "./src/compute/*.ts",
+      "development": "./src/compute/*.ts",
+      "import": "./dist/compute/*.js"
     }
   },
   "scripts": {
