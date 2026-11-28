@@ -17,7 +17,7 @@ export class HostdComputeDriver implements ComputeDriver{
  constructor(private opts:{socketPath:string;tokenFile:string}){}
  private async call(verb:string,args:Record<string,unknown>={}):Promise<never>{
   const token=(await readFile(this.opts.tokenFile,'utf8')).trim();
-  return new Promise((resolve,reject)=>{const socket=connect(this.opts.socketPath);let raw='';socket.on('error',reject);socket.on('connect',()=>socket.end(`${JSON.stringify({token,verb,args})}\n`));socket.on('data',x=>{raw+=x.toString()});socket.on('close',()=>{try{const out=JSON.parse(raw.split('\n')[0]??'{}');if(!out.ok)reject(new Error(out.error??'hostd error'));else resolve(out.result)}catch(e){reject(e)}})});
+  return new Promise((resolve,reject)=>{const socket=connect(this.opts.socketPath);let raw='';socket.on('error',reject);socket.on('connect',()=>socket.write(`${JSON.stringify({token,verb,args})}\n`));socket.on('data',x=>{raw+=x.toString()});socket.on('data',()=>{try{const out=JSON.parse(raw.split('\n')[0]??'{}');socket.destroy();if(!out.ok)reject(new Error(out.error??'hostd error'));else resolve(out.result)}catch{/* incomplete response */}});socket.on('close',()=>{if(!raw)reject(new Error('hostd connection closed without a response'))})});
  }
  capacity(){return this.call('capacity')} create(spec:never){return this.call('create',spec as never)} start(id:string){return this.call('start',{id})} stop(id:string){return this.call('stop',{id})} snapshot(id:string){return this.call('snapshot',{id})} restore(id:string,snapshot:string){return this.call('restore',{id,snapshot})} recreate(id:string){return this.call('recreate',{id})} destroy(id:string,opts?:{keepDisk?:boolean}){return this.call('destroy',{id,keepDisk:opts?.keepDisk!==false})} transport(id:string){return this.call('transport',{id})} cdpEndpoint(id:string){return this.call('cdpEndpoint',{id})}
 }
@@ -43,10 +43,10 @@ export class ComputeSettingsService{
   const row=await this.allocation(captainId);if(!row)return{ok:false,state:'unknown',error:'computer allocation not found'};
   if(['destroy','recreate'].includes(action)){
    if(!input.approvalId)return this.approval(captainId,action);
-   const a=(await this.deps.pool.query(`SELECT state,detail FROM approvals WHERE id=$1 AND thread_id=$2`,[input.approvalId,captainId])).rows[0] as {state?:string;detail?:{kind?:string;action?:string}}|undefined;
-   if(a?.state!=='answered'||a.detail?.kind!=='compute-lifecycle'||a.detail.action!==action)return{ok:false,state:'unknown',error:'approval is not granted'};
+   const a=(await this.deps.pool.query(`SELECT state,detail,answer FROM approvals WHERE id=$1 AND thread_id=$2`,[input.approvalId,captainId])).rows[0] as {state?:string;detail?:{kind?:string;action?:string};answer?:{optionId?:string}}|undefined;
+   if(a?.state!=='answered'||a.detail?.kind!=='compute-lifecycle'||a.detail.action!==action||a.answer?.optionId!=='approve')return{ok:false,state:'unknown',error:'approval is not granted'};
   }
-  const computerId=String(row.computer_id??`cmp_${captainId}`);
+  const computerId=String(row.computer_id??`cmp-${captainId.toLowerCase().replace(/[^a-z0-9-]/g,'-').replace(/^[^a-z0-9]+/,'').slice(0,55)}`);
   try{
    const backend=this.deps.backend(String(row.backend??'docker-isolated'));if(!backend)return{ok:false,state:'unknown',error:'backend unavailable'};
    if(action==='start'){if(!row.computer_id)await backend.create({id:computerId,backend:'docker-isolated',cpus:Number(row.vcpus),memoryMb:Number(row.ram_mb),diskGb:Number(row.disk_gb),ownerCaptainId:captainId});await backend.start(computerId)}
