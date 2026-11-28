@@ -1,9 +1,5 @@
 # Native run progress
 
-## Next 3 actions
+Native implementation rows NATIVE-001 through NATIVE-022 are merged on `flotilla/p1`. Final implementation PR: #163. Final evidence: `docs/runlog/NATIVE-EXIT.md`, `docs/native/CAPY-B2-MAP.md`, and `docs/native/qa/`.
 
-1. Merge `native-03/04` client, fake server, and store PR #155.
-2. Merge the app-shell/native screen foundation branch after rebasing it onto that batch.
-3. Continue wave 2 with connect/sign-in, inbox, captain, and transcript hardening.
-
-Head: `4a21fd3`. Merged rows: NATIVE-001 (#152), NATIVE-002 (#153), NATIVE-005 (#154). Screenshot capture is `unverified (no GPU context)` after documented black Xvfb captures; no images are fabricated.
+Remaining work is mehdi-owned live/device validation and product decisions listed in `docs/runlog/NATIVE-EXIT.md`; `main` was not touched.
