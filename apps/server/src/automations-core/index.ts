@@ -4,6 +4,7 @@ import { Cron } from 'croner';
 import { ApiFailure } from '../api-platform/types.js';
 import { modelsCatalogStore } from '../models-catalog/store.js';
 import { fenceSource } from '../fencing/index.js';
+import { MACHINE_SIZES } from '../machines/machine-core.js';
 
 export type TriggerType = 'schedule' | 'github' | 'webhook' | 'manual';
 export interface AutomationTrigger { type: TriggerType; cron?: string; timezone?: string; event?: string; batch?: boolean; hmac?: boolean; since?: string }
@@ -42,6 +43,8 @@ const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 const id = (p: string) => `${p}_${randomUUID().replaceAll('-', '').slice(0, 20)}`;
 const iso = (v: unknown) => v instanceof Date ? v.toISOString() : String(v ?? '');
 
+const MACHINE_SIZE_NAMES = Object.keys(MACHINE_SIZES);
+const validMachineSize = (v: unknown): string => { const size = String(v ?? 'small'); if (!MACHINE_SIZE_NAMES.includes(size)) throw new ApiFailure('ValidationFailed', `machineSize must be one of ${MACHINE_SIZE_NAMES.join(', ')}`); return size; };
 const GITHUB_EVENTS = new Set(['pr-opened','pr-pushed','pr-merged','comment','review','label','check','branch-push','workflow_run']);
 function cronSet(field: string, min: number, max: number): Set<number> {
   const out = new Set<number>();
@@ -182,7 +185,7 @@ export class AutomationStore {
     const token = triggers.some((t) => t.type === 'webhook') ? randomUUID() + randomUUID() : null;
     const aid = id('aut');
     const [r] = await this.q(`INSERT INTO automations (id,project_id,owner_id,name,prompt,triggers,conditions,run_when,gate_model,model,thread_mode,existing_thread_id,webhook_hash,machine_size,max_runs_per_day,drive_scope)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`, [aid, projectId, userId, String(input.name), String(input.prompt), JSON.stringify(triggers), JSON.stringify(input.conditions ?? {}), input.runWhen == null ? null : String(input.runWhen), JSON.stringify(input.gateModel ?? { adapter: 'fake', model: 'fake-small' }), JSON.stringify(model), mode, mode === 'existing' ? String(input.existingThreadId) : null, token ? sha256(token) : null, String(input.machineSize ?? 'small'), maxRunsPerDay, JSON.stringify(driveScope)]);
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`, [aid, projectId, userId, String(input.name), String(input.prompt), JSON.stringify(triggers), JSON.stringify(input.conditions ?? {}), input.runWhen == null ? null : String(input.runWhen), JSON.stringify(input.gateModel ?? { adapter: 'fake', model: 'fake-small' }), JSON.stringify(model), mode, mode === 'existing' ? String(input.existingThreadId) : null, token ? sha256(token) : null, validMachineSize(input.machineSize ?? 'small'), maxRunsPerDay, JSON.stringify(driveScope)]);
     return toAutomation(r, token ?? undefined);
   }
   async list(userId: string, projectId: string, filter: { state?: unknown; createdBefore?: unknown; createdAfter?: unknown } = {}): Promise<Automation[]> {
@@ -208,8 +211,8 @@ export class AutomationStore {
     const tid = id('thr');
     const [project] = await q('SELECT visibility FROM projects WHERE id=$1', [a.projectId]);
     const visibility = a.threadMode === 'private' ? 'private' : String(project?.visibility ?? 'private');
-    await q(`INSERT INTO threads (id,code,project_id,role,owner_id,title,status,engine,budget,spent,visibility) VALUES ($1,'',$2,'thread',$3,$4,'idle',$5,$6,$7,$8)`,
-      [tid, a.projectId, a.ownerId, `Automation: ${a.name}`, JSON.stringify({ adapter: (a.model as Record<string, unknown>).adapter ?? 'fake', model: a.model.name, effort: null, connectionId: (a.model as Record<string, unknown>).connectionId ?? null }), JSON.stringify({ maxUsd: null, maxTokens: null, maxWallSec: null, scope: 'thread', onHit: 'pause-and-ask', warnAt: 0.8 }), JSON.stringify({ usd: 0, inputTokens: 0, outputTokens: 0, cacheTokens: 0, machineSec: 0 }), visibility]);
+    await q(`INSERT INTO threads (id,code,project_id,role,owner_id,title,status,engine,budget,spent,visibility,machine_size) VALUES ($1,$10,$2,'thread',$3,$4,'idle',$5,$6,$7,$8,$9)`,
+      [tid, a.projectId, a.ownerId, `Automation: ${a.name}`, JSON.stringify({ adapter: (a.model as Record<string, unknown>).adapter ?? 'fake', model: a.model.name, effort: null, connectionId: (a.model as Record<string, unknown>).connectionId ?? null }), JSON.stringify({ maxUsd: null, maxTokens: null, maxWallSec: null, scope: 'thread', onHit: 'pause-and-ask', warnAt: 0.8 }), JSON.stringify({ usd: 0, inputTokens: 0, outputTokens: 0, cacheTokens: 0, machineSec: 0 }), visibility, validMachineSize(a.machineSize), `FLO-A${tid.replace(/^thr_/, '').toUpperCase()}`]);
     if (a.threadMode === 'standing') await q('UPDATE automations SET standing_thread_id=$1,updated_at=now() WHERE id=$2', [tid, a.id]);
     return tid;
   }
@@ -302,7 +305,7 @@ export class AutomationStore {
     }
     if (input.conditions !== undefined) { if (!input.conditions || typeof input.conditions !== 'object' || Array.isArray(input.conditions)) throw new ApiFailure('ValidationFailed', 'conditions must be an object'); set('conditions', JSON.stringify(input.conditions)); }
     if (input.runWhen !== undefined) set('run_when', input.runWhen == null ? null : String(input.runWhen));
-    if (input.machineSize !== undefined) set('machine_size', String(input.machineSize));
+    if (input.machineSize !== undefined) set('machine_size', validMachineSize(input.machineSize));
     if (input.maxRunsPerDay !== undefined) { const n = input.maxRunsPerDay == null ? null : Number(input.maxRunsPerDay); if (n != null && (!Number.isInteger(n) || n < 1)) throw new ApiFailure('ValidationFailed', 'maxRunsPerDay must be a positive integer'); set('max_runs_per_day', n); }
     if (input.driveScope !== undefined) { if (!input.driveScope || typeof input.driveScope !== 'object' || Array.isArray(input.driveScope)) throw new ApiFailure('ValidationFailed', 'driveScope must be an object'); set('drive_scope', JSON.stringify(input.driveScope)); }
     if (!sets.length) return existing;

@@ -8,7 +8,7 @@ import { CARDS, DEFAULT_LIMITS, DriveFailure, MOUNT_MAX_BYTES, MOUNT_ROOT, parse
 
 type Row = Record<string, any>;
 type MountDriver = { copyIn?(id: string, dir: string, tar: Buffer): Promise<void>; copyOut?(id: string, path: string, maxBytes?: number): Promise<Buffer> };
-export type DriveRunCtx = { thread: Row; containerId: string; driver: unknown };
+export type DriveRunCtx = { thread: Row; runId?: string; containerId: string; driver: unknown };
 export interface DriveThreadView { mounts: DriveMount[]; instructions: { scope: DriveScope; path: string; sha256: string }[]; skills: { scope: DriveScope; name: string; path: string }[] }
 
 const toScope = (kind: string, id: string): DriveScope => kind === 'org' ? { kind } : kind === 'project-user' ? { kind, id: id.split(':')[0], userId: id.split(':')[1] } : { kind: kind as 'user', id };
@@ -168,7 +168,7 @@ export class DriveStore {
     return t;
   }
   /** Org, the owner's personal Drive, the project's and the owner's project+personal Drive, and a Captain's own Drive. */
-  async view(thread: Row): Promise<DriveThreadView> {
+  async view(thread: Row, runId?: string): Promise<DriveThreadView> {
     const owner = thread.owner_id as string;
     const admin = (await this.q('SELECT role FROM users WHERE id=$1', [owner]))[0]?.role === 'admin';
     const scopes: [DriveScope, boolean][] = [[{ kind: 'org' }, admin], [{ kind: 'user', id: owner }, true]];
@@ -177,6 +177,8 @@ export class DriveStore {
       scopes.push([{ kind: 'project', id: thread.project_id }, own], [{ kind: 'project-user', id: thread.project_id, userId: owner }, own]);
     }
     if (thread.role === 'captain') scopes.push([{ kind: 'captain', id: thread.id }, true]);
+    const [automationRun] = runId ? await this.q(`SELECT a.id, a.drive_scope FROM automation_runs ar JOIN automations a ON a.id=ar.automation_id JOIN thread_inbox ti ON ti.id=ar.output->>'inboxItemId' WHERE ar.thread_id=$1 AND ti.run_id=$2 ORDER BY ar.created_at DESC LIMIT 1`, [thread.id, runId]) : await this.q(`SELECT a.id, a.drive_scope FROM automation_runs ar JOIN automations a ON a.id=ar.automation_id WHERE ar.thread_id=$1 ORDER BY ar.created_at DESC LIMIT 1`, [thread.id]);
+    if (automationRun && typeof automationRun.drive_scope === 'object' && Object.keys(automationRun.drive_scope).length) scopes.push([{ kind: 'automation', id: automationRun.id }, true]);
     const out: DriveThreadView = { mounts: [], instructions: [], skills: [] };
     for (const [scope, writable] of scopes) {
       const dir = scopeDir(scope);
@@ -203,9 +205,9 @@ export class DriveStore {
     return { tars, skipped };
   }
   /** Copies the thread's Drives to `/run/flotilla/drive/<scope>` and returns the prompt note (AGENTS.md text, skills). A failure opens a card; the run continues. */
-  async mount({ thread, containerId, driver }: DriveRunCtx): Promise<string> {
+  async mount({ thread, runId, containerId, driver }: DriveRunCtx): Promise<string> {
     try {
-      const v = await this.view(thread);
+      const v = await this.view(thread, runId);
       const copyIn = (driver as MountDriver).copyIn; if (!copyIn) throw new Error('the machine driver cannot receive files');
       const { tars, skipped } = await this.archive(v.mounts, (m, p) => `${rel(m.dir)}/${p}`);
       for (const t of tars) await copyIn.call(driver, containerId, '/run', t);
@@ -223,13 +225,13 @@ export class DriveStore {
     }
   }
   /** Saves files the run created or changed in writable Drives as versions by the thread (autosave, no commit). Deletions are not synced. */
-  async writeBack({ thread, containerId, driver }: DriveRunCtx): Promise<DriveItem[]> {
+  async writeBack({ thread, runId, containerId, driver }: DriveRunCtx): Promise<DriveItem[]> {
     const copyOut = (driver as MountDriver).copyOut; if (!copyOut) return [];
     const mounted = this.mounted.get(containerId); this.mounted.delete(containerId);
     let entries: { name: string; data: Buffer }[];
     try { entries = untar(await copyOut.call(driver, containerId, MOUNT_ROOT, MOUNT_MAX_BYTES)); }
     catch (err) { if (mounted) await this.card(thread.id, CARDS.save_failed(`${MOUNT_ROOT}: ${(err as Error).message}`)).catch(() => undefined); return []; }
-    const current = await this.view(thread); const base = mounted ?? current.mounts;
+    const current = await this.view(thread, runId); const base = mounted ?? current.mounts;
     const saved: DriveItem[] = []; const failed = new Map<string, DriveFailureCard>();
     for (const e of entries) {
       const [, dir, ...rest] = e.name.split('/');
