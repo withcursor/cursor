@@ -2,7 +2,9 @@ pub mod logic;
 
 use flotilla_store::{AppState, Need, NeedKind, crew_for, needs_you, thread_rows};
 use flotilla_ui_kit::{button, divider, input_shell, meter, needs_bar, needs_count, tokens};
-use gpui::{Context, Div, Render, SharedString, Window, WindowOptions, div, prelude::*, px, rgb};
+use gpui::{
+    Context, Div, Render, SharedString, Stateful, Window, WindowOptions, div, prelude::*, px, rgb,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
@@ -80,7 +82,22 @@ fn card() -> Div {
         .p_3()
 }
 
-fn sidebar(state: &AppState, route: Route) -> Div {
+fn nav_row(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    active: bool,
+    target: Route,
+    cx: &mut Context<ShellView>,
+) -> Stateful<Div> {
+    row(label, active)
+        .id(id)
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.model.route = target;
+            cx.notify();
+        }))
+}
+
+fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
     let needs = needs_you(state).len();
     let mut side = div()
         .flex()
@@ -91,27 +108,55 @@ fn sidebar(state: &AppState, route: Route) -> Div {
         .bg(rgb(tokens::BG_SIDE))
         .border_color(rgb(tokens::LINE))
         .p_2()
-        .child(row("New thread    ⌘N", route == Route::NewThread))
-        .child(row(
+        .child(nav_row(
+            "nav-new-thread",
+            "New thread    ⌘N",
+            route == Route::NewThread,
+            Route::NewThread,
+            cx,
+        ))
+        .child(nav_row(
+            "nav-inbox",
             format!("Needs you      {needs}"),
             route == Route::Inbox,
+            Route::Inbox,
+            cx,
         ))
-        .child(row("Threads", route == Route::Thread))
-        .child(row("Pull requests", false))
+        .child(nav_row(
+            "nav-threads",
+            "Threads",
+            route == Route::Thread,
+            Route::Thread,
+            cx,
+        ))
+        .child(nav_row(
+            "nav-prs",
+            "Pull requests",
+            route == Route::Prs,
+            Route::Prs,
+            cx,
+        ))
         .child(row("Issues", false))
         .child(row("Automations", false))
         .child(divider())
         .child(muted("Captains       +"));
     for captain in state.captains.values() {
         let count = crew_for(state, &captain.id).len();
-        side = side.child(row(
+        side = side.child(nav_row(
+            "nav-captain",
             format!("◧ {}  {count}", captain.title),
             route == Route::Captain,
+            Route::Captain,
+            cx,
         ));
     }
-    side.child(div().flex_1())
-        .child(divider())
-        .child(row("you@host      ⚙", route == Route::Settings))
+    side.child(div().flex_1()).child(divider()).child(nav_row(
+        "nav-settings",
+        "you@host      ⚙",
+        route == Route::Settings,
+        Route::Settings,
+        cx,
+    ))
 }
 
 fn header(name: &'static str, used: f64, cap: f64, right: &'static str) -> Div {
@@ -403,7 +448,7 @@ pub struct ShellView {
 }
 
 impl Render for ShellView {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match self.model.route {
             Route::Inbox => inbox_screen(&self.state, self.model.focus),
             Route::Captain => thread_workspace(&self.state),
@@ -419,11 +464,27 @@ impl Render for ShellView {
             Route::Takeover => computer_screen(true),
         };
         div()
+            .id("shell-root")
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+                let key = event.keystroke.key.as_str();
+                let ctrl = event.keystroke.modifiers.control || event.keystroke.modifiers.alt;
+                let command = match (ctrl, key) {
+                    (true, "n") => "cmd+n",
+                    (true, "k") => "cmd+k",
+                    (false, "j") | (false, "down") => "j",
+                    (false, "k") | (false, "up") => "k",
+                    _ => "",
+                };
+                if !command.is_empty() {
+                    this.model = keypress(this.model.clone(), command);
+                    cx.notify();
+                }
+            }))
             .flex()
             .size_full()
             .bg(rgb(tokens::BG_APP))
             .text_color(rgb(tokens::TEXT_1))
-            .child(sidebar(&self.state, self.model.route))
+            .child(sidebar(&self.state, self.model.route, cx))
             .child(
                 div()
                     .flex()
