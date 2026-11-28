@@ -11,8 +11,8 @@ use gpui::{
 };
 
 use logic::{
-    default_session_file, insecure_remote_http, load_connection_credentials, parse_composer,
-    save_connection_credentials,
+    approval_actions, default_session_file, insecure_remote_http, load_connection_credentials,
+    parse_composer, save_connection_credentials,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -462,8 +462,8 @@ pub fn composer(approval: bool) -> Div {
         )
 }
 
-pub fn computer_screen(taken_over: bool) -> Div {
-    div()
+pub fn computer_screen(state: &AppState, taken_over: bool, cx: &mut Context<ShellView>) -> Div {
+    let mut body = div()
         .flex()
         .flex_col()
         .gap_3()
@@ -473,14 +473,30 @@ pub fn computer_screen(taken_over: bool) -> Div {
                 .flex()
                 .justify_between()
                 .child(title("Computer · Web"))
-                .child(button(if taken_over { "I'm done" } else { "Take over" })),
+                .child(
+                    button(if taken_over { "I'm done" } else { "Take over" })
+                        .id("computer-takeover")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.model.route = if taken_over {
+                                Route::Computer
+                            } else {
+                                Route::Takeover
+                            };
+                            cx.notify();
+                        })),
+                ),
         )
         .child(card().h(px(420.0)).child(muted(
             "frame (1280x800 scaled to fit; input mapped in native coordinates)",
-        )))
-        .child(muted(
-            "Native browser dialogs are not shown. Credentials are never shown to the agent.",
-        ))
+        )));
+    if !state.input_requests.is_empty() {
+        body = body.child(needs_bar(
+            "Credential needed — type it locally; it is never shown to the agent",
+        ));
+    }
+    body.child(muted(
+        "Native browser dialogs are not shown. Credentials are never shown to the agent.",
+    ))
 }
 
 pub fn diffs_screen() -> Div {
@@ -586,33 +602,51 @@ pub fn prs_screen() -> Div {
         .child(muted("Owned by the thread; read-only summary"))
 }
 
-pub fn approval_screen(state: &AppState, model: &ShellModel) -> Div {
+pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<ShellView>) -> Div {
     let approval = model
         .selected_approval_id
         .as_ref()
         .and_then(|id| state.approvals.get(id))
         .or_else(|| state.approvals.values().next());
     if let Some(approval) = approval {
-        let options = approval
-            .options
-            .iter()
-            .map(|x| format!("[{}]", x.label))
-            .collect::<Vec<_>>()
-            .join(" ");
-        card()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .m_4()
+        let mut options = div().flex().gap_2().flex_wrap();
+        let allowed = approval_actions(approval);
+        for (position, option) in approval.options.iter().enumerate() {
+            let lower = option.label.to_ascii_lowercase();
+            if lower.contains("always")
+                && !allowed.contains(&logic::ApprovalDecision::AlwaysProject)
+            {
+                continue;
+            }
+            let approval_id = approval.id.clone();
+            let option_id = option.id.clone();
+            options = options.child(
+                div()
+                    .id(format!("approval-option-{position}"))
+                    .px_2()
+                    .py_1()
+                    .rounded(px(4.0))
+                    .bg(rgb(tokens::BG_RAISED))
+                    .border_1()
+                    .border_color(rgb(tokens::LINE))
+                    .text_color(rgb(tokens::TEXT_1))
+                    .child(format!("{} {}", position + 1, option.label))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
+                    })),
+            );
+        }
+        card().flex().flex_col().gap_2().m_4()
             .child(needs_bar(approval.question.clone()))
-            .child(muted(format!("in {}", approval.thread_id)))
-            .child(text(options, tokens::TEXT_1))
+            .child(muted(format!("in {} · kind {}", approval.thread_id, approval.kind)))
+            .child(options)
+            .child(muted("Keyboard: press the option number. Sensitive sign-in actions are never offered as saved rules."))
     } else {
         div().p_4().child(composer(true))
     }
 }
 
-pub fn budget_screen(state: &AppState, model: &ShellModel) -> Div {
+pub fn budget_screen(state: &AppState, model: &ShellModel, cx: &mut Context<ShellView>) -> Div {
     let thread = model
         .selected_thread_id
         .as_ref()
@@ -626,6 +660,35 @@ pub fn budget_screen(state: &AppState, model: &ShellModel) -> Div {
             ))
         })
         .unwrap_or((0.0, 0.0));
+    let mut actions = div().flex().gap_2();
+    let budget_approval = thread.and_then(|thread| {
+        state.approvals.values().find(|approval| {
+            approval.thread_id == thread.id && approval.kind == "budget" && approval.state == "open"
+        })
+    });
+    if let Some(approval) = budget_approval {
+        for (position, option) in approval.options.iter().enumerate() {
+            let approval_id = approval.id.clone();
+            let option_id = option.id.clone();
+            actions = actions.child(
+                div()
+                    .id(format!("budget-action-{position}"))
+                    .px_2()
+                    .py_1()
+                    .rounded(px(4.0))
+                    .bg(rgb(tokens::BG_RAISED))
+                    .border_1()
+                    .border_color(rgb(tokens::LINE))
+                    .text_color(rgb(tokens::TEXT_1))
+                    .child(option.label.clone())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
+                    })),
+            );
+        }
+    } else {
+        actions = actions.child(muted("No open budget decision"));
+    }
     card()
         .flex()
         .flex_col()
@@ -634,15 +697,56 @@ pub fn budget_screen(state: &AppState, model: &ShellModel) -> Div {
         .child(title("Budget"))
         .child(muted(format!("${used:.2} of ${cap:.2} spent")))
         .child(meter(used, cap))
-        .child(muted("[Raise cap…] [Stop thread]"))
+        .child(actions)
+        .child(muted(
+            "The cap is a hard stop: the composer refuses further work until it is raised.",
+        ))
 }
 
-fn context_pane(state: &AppState, selected_captain_id: Option<&str>) -> Div {
+fn context_pane(
+    state: &AppState,
+    selected_captain_id: Option<&str>,
+    cx: &mut Context<ShellView>,
+) -> Div {
     div()
         .w(px(360.0))
         .h_full()
         .bg(rgb(tokens::BG_PANEL))
         .border_color(rgb(tokens::LINE))
+        .child(
+            div()
+                .flex()
+                .gap_2()
+                .p_2()
+                .child(div().id("tab-overview").child(muted("Overview")))
+                .child(
+                    div()
+                        .id("tab-diffs")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.model.route = Route::Diffs;
+                            cx.notify();
+                        }))
+                        .child(muted("Diffs")),
+                )
+                .child(
+                    div()
+                        .id("tab-files")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.model.route = Route::Files;
+                            cx.notify();
+                        }))
+                        .child(muted("Files")),
+                )
+                .child(
+                    div()
+                        .id("tab-prs")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.model.route = Route::Prs;
+                            cx.notify();
+                        }))
+                        .child(muted("PRs")),
+                ),
+        )
         .child(captain_screen(state, selected_captain_id))
 }
 
@@ -832,6 +936,38 @@ impl ShellView {
         .detach();
     }
 
+    fn answer_approval_direct(
+        &mut self,
+        approval_id: String,
+        option_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(client) = self.client.clone() else {
+            if let Some(approval) = self.state.approvals.get_mut(&approval_id) {
+                approval.state = format!("answered:{option_id}");
+            }
+            cx.notify();
+            return;
+        };
+        let state_approval_id = approval_id.clone();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { client.answer_approval(&approval_id, &option_id) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if result.is_ok()
+                    && let Some(approval) = this.state.approvals.get_mut(&state_approval_id)
+                {
+                    approval.state = "answered".into();
+                    this.model.route = Route::Inbox;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn interactive_composer(&self, cx: &mut Context<Self>) -> Div {
         let draft = parse_composer(&self.composer_input);
         let access = ["cloud", "local", "isolated"][self.composer_access];
@@ -987,6 +1123,20 @@ impl ShellView {
         }
         self.composer_images = 0;
         self.composer_error = None;
+        let budget_hit = self
+            .model
+            .selected_thread_id
+            .as_ref()
+            .and_then(|id| self.state.threads.get(id))
+            .and_then(|thread| Some((thread.spent.as_ref()?.usd, thread.budget.as_ref()?.max_usd?)))
+            .is_some_and(|(spent, cap)| spent >= cap);
+        if budget_hit && self.model.route == Route::Thread {
+            self.composer_error =
+                Some("Budget cap reached; raise the cap or stop the thread".into());
+            self.composer_input = raw_input;
+            cx.notify();
+            return;
+        }
         if let Some(client) = self.client.clone() {
             let route = self.model.route;
             let selected = if route == Route::Captain {
@@ -1086,6 +1236,7 @@ impl ShellView {
             .child(context_pane(
                 &self.state,
                 self.model.selected_captain_id.as_deref(),
+                cx,
             ))
     }
 
@@ -1346,15 +1497,15 @@ impl Render for ShellView {
             Route::Inbox => inbox_screen(&self.state, self.model.focus, cx),
             Route::Captain => self.thread_workspace_view(cx),
             Route::Thread => self.thread_workspace_view(cx),
-            Route::Computer => computer_screen(false),
+            Route::Computer => computer_screen(&self.state, false, cx),
             Route::Settings => settings_screen(),
             Route::NewThread => self.start_view(cx),
-            Route::Approval => approval_screen(&self.state, &self.model),
+            Route::Approval => approval_screen(&self.state, &self.model, cx),
             Route::Diffs => diffs_screen(),
             Route::Files => files_screen(),
             Route::Prs => prs_screen(),
-            Route::Budget => budget_screen(&self.state, &self.model),
-            Route::Takeover => computer_screen(true),
+            Route::Budget => budget_screen(&self.state, &self.model, cx),
+            Route::Takeover => computer_screen(&self.state, true, cx),
         };
         div()
             .id("shell-root")
@@ -1367,6 +1518,28 @@ impl Render for ShellView {
                     return;
                 }
                 let key = event.keystroke.key.as_str();
+                if this.model.route == Route::Approval
+                    && let Ok(index) = key.parse::<usize>()
+                    && index > 0
+                {
+                    let approval_id = this
+                        .model
+                        .selected_approval_id
+                        .clone()
+                        .or_else(|| this.state.approvals.keys().next().cloned());
+                    if let Some(approval_id) = approval_id
+                        && let Some(option) = this
+                            .state
+                            .approvals
+                            .get(&approval_id)
+                            .and_then(|approval| approval.options.get(index - 1))
+                            .cloned()
+                    {
+                        this.answer_approval_direct(approval_id, option.id, cx);
+                        cx.notify();
+                    }
+                    return;
+                }
                 let command_key =
                     event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
                 let command = match (command_key, key) {
