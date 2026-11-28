@@ -8,7 +8,10 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
-use logic::{default_session_file, insecure_remote_http, load_connection_credentials, save_connection_credentials};
+use logic::{
+    default_session_file, insecure_remote_http, load_connection_credentials,
+    save_connection_credentials,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
@@ -106,6 +109,9 @@ fn nav_row(
     row(label, active)
         .id(id)
         .on_click(cx.listener(move |this, _, _, cx| {
+            if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
+                return;
+            }
             this.model.route = target;
             cx.notify();
         }))
@@ -776,11 +782,7 @@ impl Render for ShellView {
         div()
             .id("shell-root")
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
-                if matches!(this.model.route, Route::Connect | Route::SessionExpired)
-                    && (this.server_focus.is_focused(window)
-                        || this.email_focus.is_focused(window)
-                        || this.password_focus.is_focused(window))
-                {
+                if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
                     return;
                 }
                 let key = event.keystroke.key.as_str();
