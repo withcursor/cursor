@@ -193,6 +193,28 @@ impl FlotillaClient {
             x => Err(ClientError::Http(x, redact_secret(&res.body))),
         }
     }
+
+    pub fn threads(&self) -> Result<Vec<flotilla_protocol::Thread>, ClientError> {
+        serde_json::from_value(self.get_json("/api/v1/threads")?)
+            .map_err(|e| ClientError::Json(e.to_string()))
+    }
+
+    pub fn captains(&self) -> Result<Vec<flotilla_protocol::Captain>, ClientError> {
+        let value = self.get_json("/api/v1/captains")?;
+        serde_json::from_value(value.get("items").cloned().unwrap_or(value))
+            .map_err(|e| ClientError::Json(e.to_string()))
+    }
+
+    pub fn approvals(&self) -> Result<Vec<flotilla_protocol::Approval>, ClientError> {
+        serde_json::from_value(self.get_json("/api/v1/approvals")?)
+            .map_err(|e| ClientError::Json(e.to_string()))
+    }
+
+    pub fn digest(&self, captain_id: &str) -> Result<flotilla_protocol::Digest, ClientError> {
+        serde_json::from_value(self.get_json(&format!("/api/v1/captains/{captain_id}/digest"))?)
+            .map_err(|e| ClientError::Json(e.to_string()))
+    }
+
     pub fn answer_approval(
         &self,
         approval_id: &str,
@@ -427,5 +449,16 @@ mod tests {
         let frame = socket.read_json().unwrap();
         assert_eq!(frame["type"], "frame");
         assert!(!frame.to_string().contains("enter"));
+    }
+    #[test]
+    fn typed_snapshot_endpoints() {
+        let server =
+            flotilla_fake::FakeServer::start(flotilla_fake::FakeScript::default()).unwrap();
+        let mut client = FlotillaClient::new(&server.url);
+        client.login("mehdi@example.test", "correct horse").unwrap();
+        assert_eq!(client.threads().unwrap()[0].id, "thr_1");
+        assert_eq!(client.captains().unwrap()[0].id, "cap_1");
+        assert_eq!(client.approvals().unwrap()[0].id, "apr_1");
+        assert_eq!(client.digest("cap_1").unwrap().captain_id, "cap_1");
     }
 }

@@ -100,6 +100,25 @@ impl FakeServer {
                                 &serde_json::to_string(&script.threads).unwrap(),
                                 "",
                             );
+                        } else if path == "/api/v1/captains" {
+                            response(
+                                &mut stream,
+                                "200 OK",
+                                "application/json",
+                                &format!(
+                                    r#"{{"items":{}}}"#,
+                                    serde_json::to_string(&script.captains).unwrap()
+                                ),
+                                "",
+                            );
+                        } else if path == "/api/v1/captains/cap_1/digest" {
+                            response(
+                                &mut stream,
+                                "200 OK",
+                                "application/json",
+                                r#"{"captainId":"cap_1","digestMd":"digest"}"#,
+                                "",
+                            );
                         } else if path == "/api/v1/approvals" {
                             response(
                                 &mut stream,
