@@ -3,6 +3,7 @@ import pg from 'pg';
 import { Cron } from 'croner';
 import { ApiFailure } from '../api-platform/types.js';
 import { modelsCatalogStore } from '../models-catalog/store.js';
+import { fenceSource } from '../fencing/index.js';
 
 export type TriggerType = 'schedule' | 'github' | 'webhook' | 'manual';
 export interface AutomationTrigger { type: TriggerType; cron?: string; timezone?: string; event?: string; batch?: boolean; hmac?: boolean; since?: string }
@@ -32,7 +33,7 @@ export function automationPrompt(prompt: string, payload: Record<string, unknown
   return Object.keys(context).length ? `${prompt}
 
 Trigger context:
-${JSON.stringify(context, null, 2)}` : prompt;
+${fenceSource('issue.body', JSON.stringify(context, null, 2))}` : prompt;
 }
 export type CancelAutomationRun = (input: { threadId: string | null; automationId: string; runId: string; inboxItemId?: string }) => Promise<void>;
 
@@ -341,6 +342,11 @@ export class AutomationStore {
     const a = await this.getOwned(userId, automationId);
     return this.insertRun(a, 'github', event, { ...payload, event }, typeof payload.idempotencyKey === 'string' ? payload.idempotencyKey : null);
   }
+  private async hasGithubAccess(ownerId: string, repo: string): Promise<boolean> {
+    if (!repo) return false;
+    const [row] = await this.q(`SELECT 1 FROM github_installations i JOIN github_accounts a ON a.id=i.account_id WHERE a.user_id=$1 AND a.revoked_at IS NULL AND i.revoked_at IS NULL AND i.verified_at IS NOT NULL AND EXISTS(SELECT 1 FROM jsonb_array_elements_text(i.repositories) x WHERE lower(x)=lower($2)) LIMIT 1`, [ownerId, repo]);
+    return Boolean(row);
+  }
   async githubEvent(event: string, body: Record<string, unknown>): Promise<AutomationRun[]> {
     const action = String(body.action ?? '');
     const mapped = event === 'pull_request' ? (action === 'opened' ? 'pr-opened' : action === 'synchronize' ? 'pr-pushed' : action === 'closed' && (body.pull_request as Row | undefined)?.merged === true ? 'pr-merged' : action === 'labeled' ? 'label' : null)
@@ -353,7 +359,7 @@ export class AutomationStore {
     const out: AutomationRun[] = [];
     for (const row of rows) {
       const a = toAutomation(row);
-      if (a.triggers.some((t) => t.type === 'github' && t.event === mapped)) out.push(await this.insertRun(a, 'github', mapped, payload, typeof body.delivery_id === 'string' ? String(body.delivery_id) : null));
+      if (a.triggers.some((t) => t.type === 'github' && t.event === mapped) && await this.hasGithubAccess(a.ownerId, typeof repo === 'string' ? repo : '')) out.push(await this.insertRun(a, 'github', mapped, payload, typeof body.delivery_id === 'string' ? String(body.delivery_id) : null));
     }
     return out;
   }
