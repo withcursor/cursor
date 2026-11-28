@@ -8,6 +8,7 @@ Restart=on-failure
 NoNewPrivileges=true
 PrivateTmp=true
 Environment=FLOTILLA_HOSTD_SOCKET=/run/flotilla/hostd.sock
+Environment=FLOTILLA_HOSTD_TOKEN_FILE=%h/.config/flotilla/hostd.token
 
 [Install]
 WantedBy=default.target

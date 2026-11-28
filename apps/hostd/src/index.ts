@@ -80,15 +80,13 @@ function tokenMatches(expected: string, got: string): boolean {
   const a = createHash('sha256').update(expected).digest(); const b = createHash('sha256').update(got).digest();
   return timingSafeEqual(a, b);
 }
-export function defaultSocketPath(): string {
-  return process.env.FLOTILLA_HOSTD_SOCKET ?? (process.env.XDG_RUNTIME_DIR ? `${process.env.XDG_RUNTIME_DIR}/flotilla-hostd.sock` : `/tmp/flotilla-hostd-${process.getuid?.() ?? 0}.sock`);
-}
+export function defaultSocketPath(): string { return process.env.FLOTILLA_HOSTD_SOCKET ?? '/run/flotilla/hostd.sock'; }
 export async function createHostdServer(opts: { socketPath?: string; tokenFile: string; dataDir?: string; driver?: ComputeDriver }): Promise<Server> {
   const expected = (await readFile(opts.tokenFile, 'utf8')).trim();
   if (!expected) throw new Error('empty hostd token');
   const driver = opts.driver ?? new FakeComputeBackend(opts.dataDir ?? '/data/flotilla-computers');
   const dataDir = opts.dataDir ?? '/data/flotilla-computers';
-  return createServer((socket: Socket) => {
+  const server = createServer((socket: Socket) => {
     let raw = '';
     let queue = Promise.resolve();
     socket.on('data', (buf) => {
@@ -105,6 +103,11 @@ export async function createHostdServer(opts: { socketPath?: string; tokenFile: 
         socket.write(`${JSON.stringify(out)}\n`);
       });
     });
-  }).listen(opts.socketPath ?? defaultSocketPath());
+  });
+  await new Promise<void>((resolveListen, rejectListen) => {
+    server.once('error', rejectListen);
+    server.listen(opts.socketPath ?? defaultSocketPath(), () => resolveListen());
+  });
+  return server;
 }
 export function newHostdToken(): string { return randomBytes(32).toString('base64url'); }
