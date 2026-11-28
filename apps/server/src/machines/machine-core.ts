@@ -225,9 +225,8 @@ export class MachineCore {
     const rows = await this.q(`SELECT l.*, EXISTS (SELECT 1 FROM previews p WHERE p.thread_id=l.thread_id AND p.awake_until > $1) held, (SELECT max(p.awake_until) FROM previews p WHERE p.thread_id=l.thread_id) preview_awake_until FROM machine_leases l WHERE l.state IN ('awake','sleeping')`, [this.at(now)]);
     for (const r of rows) {
       const v = view(r); const previewUntil = ms(r.preview_awake_until); const jobHeld = await this.hooks.heldAwake?.(r.thread_id).catch(() => false) ?? false;
-      const effective = { ...v, idleSince: v.idleSince === null ? null : Math.max(v.idleSince, previewUntil ?? 0) };
-      const step = nextStep(effective, this.cap, now, Boolean(r.held) || jobHeld);
-      if (step === 'sleep') await this.sleep(r, Math.min(now, Math.max(v.idleSince!, v.keepAwakeUntil ?? 0, previewUntil ?? 0) + this.cap.windDownMs));
+      const step = nextStep(v, this.cap, now, Boolean(r.held) || jobHeld);
+      if (step === 'sleep') await this.sleep(r, Math.min(now, Math.max(Math.max(v.idleSince!, v.keepAwakeUntil ?? 0) + this.cap.windDownMs, previewUntil ?? 0)));
       else if (step === 'warn') {
         await this.q('UPDATE machine_leases SET warned_at=$2 WHERE thread_id=$1', [r.thread_id, this.at(now)]);
         await this.hooks.emit?.(r.thread_id, { state: 'sleeping', warning: `machine will be deleted at ${new Date(v.sleptAt! + this.cap.deleteAfterMs).toISOString()}; wake it to keep it` }).catch(() => undefined);
@@ -246,6 +245,7 @@ export class MachineCore {
   private async sleep(r: Row, at: number): Promise<boolean> {
     const [won] = await this.q(`UPDATE machine_leases SET state='sleeping',container_id=NULL,holds=0,slept_at=$2,idle_since=NULL,keep_awake_until=NULL,warned_at=NULL,updated_at=$2 WHERE thread_id=$1 AND state='awake' AND holds=0 AND container_id=$3 AND idle_since IS NOT DISTINCT FROM $4 RETURNING thread_id`, [r.thread_id, this.at(at), r.container_id, r.idle_since]);
     if (!won) return false;
+    await this.q('UPDATE previews SET awake_since=NULL,awake_until=NULL WHERE thread_id=$1', [r.thread_id]);
     await this.dispose(r);
     const charge = machineCharge(r.size, Math.max(0, Math.round((at - r.awake_since.getTime()) / 1000)));
     await this.q(`UPDATE threads SET spent = spent || jsonb_build_object('usd', (spent->>'usd')::numeric + $2::numeric, 'machineSec', (spent->>'machineSec')::numeric + $3::numeric) WHERE id=$1`, [r.thread_id, charge.usd, charge.machineSec]);

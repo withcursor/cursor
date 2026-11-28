@@ -92,6 +92,9 @@ describe('preview lifecycle', () => {
     await pool.query(`UPDATE previews SET awake_until=$1 WHERE thread_id='thr_pv' AND port=3000`, [new Date(now + 60_000)]);
     expect((await open(url)).status).toBe(200);
     expect(await awakeUntil(3000)).toBe(T0 + 4 * 3_600_000);
+    now = T0 + 4 * 3_600_000 + 60_000;
+    expect((await open(url)).status).toBe(200);
+    expect(await awakeUntil(3000)).toBe(T0 + 4 * 3_600_000);
     machine.asleep = true;
     const asleep = await open(url);
     expect(asleep.status).toBe(503);

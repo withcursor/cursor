@@ -111,11 +111,10 @@ describe('machine core', () => {
     await pool.query('INSERT INTO previews (thread_id,port,awake_since,awake_until) VALUES ($1,3000,$2,$3)', [t, new Date(clock), new Date(clock + 3 * MIN)]);
     clock += 2 * MIN; await core.tick();
     expect((await lease(t)).state).toBe('awake');
-    clock += 2 * MIN; await core.tick();
-    expect((await lease(t)).state).toBe('awake');
     clock += MIN; await core.tick();
     expect((await lease(t)).state).toBe('sleeping');
-    expect((await pool.query('SELECT spent FROM threads WHERE id=$1', [t])).rows[0].spent.machineSec).toBe(6 * 60);
+    expect((await pool.query('SELECT spent FROM threads WHERE id=$1', [t])).rows[0].spent.machineSec).toBe(4 * 60);
+    expect((await pool.query('SELECT awake_until FROM previews WHERE thread_id=$1', [t])).rows[0].awake_until).toBeNull();
   });
   it('review: a machine held awake by a background job is billed through the actual sleep time', async () => {
     const t = await thread(null); let jobHeld = true;

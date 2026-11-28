@@ -9,7 +9,7 @@ const base = () => (process.env.FLOTILLA_PREVIEW_URL ?? `http://${process.env.FL
 export const previewUrl = (code: string, port: number) => `${base()}/p/${encodeURIComponent(code)}/${port}/`;
 
 export function keepAwake(now: number, since: Date | null, until: Date | null): { since: Date; until: Date } {
-  const start = !since || !until || until.getTime() <= now ? now : since.getTime();
+  const start = !since || !until ? now : since.getTime();
   return { since: new Date(start), until: new Date(Math.min(now + KEEP_AWAKE_MS, start + MAX_AWAKE_MS)) };
 }
 
