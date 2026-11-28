@@ -982,7 +982,7 @@ impl ShellView {
         let prompt = draft.text.clone();
         let raw_input = self.composer_input.clone();
         let mut input = std::mem::take(&mut self.composer_input);
-        if (self.composer_plan || draft.plan) && !input.trim_start().starts_with("/plan") {
+        if (self.composer_plan || draft.plan) && !input.trim_start().starts_with('/') {
             input = format!("/plan {}", input.trim_start());
         }
         self.composer_images = 0;
