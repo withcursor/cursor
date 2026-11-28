@@ -7,7 +7,7 @@ async function body(c: Context): Promise<Record<string, unknown>> {
   const max = 128 * 1024;
   if (Number(c.req.header('content-length') ?? 0) > max) throw new ApiFailure('PayloadTooLarge', 'background-model body exceeds 128 KB');
   const raw = await c.req.text();
-  if (raw.length > max) throw new ApiFailure('PayloadTooLarge', 'background-model body exceeds 128 KB');
+  if (Buffer.byteLength(raw, 'utf8') > max) throw new ApiFailure('PayloadTooLarge', 'background-model body exceeds 128 KB');
   try {
     const parsed = JSON.parse(raw || '{}') as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not object');
