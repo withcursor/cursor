@@ -92,7 +92,7 @@ Counted in `docs/plan/PARITY.md`: done 454, blocked 139, needs-human-login 24, n
 | unblock-13-machine-jobs | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/142 | machine job executor/keep-awake, automation Drive state, per-run machine size, failed-run output; see `docs/runlog/unblock-13.md` |
 | unblock-14-review-machine | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/147 | exact-head review checkout/agent, org-only review connections, read-only 4 GB machine; see `docs/runlog/unblock-14.md` |
 | unblock-15-env-pool-machine | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/148 | pool initialize/refresh/commands, Ask-to-set-up, WIP capture/push and failed-wake rebuild; see `docs/runlog/unblock-15.md` |
-| unblock-16-forks-side-chat | in PR | 1 |  | fork/side-chat workspace and fake-session copies, fresh fork summaries, passage actions; see `docs/runlog/unblock-16.md` |
+| unblock-16-forks-side-chat | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/149 | fork/side-chat workspace and fake-session copies, fresh fork summaries, passage actions; see `docs/runlog/unblock-16.md` |
 
 ## Next action
 
