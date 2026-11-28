@@ -17,7 +17,14 @@ export class HostdComputeDriver implements ComputeDriver{
  constructor(private opts:{socketPath:string;tokenFile:string}){}
  private async call(verb:string,args:Record<string,unknown>={}):Promise<never>{
   const token=(await readFile(this.opts.tokenFile,'utf8')).trim();
-  return new Promise((resolve,reject)=>{const socket=connect(this.opts.socketPath);let raw='';socket.on('error',reject);socket.on('connect',()=>socket.write(`${JSON.stringify({token,verb,args})}\n`));socket.on('data',x=>{raw+=x.toString()});socket.on('data',()=>{try{const out=JSON.parse(raw.split('\n')[0]??'{}');socket.destroy();if(!out.ok)reject(new Error(out.error??'hostd error'));else resolve(out.result)}catch{/* incomplete response */}});socket.on('close',()=>{if(!raw)reject(new Error('hostd connection closed without a response'))})});
+  return new Promise((resolve,reject)=>{
+   const socket=connect(this.opts.socketPath);let raw='';let settled=false;
+   const finish=(fn:()=>void)=>{if(!settled){settled=true;fn()}};
+   socket.on('error',err=>finish(()=>reject(err)));
+   socket.on('connect',()=>socket.write(`${JSON.stringify({token,verb,args})}\n`));
+   socket.on('data',x=>{raw+=x.toString();try{const out=JSON.parse(raw.split('\n')[0]??'{}');finish(()=>{socket.destroy();if(!out.ok)reject(new Error(out.error??'hostd error'));else resolve(out.result)})}catch{/* incomplete response chunk */}});
+   socket.on('close',()=>finish(()=>reject(new Error(raw?'hostd connection closed with a truncated response':'hostd connection closed without a response'))));
+  });
  }
  capacity(){return this.call('capacity')} create(spec:never){return this.call('create',spec as never)} start(id:string){return this.call('start',{id})} stop(id:string){return this.call('stop',{id})} snapshot(id:string){return this.call('snapshot',{id})} restore(id:string,snapshot:string){return this.call('restore',{id,snapshot})} recreate(id:string){return this.call('recreate',{id})} destroy(id:string,opts?:{keepDisk?:boolean}){return this.call('destroy',{id,keepDisk:opts?.keepDisk!==false})} transport(id:string){return this.call('transport',{id})} cdpEndpoint(id:string){return this.call('cdpEndpoint',{id})}
 }
