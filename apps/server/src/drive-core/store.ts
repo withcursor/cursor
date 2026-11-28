@@ -42,12 +42,12 @@ export class DriveStore {
   }
   private blob(sha: string) { return join(this.dir, sha.slice(0, 2), sha); }
 
-  /** Org: everyone reads, admins write. Personal: that user. Project, Project+personal, Captain: their owner. Automation: admins (automations have no owner yet). */
+  /** Org: everyone reads, admins write. Personal: that user. Project, Project+personal, Captain: their owner. Automation: its owner or admins. */
   async access(userId: string, scope: DriveScope, write = false): Promise<void> {
     const admin = (await this.q('SELECT role FROM users WHERE id=$1', [userId]))[0]?.role === 'admin';
     if (scope.kind === 'org') { if (write && !admin) throw new ApiFailure('Forbidden', 'only admins can change the organization Drive'); return; }
     const ok = scope.kind === 'user' ? scope.id === userId
-      : scope.kind === 'automation' ? admin
+      : scope.kind === 'automation' ? admin || !!(await this.q('SELECT 1 FROM automations WHERE id=$1 AND owner_id=$2', [scope.id, userId]))[0]
       : scope.kind === 'captain' ? !!(await this.q(`SELECT 1 FROM threads WHERE id=$1 AND owner_id=$2 AND role='captain'`, [scope.id, userId]))[0]
       : (scope.kind === 'project' || scope.userId === userId) && !!(await this.q('SELECT 1 FROM projects WHERE id=$1 AND owner_id=$2', [scope.id, userId]))[0];
     if (!ok) throw new ApiFailure('NotFound', 'drive not found');
@@ -177,8 +177,8 @@ export class DriveStore {
       scopes.push([{ kind: 'project', id: thread.project_id }, own], [{ kind: 'project-user', id: thread.project_id, userId: owner }, own]);
     }
     if (thread.role === 'captain') scopes.push([{ kind: 'captain', id: thread.id }, true]);
-    const [automationRun] = runId ? await this.q(`SELECT a.id, a.drive_scope FROM automation_runs ar JOIN automations a ON a.id=ar.automation_id JOIN thread_inbox ti ON ti.id=ar.output->>'inboxItemId' WHERE ar.thread_id=$1 AND ti.run_id=$2 ORDER BY ar.created_at DESC LIMIT 1`, [thread.id, runId]) : await this.q(`SELECT a.id, a.drive_scope FROM automation_runs ar JOIN automations a ON a.id=ar.automation_id WHERE ar.thread_id=$1 ORDER BY ar.created_at DESC LIMIT 1`, [thread.id]);
-    if (automationRun && typeof automationRun.drive_scope === 'object' && Object.keys(automationRun.drive_scope).length) scopes.push([{ kind: 'automation', id: automationRun.id }, true]);
+    const [automationRun] = runId ? await this.q(`SELECT a.id, a.owner_id, a.drive_scope FROM automation_runs ar JOIN automations a ON a.id=ar.automation_id JOIN thread_inbox ti ON ti.id=ar.output->>'inboxItemId' WHERE ar.thread_id=$1 AND ti.run_id=$2 ORDER BY ar.created_at DESC LIMIT 1`, [thread.id, runId]) : await this.q(`SELECT a.id, a.owner_id, a.drive_scope FROM automation_runs ar JOIN automations a ON a.id=ar.automation_id WHERE ar.thread_id=$1 ORDER BY ar.created_at DESC LIMIT 1`, [thread.id]);
+    if (automationRun && automationRun.owner_id === owner && typeof automationRun.drive_scope === 'object' && Object.keys(automationRun.drive_scope).length) scopes.push([{ kind: 'automation', id: automationRun.id }, true]);
     const out: DriveThreadView = { mounts: [], instructions: [], skills: [] };
     for (const [scope, writable] of scopes) {
       const dir = scopeDir(scope);

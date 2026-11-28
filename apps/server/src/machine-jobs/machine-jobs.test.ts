@@ -55,7 +55,7 @@ beforeAll(async () => {
   offs.push(onBeforeRun((ctx) => drive.mount(ctx)));
   offs.push(onAfterRun(async (ctx) => { await drive.writeBack(ctx); }));
   offs.push(onAfterRun(async ({ thread, runId, state }) => { await jobs.automationRunFinished({ threadId: String(thread.id), runId, state }).catch(() => undefined); }));
-  await pool.query(`INSERT INTO users (id,email,role) VALUES ('usr_u13','u13@x','admin')`);
+  await pool.query(`INSERT INTO users (id,email,role) VALUES ('usr_u13','u13@x','admin'),('usr_other','other@x','member')`);
   await pool.query(`INSERT INTO projects (id,owner_id,name,repo,trust,budget,machine_size) VALUES ('prj_u13','usr_u13','u13',NULL,'untrusted','{}','small')`);
 }, 60_000);
 afterAll(async () => { while (offs.length) offs.pop()!(); await runner?.drain(); await pool?.end(); await core?.pool.end(); await jobs?.pool.end(); await drive?.pool.end(); await environmentStore(url).pool.end(); await (automations as any)?.pool?.end(); if (dir) await rm(dir, { recursive: true, force: true }); if (container) await exec('docker', ['rm', '-f', container]).catch(() => undefined); });
@@ -100,6 +100,8 @@ it('CAPY-171/172: automation drive state persists between runs and machine_size 
   const names = copied.flatMap((buf) => untar(buf).map((e) => [e.name, e.data.toString('utf8')] as const));
   expect(names).toContainEqual(['flotilla/drive/automation/state/value.txt', 'written-in-run-1']);
   machineOut = Buffer.alloc(0);
+  const [automationThread] = (await pool.query('SELECT * FROM threads WHERE id=$1', [first.threadId])).rows;
+  expect((await drive.view({ ...automationThread, owner_id: 'usr_other' })).mounts.some((m) => m.scope.kind === 'automation')).toBe(false);
 }, 30_000);
 
 it('CAPY-175: a failed automation run keeps its thread and records final output and error', async () => {
