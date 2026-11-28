@@ -318,7 +318,10 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<D
     let crew = captain.map(|x| crew_for(state, &x.id)).unwrap_or_default();
     let active = crew.iter().filter(|x| x.status == "running").count();
     let mut body = card()
-        .id("captain-overview")
+        .id(format!(
+            "captain-overview-{}",
+            captain.map(|x| x.id.as_str()).unwrap_or("none")
+        ))
         .flex()
         .flex_col()
         .gap_3()
