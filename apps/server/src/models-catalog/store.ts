@@ -3,6 +3,7 @@ import pg from 'pg';
 import { claudeCodeAdapter } from '@flotilla/adapter-claude-code';
 import { codexAdapter } from '@flotilla/adapter-codex';
 import { fakeAdapter } from '@flotilla/adapter-fake';
+import { devinCliAdapter } from '@flotilla/adapter-devin-cli';
 import type { AgentAdapterManifest } from '@flotilla/core/types';
 import { migrate } from '../db/migrate.js';
 import { ApiFailure } from '../api-platform/types.js';
@@ -256,10 +257,14 @@ export function withConnectionKeys(vault: Pick<SecretsStore, 'mutate' | 'prepare
   };
 }
 
+export function adapterManifests(enabled = process.env.FLOTILLA_ADAPTER_DEVIN_CLI === '1'): AgentAdapterManifest[] {
+  const base = [fakeAdapter.manifest, claudeCodeAdapter.manifest, codexAdapter.manifest];
+  return enabled ? [...base, devinCliAdapter.manifest] : base;
+}
 const stores = new Map<string, ModelsCatalogStore>();
 export function modelsCatalogStore(databaseUrl = process.env.DATABASE_URL ?? 'postgres://postgres@postgres:5432/flotilla'): ModelsCatalogStore {
   let store = stores.get(databaseUrl);
-  if (!store) stores.set(databaseUrl, (store = new ModelsCatalogStore(databaseUrl, [fakeAdapter.manifest, claudeCodeAdapter.manifest, codexAdapter.manifest])));
+  if (!store) stores.set(databaseUrl, (store = new ModelsCatalogStore(databaseUrl, adapterManifests())));
   return store;
 }
 

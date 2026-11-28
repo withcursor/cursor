@@ -6,6 +6,7 @@ import Docker from 'dockerode';
 import { claudeCodeAdapter } from '@flotilla/adapter-claude-code';
 import { codexAdapter } from '@flotilla/adapter-codex';
 import { fakeAdapter } from '@flotilla/adapter-fake';
+import { devinCliAdapter } from '@flotilla/adapter-devin-cli';
 import { EventStore } from '../events/store.js';
 import { DockerMachineDriver } from '../machines/dockerDriver.js';
 import { ThreadRunner } from '../runner/runner.js';
@@ -14,9 +15,13 @@ import { mcpStore } from '../mcp/store.js';
 import { deviceExecutionStore } from './device-execution.route.js';
 import { modelPolicyApi, modelsCatalogStore, withConnectionKeys } from '../models-catalog/store.js';
 
+export function threadAdapterEntries(enabled = process.env.FLOTILLA_ADAPTER_DEVIN_CLI === '1'): Array<[string, AgentAdapter]> {
+  const base: Array<[string, AgentAdapter]> = [['fake', fakeAdapter], ['claude-code', claudeCodeAdapter], ['codex', codexAdapter]];
+  return enabled ? [...base, ['devin', devinCliAdapter]] : base;
+}
 let singleton: ThreadRunner | null = null;
 export function defaultRunner(): ThreadRunner {
-  singleton ??= new ThreadRunner({ store: new EventStore(process.env.DATABASE_URL ?? 'postgres://postgres@postgres:5432/flotilla'), driver: new DockerMachineDriver(new Docker()), adapters: new Map<string, AgentAdapter>([['fake', fakeAdapter], ['claude-code', claudeCodeAdapter], ['codex', codexAdapter]]), vault: withConnectionKeys(secretsStore()), resolveEngine: (user, engine) => modelsCatalogStore().resolve(user, engine), runOut: modelPolicyApi(), mcp: mcpStore(), machines: machineCore(), snapshots: snapshotStore() });
+  singleton ??= new ThreadRunner({ store: new EventStore(process.env.DATABASE_URL ?? 'postgres://postgres@postgres:5432/flotilla'), driver: new DockerMachineDriver(new Docker()), adapters: new Map<string, AgentAdapter>(threadAdapterEntries()), vault: withConnectionKeys(secretsStore()), resolveEngine: (user, engine) => modelsCatalogStore().resolve(user, engine), runOut: modelPolicyApi(), mcp: mcpStore(), machines: machineCore(), snapshots: snapshotStore() });
   return singleton;
 }
 function userId(c: unknown): string { return (c as { get(key: string): string }).get('userId'); }
