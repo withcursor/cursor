@@ -253,7 +253,7 @@ export class CaptainLifecycleStore {
 
   /** Durable scanner used by the unit module; positions make restart recovery deterministic. */
   async scanEvents(limit = 100): Promise<number> {
-    await this.pool.query(`INSERT INTO captain_lifecycle_state (captain_id,last_event_pos) SELECT c.thread_id,COALESCE((SELECT max(e.pos) FROM events e WHERE e.at<t.created_at),0) FROM captains c JOIN threads t ON t.id=c.thread_id ON CONFLICT DO NOTHING`);
+    await this.pool.query(`INSERT INTO captain_lifecycle_state (captain_id,last_event_pos) SELECT c.thread_id,COALESCE((SELECT max(e.pos) FROM events e WHERE e.at<c.created_at),0) FROM captains c JOIN threads t ON t.id=c.thread_id ON CONFLICT DO NOTHING`);
     const rows = await this.q(`SELECT e.id,e.pos,e.thread_id,e.run_id,e.kind,e.payload,e.source,t.role,t.crew_of,coalesce(t.crew_of,t.id) AS captain_id
       FROM events e JOIN threads t ON t.id=e.thread_id
       JOIN captain_lifecycle_state st ON st.captain_id=coalesce(t.crew_of,t.id) AND e.pos>st.last_event_pos
