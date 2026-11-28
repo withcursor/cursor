@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import type { CaptainToolService } from './service.js';
 import { agentToolNames, agentToolSchemas } from '../../agent-tools/index.js';
 export type McpEndpoint = { call(token: string | undefined, name: string, args: Record<string, unknown>): Promise<{ status: number; body: unknown }>; tools?(): Array<{ name: string; description: string; inputSchema: unknown }> };
+
 export function createCaptainToolsServer(service: CaptainToolService, endpoints: Record<string, McpEndpoint> = {}) {
   return createServer((req, res) => { void (async () => {
     const path = req.url ?? '';
@@ -21,7 +22,7 @@ export function createCaptainToolsServer(service: CaptainToolService, endpoints:
       if (rpc.method === 'tools/list') { const issue={type:'object',properties:{title:{type:'string'},body:{type:'string'},assigneeId:{type:'string'},labelIds:{type:'array',items:{type:'string'}},dueDate:{type:'string'}}};const schemas:Record<string,unknown>={...agentToolSchemas,'issue.file':{...issue,required:['title']},'issue.update':{...issue,properties:{...issue.properties,issueId:{type:'string'},stateId:{type:'string'}},required:['issueId']},'issue.close':{type:'object',properties:{issueId:{type:'string'}},required:['issueId']}};const tools=['issue.file','issue.update','issue.close',...agentToolNames,'crew.start','crew.message','crew.release','digest.write','ask.human'].map((name)=>({name,description:name,inputSchema:schemas[name]??{type:'object',properties:{}}})); res.writeHead(200,{'content-type':'application/json'}); res.end(JSON.stringify({jsonrpc:'2.0',id:rpc.id,result:{tools}})); return; }
       if (rpc.method !== 'tools/call') { res.writeHead(400); res.end(); return; }
       const out = await endpoint.call(auth, String(rpc.params?.name ?? ''), rpc.params?.arguments ?? {});
-      if(out.status===401){res.writeHead(401,{'content-type':'application/json'});res.end(JSON.stringify(out.body));return} res.writeHead(200,{'content-type':'application/json'}); res.end(JSON.stringify(out.status===200?{jsonrpc:'2.0',id:rpc.id,result:out.body}:{jsonrpc:'2.0',id:rpc.id,result:{content:[{type:'text',text:JSON.stringify(out.body)}],isError:true}}));
+      if(out.status===401){res.writeHead(401,{'content-type':'application/json'});res.end(JSON.stringify(out.body));return} res.writeHead(200,{'content-type':'application/json'}); res.end(JSON.stringify(out.status===200?{jsonrpc:'2.0',id:rpc.id,result:(out.body as {content?: unknown})?.content?out.body:{content:[{type:'text',text:JSON.stringify(out.body)}]}}:{jsonrpc:'2.0',id:rpc.id,result:{content:[{type:'text',text:JSON.stringify(out.body)}],isError:true}}));
     } catch { res.writeHead(500); res.end(); }
   })(); });
 }

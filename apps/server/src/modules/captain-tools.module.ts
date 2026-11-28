@@ -5,6 +5,9 @@ import { setRunTokenService } from '../captain/tools/registry.js';
 import { CaptainToolService } from '../captain/tools/service.js';
 import { createCaptainToolsServer } from '../captain/tools/http.js';
 import { MemoryV2Service } from '../memory-v2/index.js';
+import { SkillCaptureService } from '../skill-capture/index.js';
+import { DriveStore } from '../drive-core/store.js';
+import { SkillStore } from '../skills/store.js';
 import { ComputerService, DockerComputerDriver } from '../computer/index.js';
 import { ActionGateService } from '../action-gate/index.js';
 import { CdpWebSocketDriver, ComputerProxyService } from '../computer-proxy/index.js';
@@ -14,18 +17,22 @@ import { environmentStore } from '../environments/store.js';
 import { mcpStore } from '../mcp/store.js';
 import { subagentCore } from '../subagent-core/store.js';
 import { modelsCatalogStore } from '../models-catalog/store.js';
+
 export default { name:'captain-tools', async start(){
  if(process.env.FLOTILLA_CAPTAIN_TOOLS==='0')return async()=>undefined;
  const tokens=new RunTokenService();setRunTokenService(tokens);
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL??'postgres://postgres@postgres:5432/flotilla'});
  const service=new CaptainToolService({pool,tokens,runner:defaultRunner(),environments:environmentStore(),mcp:mcpStore(),subagents:subagentCore(),resolveEngine:(user,engine)=>modelsCatalogStore().resolve(user,engine)});
  const memory=new MemoryV2Service({pool,tokens});
- const endpoints:Record<string,{call(token:string|undefined,name:string,args:Record<string,unknown>):Promise<{status:number;body:unknown}>;tools?():Array<{name:string;description:string;inputSchema:unknown}>}>={memory};
+ const dburl=process.env.DATABASE_URL??'postgres://postgres@postgres:5432/flotilla';
+ const skillCapture=new SkillCaptureService({pool,tokens,drive:new DriveStore(dburl),skills:new SkillStore(dburl)});
+ const endpoints:Record<string,{call(token:string|undefined,name:string,args:Record<string,unknown>):Promise<{status:number;body:unknown}>;tools?():Array<{name:string;description:string;inputSchema:unknown}>}>={memory,skills:skillCapture};
  let computerProxy:ComputerProxyService|undefined;let computerSvc:ComputerService|undefined;
  if(process.env.FLOTILLA_COMPUTER_CDP_URL&&process.env.FLOTILLA_COMPUTER_OWNER_ID){computerSvc=new ComputerService({pool,driver:new DockerComputerDriver(new Docker())});computerProxy=new ComputerProxyService({tokens,computer:computerSvc,gate:new ActionGateService(pool),cdp:new CdpWebSocketDriver(process.env.FLOTILLA_COMPUTER_CDP_URL),ownerId:process.env.FLOTILLA_COMPUTER_OWNER_ID});endpoints.computer=computerProxy}
  const server=createCaptainToolsServer(service,endpoints);server.listen(8082);
  const offPrompt=onBeforePrompt(async (input)=>{
   if(input.thread.role!=='captain')return input.prompt;
+  await skillCapture.syncApprovals(String(input.thread.owner_id)).catch(()=>({mounted:[],denied:[]}));
   const captain=await memory.list({scope:'captain',subjectId:String(input.thread.id),captainId:String(input.thread.id),query:input.text});
   const shared=input.thread.visibility==='shared'?{items:[]}:await memory.list({scope:'user',subjectId:String(input.thread.owner_id),query:input.text});
   const items=[...captain.items,...shared.items];
