@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use logic::{
-    default_session_file, insecure_remote_http, load_connection_credentials,
+    default_session_file, insecure_remote_http, load_connection_credentials, parse_composer,
     save_connection_credentials,
 };
 
@@ -428,7 +428,7 @@ pub fn transcript_screen(state: &AppState) -> Div {
     if state.threads.is_empty() && state.events.is_empty() {
         body = body.child(card().child(muted("No transcript events yet")));
     }
-    body.child(composer(false))
+    body
 }
 
 pub fn composer(approval: bool) -> Div {
@@ -646,20 +646,6 @@ fn context_pane(state: &AppState, selected_captain_id: Option<&str>) -> Div {
         .child(captain_screen(state, selected_captain_id))
 }
 
-fn thread_workspace(state: &AppState, model: &ShellModel) -> Div {
-    div()
-        .flex()
-        .flex_1()
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .child(transcript_screen(state)),
-        )
-        .child(context_pane(state, model.selected_captain_id.as_deref()))
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ConnectField {
     Server,
@@ -678,6 +664,13 @@ pub struct ShellView {
     connect_error: Option<String>,
     connecting: bool,
     shell_focus: FocusHandle,
+    composer_focus: FocusHandle,
+    composer_input: String,
+    composer_plan: bool,
+    composer_access: usize,
+    composer_effort: usize,
+    composer_images: usize,
+    composer_error: Option<String>,
     server_focus: FocusHandle,
     email_focus: FocusHandle,
     password_focus: FocusHandle,
@@ -704,6 +697,13 @@ impl ShellView {
             connect_error: None,
             connecting: false,
             shell_focus: cx.focus_handle(),
+            composer_focus: cx.focus_handle(),
+            composer_input: std::env::var("FLOTILLA_COMPOSER_INPUT").unwrap_or_default(),
+            composer_plan: false,
+            composer_access: 0,
+            composer_effort: 1,
+            composer_images: 0,
+            composer_error: None,
             server_focus: cx.focus_handle(),
             email_focus: cx.focus_handle(),
             password_focus: cx.focus_handle(),
@@ -830,6 +830,269 @@ impl ShellView {
             });
         })
         .detach();
+    }
+
+    fn interactive_composer(&self, cx: &mut Context<Self>) -> Div {
+        let draft = parse_composer(&self.composer_input);
+        let access = ["cloud", "local", "isolated"][self.composer_access];
+        let effort = ["low", "med", "high"][self.composer_effort];
+        let input = div()
+            .id("composer-input")
+            .track_focus(&self.composer_focus)
+            .px_2()
+            .py_2()
+            .rounded(px(8.0))
+            .bg(rgb(tokens::BG_APP))
+            .on_click(cx.listener(|this, _, window, cx| {
+                let focus = this.composer_focus.clone();
+                window.focus(&focus, cx);
+                cx.notify();
+            }))
+            .on_key_down(
+                cx.listener(|this, event: &gpui::KeyDownEvent, _window, cx| {
+                    let key = event.keystroke.key.as_str();
+                    let command =
+                        event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                    if key == "backspace" {
+                        this.composer_input.pop();
+                    } else if key == "enter" {
+                        if event.keystroke.modifiers.shift {
+                            this.composer_input.push('\n');
+                        } else {
+                            this.submit_composer(cx);
+                        }
+                    } else if key == "v" && command {
+                        if let Some(item) = cx.read_from_clipboard() {
+                            for entry in item.entries {
+                                match entry {
+                                    gpui::ClipboardEntry::String(text) => {
+                                        this.composer_input.push_str(&text.text)
+                                    }
+                                    gpui::ClipboardEntry::Image(_) => {
+                                        this.composer_images += 1;
+                                        this.composer_input.push_str(" [image]");
+                                    }
+                                    gpui::ClipboardEntry::ExternalPaths(paths) => {
+                                        for path in &paths.0 {
+                                            this.composer_input
+                                                .push_str(&format!(" @{}", path.display()));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if let Some(text) = event.keystroke.key_char.as_ref()
+                        && !command
+                    {
+                        this.composer_input.push_str(text);
+                    }
+                    cx.notify();
+                }),
+            )
+            .text_color(rgb(if self.composer_input.is_empty() {
+                tokens::TEXT_3
+            } else {
+                tokens::TEXT_1
+            }))
+            .child(if self.composer_input.is_empty() {
+                SharedString::from("Message or describe the outcome…")
+            } else {
+                SharedString::from(self.composer_input.clone())
+            });
+        let strip = div()
+            .flex()
+            .justify_between()
+            .child(muted(format!(
+                "@{} files{}  access {access}",
+                draft.files.len(),
+                if self.composer_images > 0 {
+                    format!(" · {} image", self.composer_images)
+                } else {
+                    String::new()
+                }
+            )))
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .id("composer-plan")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.composer_plan = !this.composer_plan;
+                                cx.notify();
+                            }))
+                            .child(muted(
+                                if self.composer_plan
+                                    || draft.plan
+                                    || draft.command.as_deref() == Some("plan")
+                                {
+                                    "Plan on"
+                                } else {
+                                    "Plan off"
+                                },
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id("composer-access")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.composer_access = (this.composer_access + 1) % 3;
+                                cx.notify();
+                            }))
+                            .child(muted(format!("{access} ▾"))),
+                    )
+                    .child(
+                        div()
+                            .id("composer-effort")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.composer_effort = (this.composer_effort + 1) % 3;
+                                cx.notify();
+                            }))
+                            .child(muted(format!("{} · {effort} ▾ ↑", draft.model))),
+                    ),
+            );
+        let mut out = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .rounded(px(14.0))
+            .bg(rgb(tokens::BG_RAISED))
+            .border_1()
+            .border_color(rgb(tokens::LINE))
+            .p_2()
+            .child(input)
+            .child(strip);
+        if let Some(error) = &self.composer_error {
+            out = out.child(muted(format!("Composer error: {error}")));
+        }
+        out
+    }
+
+    fn submit_composer(&mut self, cx: &mut Context<Self>) {
+        let mut draft = parse_composer(&self.composer_input);
+        if self.composer_plan {
+            draft.plan = true;
+        }
+        draft.effort = ["low", "med", "high"][self.composer_effort].into();
+        draft.access = ["cloud", "local", "isolated"][self.composer_access].into();
+        if draft.text.trim().is_empty() && draft.command.is_none() {
+            return;
+        }
+        let prompt = draft.text.clone();
+        let raw_input = self.composer_input.clone();
+        let mut input = std::mem::take(&mut self.composer_input);
+        let trimmed = input.trim_start();
+        let first_word = trimmed.split_whitespace().next().unwrap_or("");
+        let explicit_command = matches!(
+            first_word,
+            "/plan" | "/btw" | "/side" | "/fork" | "/fork-summary" | "/wait" | "/continue"
+        );
+        if (self.composer_plan || draft.plan) && !explicit_command {
+            input = format!("/plan {}", trimmed);
+        }
+        self.composer_images = 0;
+        self.composer_error = None;
+        if let Some(client) = self.client.clone() {
+            let route = self.model.route;
+            let selected = if route == Route::Captain {
+                self.model.selected_captain_id.clone()
+            } else {
+                self.model.selected_thread_id.clone()
+            }
+            .or_else(|| self.state.threads.keys().next().cloned());
+            cx.spawn(async move |this, cx| {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move {
+                        if route == Route::NewThread || selected.is_none() {
+                            client
+                                .create_thread(
+                                    &prompt,
+                                    &input,
+                                    &draft.model,
+                                    &draft.effort,
+                                    &draft.access,
+                                )
+                                .map(Some)
+                        } else {
+                            if let Some(thread_id) = selected {
+                                client.message_thread(
+                                    &thread_id,
+                                    &input,
+                                    if draft.command.is_some() {
+                                        "steer"
+                                    } else {
+                                        "queue"
+                                    },
+                                )?;
+                            }
+                            Ok(None)
+                        }
+                    })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    match result {
+                        Ok(Some(thread)) => {
+                            this.model.selected_thread_id = Some(thread.id.clone());
+                            this.state.threads.insert(thread.id.clone(), thread);
+                            this.model.route = Route::Thread;
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            this.composer_error = Some(error.to_string());
+                            this.composer_input = raw_input.clone();
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        } else if self.model.route == Route::NewThread
+            && let Ok(thread) = serde_json::from_value::<flotilla_protocol::Thread>(
+                serde_json::json!({"id":"thr_local","title":if prompt.is_empty(){"Untitled native thread".to_string()}else{prompt.chars().take(48).collect::<String>()},"status":"queued"}),
+            )
+        {
+            self.model.selected_thread_id = Some(thread.id.clone());
+            self.state.threads.insert(thread.id.clone(), thread);
+            self.model.route = Route::Thread;
+        }
+    }
+
+    fn start_view(&self, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap_6()
+            .size_full()
+            .p_8()
+            .child(
+                div()
+                    .text_2xl()
+                    .text_color(rgb(tokens::TEXT_1))
+                    .child("What should we build?"),
+            )
+            .child(div().w(px(720.0)).child(self.interactive_composer(cx)))
+    }
+
+    fn thread_workspace_view(&self, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_1()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .child(transcript_screen(&self.state))
+                    .child(div().p_4().child(self.interactive_composer(cx))),
+            )
+            .child(context_pane(
+                &self.state,
+                self.model.selected_captain_id.as_deref(),
+            ))
     }
 
     fn focus_for(&self, field: ConnectField) -> &FocusHandle {
@@ -1068,7 +1331,11 @@ impl Render for ShellView {
             self.model.focus = self.model.focus_count - 1;
         }
         if !matches!(self.model.route, Route::Connect | Route::SessionExpired) {
-            let focus = self.shell_focus.clone();
+            let focus = if matches!(self.model.route, Route::NewThread | Route::Thread) {
+                self.composer_focus.clone()
+            } else {
+                self.shell_focus.clone()
+            };
             window.focus(&focus, cx);
         }
         if matches!(self.model.route, Route::Connect | Route::SessionExpired)
@@ -1083,11 +1350,11 @@ impl Render for ShellView {
             Route::Connect => self.connect_view(false, cx),
             Route::SessionExpired => self.connect_view(true, cx),
             Route::Inbox => inbox_screen(&self.state, self.model.focus, cx),
-            Route::Captain => thread_workspace(&self.state, &self.model),
-            Route::Thread => thread_workspace(&self.state, &self.model),
+            Route::Captain => self.thread_workspace_view(cx),
+            Route::Thread => self.thread_workspace_view(cx),
             Route::Computer => computer_screen(false),
             Route::Settings => settings_screen(),
-            Route::NewThread => start_screen(),
+            Route::NewThread => self.start_view(cx),
             Route::Approval => approval_screen(&self.state, &self.model),
             Route::Diffs => diffs_screen(),
             Route::Files => files_screen(),
@@ -1098,35 +1365,36 @@ impl Render for ShellView {
         div()
             .id("shell-root")
             .track_focus(&self.shell_focus)
-            .on_key_down(
-                cx.listener(|this, event: &gpui::KeyDownEvent, _window, cx| {
-                    if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
-                        return;
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                if this.composer_focus.is_focused(window) {
+                    return;
+                }
+                if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
+                    return;
+                }
+                let key = event.keystroke.key.as_str();
+                let command_key =
+                    event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                let command = match (command_key, key) {
+                    (true, "n") => "cmd+n",
+                    (true, "k") => "cmd+k",
+                    (false, "j") | (false, "down") => "j",
+                    (false, "k") | (false, "up") => "k",
+                    (false, "g") => "g",
+                    (false, "i") => "i",
+                    (false, "enter") => "enter",
+                    (false, "a") => "a",
+                    (false, "x") => "x",
+                    _ => "",
+                };
+                if !command.is_empty() {
+                    if matches!(command, "enter" | "a" | "x") && this.inbox_key(command, cx) {
+                    } else {
+                        this.model = keypress(this.model.clone(), command);
                     }
-                    let key = event.keystroke.key.as_str();
-                    let command_key =
-                        event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
-                    let command = match (command_key, key) {
-                        (true, "n") => "cmd+n",
-                        (true, "k") => "cmd+k",
-                        (false, "j") | (false, "down") => "j",
-                        (false, "k") | (false, "up") => "k",
-                        (false, "g") => "g",
-                        (false, "i") => "i",
-                        (false, "enter") => "enter",
-                        (false, "a") => "a",
-                        (false, "x") => "x",
-                        _ => "",
-                    };
-                    if !command.is_empty() {
-                        if matches!(command, "enter" | "a" | "x") && this.inbox_key(command, cx) {
-                        } else {
-                            this.model = keypress(this.model.clone(), command);
-                        }
-                        cx.notify();
-                    }
-                }),
-            )
+                    cx.notify();
+                }
+            }))
             .flex()
             .size_full()
             .bg(rgb(tokens::BG_APP))
