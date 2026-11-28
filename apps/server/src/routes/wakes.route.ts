@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { ApiFailure } from '../api-platform/types.js';
 import { WakeRouter } from '../wakes/router.js';
-import { machineJobExecutor } from '../machine-jobs/index.js';
+import { machineJobExecutor, machineJobUsdPerSec } from '../machine-jobs/index.js';
 import { machineCore } from '../machines/machine-core.js';
 import { defaultRunner } from './threads.route.js';
 
@@ -9,7 +9,7 @@ let singleton: WakeRouter | null = null;
 export function defaultWakeRouter(): WakeRouter {
   if (!singleton) {
     const runner = defaultRunner(); const machines = machineCore();
-    singleton = new WakeRouter({ runner, executor: machineJobExecutor({ runner: runner as never, machines }) });
+    singleton = new WakeRouter({ runner, executor: machineJobExecutor({ runner: runner as never, machines }), usdPerSec: (threadId) => machineJobUsdPerSec(machines, threadId) });
     machines.attach({ heldAwake: (threadId) => singleton!.keepAwake(threadId) });
   }
   return singleton;

@@ -1,7 +1,7 @@
 import pg from 'pg';
 import type { ProcessTransport } from '@flotilla/core/types';
 import { ApiFailure } from '../api-platform/types.js';
-import type { MachineCore } from '../machines/machine-core.js';
+import { MACHINE_SIZES, type MachineCore } from '../machines/machine-core.js';
 import type { JobExecutor } from '../wakes/types.js';
 
 type Row = Record<string, any>;
@@ -13,6 +13,14 @@ async function collect(stream: AsyncIterable<string>, parts: string[]): Promise<
     parts.push(line);
     if (parts.join('\n').length > 64 * 1024) parts.splice(0, parts.length - 20);
   }
+}
+
+
+/** Awake-machine cost in USD/sec for wake-job spending caps; zero when no sized lease exists yet. */
+export async function machineJobUsdPerSec(machines: MachineCore, threadId: string): Promise<number> {
+  const [lease] = (await machines.pool.query('SELECT size FROM machine_leases WHERE thread_id=$1', [threadId])).rows as Row[];
+  const rate = lease?.size ? MACHINE_SIZES[lease.size as keyof typeof MACHINE_SIZES]?.microUsdPerHour : undefined;
+  return rate ? rate / 1_000_000 / 3600 : 0;
 }
 
 /** Runs a wake job's argv inside the thread's awake pool machine; aborting the job signals its process group. */

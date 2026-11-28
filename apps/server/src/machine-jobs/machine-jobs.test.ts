@@ -16,7 +16,7 @@ import { DriveStore } from '../drive-core/store.js';
 import { tar, untar } from '../drive-core/types.js';
 import { WakeRouter } from '../wakes/router.js';
 import { environmentStore } from '../environments/store.js';
-import { MachineJobsStore, machineJobExecutor } from './index.js';
+import { MachineJobsStore, machineJobExecutor, machineJobUsdPerSec } from './index.js';
 
 const exec = promisify(execFile);
 function lines(stream: NodeJS.ReadableStream): AsyncIterable<string> { return (async function* () { let rest = ''; for await (const c of stream) { rest += c.toString(); const p = rest.split('\n'); rest = p.pop()!; for (const x of p) yield x; } if (rest) yield rest; })(); }
@@ -49,7 +49,7 @@ beforeAll(async () => {
   core.attach({ driver: driver as never, emit: async () => undefined });
   jobs = new MachineJobsStore(url);
   automations = new AutomationStore(url, { startRun: async ({ threadId, prompt }) => (await runner.message(threadId, prompt, 'queue')).item?.id });
-  router = new WakeRouter({ runner, executor: machineJobExecutor({ runner: runner as never, machines: core }) });
+  router = new WakeRouter({ runner, executor: machineJobExecutor({ runner: runner as never, machines: core }), usdPerSec: (threadId) => machineJobUsdPerSec(core, threadId) });
   core.attach({ heldAwake: (threadId) => router.keepAwake(threadId) });
   dir = await mkdtemp(join(tmpdir(), 'flotilla-u13-drive-')); drive = new DriveStore(url, dir);
   offs.push(onBeforeRun((ctx) => drive.mount(ctx)));
@@ -81,6 +81,9 @@ it('CAPY-046: machine executor runs the job on the pool machine and keepAwake bl
   await pool.query(`UPDATE machine_leases SET idle_since=$2 WHERE thread_id=$1`, [thread.id, new Date(Date.now() - 3_600_000)]);
   await core.tick();
   expect((await core.state(String(thread.id))).state).toBe('sleeping');
+  const capped = await router.startJob(String(thread.id), { kind: 'command', argv: ['sh', '-c', 'sleep 5'], maxUsd: 0.000000001 });
+  await router.jobs.get(capped.id);
+  expect((await pool.query(`SELECT payload->>'reason' reason FROM wake_watches WHERE id=$1`, [capped.id])).rows[0].reason).toBe('cap');
   await expect(router.startJob(String(thread.id), { kind: 'command', argv: ['true'], timeoutSec: 6 * 3600 + 1 })).rejects.toThrow(/21600/);
 }, 30_000);
 
