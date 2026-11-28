@@ -55,18 +55,34 @@ export function isBlockedComputerTool(name: string): boolean { return (blockedCo
 
 /** Small CDP client. Agent-visible input actions use typed Input.dispatch* commands; Runtime.evaluate is internal only for DOM geometry/focus and is never exposed as a tool. */
 export class CdpWebSocketDriver implements CdpDriver {
-  private ws?: WebSocket; private seq = 0; private pending = new Map<number, { resolve(value: unknown): void; reject(err: Error): void }>(); private sessions = new Map<string, string>();
+  private ws?: WebSocket; private connecting?: Promise<WebSocket>; private seq = 0; private pending = new Map<number, { resolve(value: unknown): void; reject(err: Error): void }>(); private sessions = new Map<string, string>();
   constructor(private url: string) {}
   private async connect(): Promise<WebSocket> {
-    if (this.ws) return this.ws;
-    this.ws = new WebSocket(this.url);
-    this.ws.addEventListener('message', (ev) => {
+    if (this.ws && this.ws.readyState === 1) return this.ws;
+    this.connecting ??= this.openConnection().finally(() => { this.connecting = undefined; });
+    return this.connecting;
+  }
+  private async openConnection(): Promise<WebSocket> {
+    const ws = new WebSocket(this.url);
+    this.ws = ws;
+    ws.addEventListener('message', (ev) => {
       const msg = JSON.parse(String((ev as MessageEvent).data)) as { id?: number; result?: unknown; error?: { message?: string } };
       if (!msg.id) return; const p = this.pending.get(msg.id); if (!p) return; this.pending.delete(msg.id);
       if (msg.error) p.reject(new Error(msg.error.message ?? 'cdp error')); else p.resolve(msg.result);
     });
-    await new Promise<void>((resolve, reject) => { this.ws!.addEventListener('open', () => resolve(), { once: true } as never); this.ws!.addEventListener('error', () => reject(new Error('cdp websocket failed')), { once: true } as never); });
-    return this.ws;
+    ws.addEventListener('close', () => {
+      if (this.ws === ws) this.ws = undefined;
+      this.sessions.clear();
+      for (const p of this.pending.values()) p.reject(new Error('cdp websocket closed'));
+      this.pending.clear();
+    });
+    try {
+      await new Promise<void>((resolve, reject) => { ws.addEventListener('open', () => resolve(), { once: true } as never); ws.addEventListener('error', () => reject(new Error('cdp websocket failed')), { once: true } as never); });
+    } catch (err) {
+      if (this.ws === ws) this.ws = undefined;
+      throw err;
+    }
+    return ws;
   }
   private async session(targetId: string | null): Promise<string | undefined> {
     if (!targetId) return undefined;

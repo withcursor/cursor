@@ -1,11 +1,13 @@
 import { serve } from '@hono/node-server';
 import { createApp, startModules } from './loader.js';
+import { attachComputerLiveWebSocket } from './computer-live/ws.js';
 
 const app = await createApp();
 const stopModules = await startModules();
 const server = serve({ fetch: app.fetch, port: 8080 }, (info) => {
   console.log(`server listening on ${info.port}`);
 });
+attachComputerLiveWebSocket(server as never);
 
 async function shutdown(): Promise<void> {
   await stopModules();

@@ -11,6 +11,7 @@ import { SkillStore } from '../skills/store.js';
 import { ComputerService, DockerComputerDriver } from '../computer/index.js';
 import { ActionGateService } from '../action-gate/index.js';
 import { CdpWebSocketDriver, ComputerProxyService } from '../computer-proxy/index.js';
+import { ComputerLiveService } from '../computer-live/index.js';
 import { defaultRunner } from '../routes/threads.route.js';
 import { onAfterRun, onBeforePrompt } from '../runner/runner.js';
 import { environmentStore } from '../environments/store.js';
@@ -28,7 +29,7 @@ export default { name:'captain-tools', async start(){
  const skillCapture=new SkillCaptureService({pool,tokens,drive:new DriveStore(dburl),skills:new SkillStore(dburl)});
  const endpoints:Record<string,{call(token:string|undefined,name:string,args:Record<string,unknown>):Promise<{status:number;body:unknown}>;tools?():Array<{name:string;description:string;inputSchema:unknown}>}>={memory,skills:skillCapture};
  let computerProxy:ComputerProxyService|undefined;let computerSvc:ComputerService|undefined;
- if(process.env.FLOTILLA_COMPUTER_CDP_URL&&process.env.FLOTILLA_COMPUTER_OWNER_ID){computerSvc=new ComputerService({pool,driver:new DockerComputerDriver(new Docker())});computerProxy=new ComputerProxyService({tokens,computer:computerSvc,gate:new ActionGateService(pool),cdp:new CdpWebSocketDriver(process.env.FLOTILLA_COMPUTER_CDP_URL),ownerId:process.env.FLOTILLA_COMPUTER_OWNER_ID});endpoints.computer=computerProxy}
+ if(process.env.FLOTILLA_COMPUTER_CDP_URL&&process.env.FLOTILLA_COMPUTER_OWNER_ID){computerSvc=new ComputerService({pool,driver:new DockerComputerDriver(new Docker())});const cdp=new CdpWebSocketDriver(process.env.FLOTILLA_COMPUTER_CDP_URL);const live=new ComputerLiveService({pool,cdp,events:defaultRunner().deps.store as never,computerOwnerId:process.env.FLOTILLA_COMPUTER_OWNER_ID});computerProxy=new ComputerProxyService({tokens,computer:computerSvc,gate:new ActionGateService(pool),cdp,ownerId:process.env.FLOTILLA_COMPUTER_OWNER_ID,takeoverLock:{isLocked:(threadId,runId)=>live.isLocked(threadId,runId)}});endpoints.computer=computerProxy}
  const server=createCaptainToolsServer(service,endpoints);server.listen(8082);
  const offPrompt=onBeforePrompt(async (input)=>{
   if(input.thread.role!=='captain')return input.prompt;
