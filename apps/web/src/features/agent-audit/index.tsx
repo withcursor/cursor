@@ -1,0 +1,5 @@
+import React,{useEffect,useState} from 'react';import {api} from '../../lib/api.js';
+export type AuditRow={id:number;at:string;userId:string|null;threadId:string|null;runId:string|null;tool:string;target:string|null;classification:string;decision:string;approvalId:string|null};
+export function decisionClass(decision:string){return decision==='ask'?'needs-attention':''}
+function Audit(){const[rows,setRows]=useState<AuditRow[]>([]);const[retention,setRetention]=useState('');useEffect(()=>{api('/audit').then(x=>{setRows(x.items);setRetention(x.retention)}).catch(()=>{})},[]);return <main><h1>Audit</h1><p>Retention: {retention||'loading'}</p><table className='audit-table'><thead><tr><th>Time</th><th>User</th><th>Thread</th><th>Tool</th><th>Target</th><th>Class</th><th>Decision</th></tr></thead><tbody>{rows.map(r=><tr key={r.id} className={decisionClass(r.decision)}><td>{new Date(r.at).toLocaleString()}</td><td>{r.userId}</td><td>{r.threadId}</td><td>{r.tool}</td><td>{r.target}</td><td>{r.classification}</td><td>{r.decision}</td></tr>)}</tbody></table></main>}
+export default {path:'/audit',element:<Audit/>,nav:'Audit'}
