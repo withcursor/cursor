@@ -42,8 +42,9 @@ async function boundedJson(c: Context): Promise<Record<string, unknown> | null> 
   }
   const bytes = Buffer.concat(chunks);
   c.req.raw = new Request(c.req.raw.url, { method: c.req.raw.method, headers: c.req.raw.headers, body: bytes.length ? bytes : null });
+  if (!bytes.length) return null;
   try {
-    const parsed = JSON.parse(bytes.toString('utf8') || '{}') as unknown;
+    const parsed = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, '')) as unknown;
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
   } catch { return null; }
 }
