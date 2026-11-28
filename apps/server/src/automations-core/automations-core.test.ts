@@ -27,6 +27,8 @@ beforeAll(async () => {
   for (let i = 0; i < 40; i++) { try { const c = new pg.Client({ connectionString: url }); await c.connect(); await c.end(); break; } catch { await new Promise((r) => setTimeout(r, 250)); } }
   await migrate(url); process.env.DATABASE_URL = url; pool = new pg.Pool({ connectionString: url });
   await pool.query("INSERT INTO users (id,email,role) VALUES ('usr_a','a@x','admin')");
+  await pool.query("INSERT INTO github_accounts (id,user_id,login,kind,token_ref) VALUES ('gha_auto','usr_a','alice','personal','vault:x')");
+  await pool.query("INSERT INTO github_installations (id,account_id,installation_id,subject,repositories,permissions,verified_at) VALUES ('ghi_auto','gha_auto','1','acme','[\"acme/api\"]','{}',now())");
   await pool.query("INSERT INTO projects (id,owner_id,name,repo,trust,budget,code) VALUES ('prj_auto','usr_a','Auto','{}','untrusted','{}','AUT')");
   store = new AutomationStore(url, { gate: async (x) => { gateCalls.push(`${x.runWhen}:${x.model.model}`); return gateAnswer; }, resolveModel: async (name, pinned) => pinned && name === 'missing' ? null : name ?? 'free-default', startRun: async (x) => { starts.push(`${x.threadId}:${x.prompt}`); } });
   app = new Hono(); app.onError((err, c) => err instanceof ApiFailure ? apiError(c, err.kind, err.message) : c.json({ error: String(err) }, 500));
@@ -67,8 +69,12 @@ it('CAPY-152/154/155/159/160/161/162/163/164/165/166/500: automation triggers, c
   expect(starts.at(-1)).toBe(`${good.threadId}:triage the event`);
   const wrongEvent = await store.triggerGithub('usr_a', a.id, 'branch-push', { repo: 'acme/api', branch: 'main', labels: ['critical'], text: 'urgent', author: 'alice' });
   expect(wrongEvent.skipReason).toBe('no matching trigger');
+  await pool.query("INSERT INTO users (id,email,role) VALUES ('usr_no_repo','n@x','member')");
+  await pool.query("INSERT INTO projects (id,owner_id,name,repo,trust,budget,code) VALUES ('prj_no_repo','usr_no_repo','No repo','{}','untrusted','{}','NRP')");
+  const noRepo = await store.create('usr_no_repo', 'prj_no_repo', { name: 'No access', prompt: 'do not receive private events', triggers: [{ type: 'github', event: 'pr-opened' }], model: { pinned: false } });
   const hooked = await store.githubEvent('pull_request', { action: 'opened', delivery_id: 'delivery-1', repository: { full_name: 'acme/api' }, pull_request: { merged: false, title: 'urgent production fix', base: { ref: 'main' }, labels: [{ name: 'critical' }] }, sender: { login: 'alice' } });
   expect(hooked.map((x) => [x.automationId, x.status])).toContainEqual([a.id, 'queued']);
+  expect(hooked.some((x) => x.automationId === noRepo.id)).toBe(false);
   expect((await store.githubEvent('pull_request', { action: 'opened', delivery_id: 'delivery-1', repository: { full_name: 'acme/api' }, pull_request: { merged: false, title: 'urgent production fix', base: { ref: 'main' }, labels: [{ name: 'critical' }] }, sender: { login: 'alice' } }))[0].status).toBe('duplicate');
 
   const manualRun = await (await request(`/automations/${a.id}/trigger`, { method: 'POST', json: { idempotencyKey: 'manual-1' } })).json() as any;

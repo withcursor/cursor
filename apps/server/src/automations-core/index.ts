@@ -3,6 +3,7 @@ import pg from 'pg';
 import { Cron } from 'croner';
 import { ApiFailure } from '../api-platform/types.js';
 import { modelsCatalogStore } from '../models-catalog/store.js';
+import { fenceSource } from '../fencing/index.js';
 
 export type TriggerType = 'schedule' | 'github' | 'webhook' | 'manual';
 export interface AutomationTrigger { type: TriggerType; cron?: string; timezone?: string; event?: string; batch?: boolean; hmac?: boolean; since?: string }
@@ -23,6 +24,17 @@ export interface AutomationBatch { id: string; automationId: string; state: 'ope
 export type Gate = (input: { runWhen: string; prompt: string; payload: Record<string, unknown>; model: Record<string, unknown> }) => Promise<boolean>;
 export type ModelResolver = (requested: string | null, pinned: boolean) => Promise<string | null>;
 export type StartAutomationRun = (input: { threadId: string; prompt: string; automationId: string; runId: string }) => Promise<string | void>;
+export function automationPrompt(prompt: string, payload: Record<string, unknown>): string {
+  const string = (key: string, max = 1000) => typeof payload[key] === 'string' ? String(payload[key]).slice(0, max) : undefined;
+  const context: Record<string, unknown> = {};
+  for (const key of ['event', 'repo', 'branch', 'author']) { const value = string(key, 300); if (value) context[key] = value; }
+  const text = string('text', 4000); if (text) context.text = text;
+  if (Array.isArray(payload.labels)) context.labels = payload.labels.filter((x) => typeof x === 'string').slice(0, 20);
+  return Object.keys(context).length ? `${prompt}
+
+Trigger context:
+${fenceSource('issue.body', JSON.stringify(context, null, 2))}` : prompt;
+}
 export type CancelAutomationRun = (input: { threadId: string | null; automationId: string; runId: string; inboxItemId?: string }) => Promise<void>;
 
 type Row = Record<string, unknown>;
@@ -201,6 +213,10 @@ export class AutomationStore {
     if (a.threadMode === 'standing') await q('UPDATE automations SET standing_thread_id=$1,updated_at=now() WHERE id=$2', [tid, a.id]);
     return tid;
   }
+  private async promptForThread(threadId: string, prompt: string, payload: Record<string, unknown>): Promise<string> {
+    const [thread] = await this.q('SELECT role FROM threads WHERE id=$1', [threadId]);
+    return thread?.role === 'captain' ? automationPrompt(prompt, payload) : prompt;
+  }
   private async insertRun(a: Automation, type: TriggerType, key: string, payload: Record<string, unknown>, idem: string | null, force = false): Promise<AutomationRun> {
     if (idem) {
       const [old] = await this.q('SELECT * FROM automation_runs WHERE automation_id=$1 AND idempotency_key=$2', [a.id, idem]);
@@ -246,7 +262,7 @@ export class AutomationStore {
     if (!r) throw new ApiFailure('Internal', 'automation run could not be inserted');
     if (this.deps.startRun) {
         try {
-          const inboxItemId = await this.deps.startRun({ threadId: threadId!, prompt: a.prompt, automationId: a.id, runId: rid });
+          const inboxItemId = await this.deps.startRun({ threadId: threadId!, prompt: await this.promptForThread(threadId!, a.prompt, payload), automationId: a.id, runId: rid });
           await this.q('UPDATE automation_runs SET dispatched_at=now(),dispatch_attempts=dispatch_attempts+1 WHERE id=$1', [rid]); if (inboxItemId) await this.q(`UPDATE automation_runs SET output=output||jsonb_build_object('inboxItemId',$2::text) WHERE id=$1`, [rid, inboxItemId]);
         } catch (err) {
           await this.q('UPDATE automation_runs SET dispatch_attempts=dispatch_attempts+1 WHERE id=$1', [rid]).catch(() => undefined);
@@ -326,6 +342,11 @@ export class AutomationStore {
     const a = await this.getOwned(userId, automationId);
     return this.insertRun(a, 'github', event, { ...payload, event }, typeof payload.idempotencyKey === 'string' ? payload.idempotencyKey : null);
   }
+  private async hasGithubAccess(ownerId: string, repo: string): Promise<boolean> {
+    if (!repo) return false;
+    const [row] = await this.q(`SELECT 1 FROM github_installations i JOIN github_accounts a ON a.id=i.account_id WHERE a.user_id=$1 AND a.revoked_at IS NULL AND i.revoked_at IS NULL AND i.verified_at IS NOT NULL AND EXISTS(SELECT 1 FROM jsonb_array_elements_text(i.repositories) x WHERE lower(x)=lower($2)) LIMIT 1`, [ownerId, repo]);
+    return Boolean(row);
+  }
   async githubEvent(event: string, body: Record<string, unknown>): Promise<AutomationRun[]> {
     const action = String(body.action ?? '');
     const mapped = event === 'pull_request' ? (action === 'opened' ? 'pr-opened' : action === 'synchronize' ? 'pr-pushed' : action === 'closed' && (body.pull_request as Row | undefined)?.merged === true ? 'pr-merged' : action === 'labeled' ? 'label' : null)
@@ -338,7 +359,7 @@ export class AutomationStore {
     const out: AutomationRun[] = [];
     for (const row of rows) {
       const a = toAutomation(row);
-      if (a.triggers.some((t) => t.type === 'github' && t.event === mapped)) out.push(await this.insertRun(a, 'github', mapped, payload, typeof body.delivery_id === 'string' ? String(body.delivery_id) : null));
+      if (a.triggers.some((t) => t.type === 'github' && t.event === mapped) && await this.hasGithubAccess(a.ownerId, typeof repo === 'string' ? repo : '')) out.push(await this.insertRun(a, 'github', mapped, payload, typeof body.delivery_id === 'string' ? String(body.delivery_id) : null));
     }
     return out;
   }
@@ -418,7 +439,7 @@ export class AutomationStore {
     for (const row of rows) {
       const a = toAutomation({ ...row, id: row.automation_id, created_at: row.automation_created_at, updated_at: row.automation_updated_at });
       try {
-        await this.deps.startRun({ threadId: String(row.thread_id), prompt: a.prompt, automationId: a.id, runId: String(row.id) });
+        await this.deps.startRun({ threadId: String(row.thread_id), prompt: await this.promptForThread(String(row.thread_id), a.prompt, (row.payload ?? {}) as Record<string, unknown>), automationId: a.id, runId: String(row.id) });
         await this.q('UPDATE automation_runs SET dispatched_at=now(),dispatch_attempts=dispatch_attempts+1,updated_at=now() WHERE id=$1', [row.id]);
         recovered++;
       } catch {

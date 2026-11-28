@@ -84,5 +84,13 @@ describe('captain scheduler restart recovery', () => {
     const next = await pool.query(`SELECT * FROM captain_wakes WHERE captain_id='cap_restart' AND kind='heartbeat' AND processed_at IS NULL ORDER BY created_at DESC`);
     expect(next.rows).toHaveLength(1);
     expect(next.rows[0].idle_cycles).toBe(1);
+
+    await pool.query(`UPDATE threads SET status='archived',archived_at=now() WHERE id='cap_restart'`);
+    now += 1_200_001;
+    expect(await restartedAgain.pollDue()).toBe(0);
+    expect(heartbeatWakes).toHaveLength(1);
+    await pool.query(`UPDATE threads SET status='idle',archived_at=NULL WHERE id='cap_restart'`);
+    expect(await restartedAgain.pollDue()).toBe(1);
+    expect(heartbeatWakes).toHaveLength(2);
   });
 });
