@@ -101,9 +101,23 @@ export class SkillStore {
       await client.query('COMMIT');
     } catch (err) { await client.query('ROLLBACK').catch(() => undefined); throw err; } finally { client.release(); }
   }
+  /** Applies answered skill-capture cards before any run so regular threads see newly approved skills. */
+  async syncSkillCaptureApprovals(userId: string): Promise<void> {
+    const rows = await this.q(`SELECT approvals.id,detail,answer FROM approvals JOIN threads ON threads.id=approvals.thread_id WHERE threads.owner_id=$1 AND detail->>'userId'=$1 AND approvals.kind='decision' AND approvals.state='answered' AND detail->>'kind'='skill-capture' AND detail->>'mountedAt' IS NULL`, [userId]);
+    for (const row of rows) {
+      const detail = row.detail as { name?: string; content?: string };
+      let error: string | null = null;
+      try {
+        if ((row.answer as { optionId?: string } | null)?.optionId === 'approve' && detail.name && detail.content) { const prior = (await this.q(`SELECT files FROM skills WHERE owner_id=$1 AND project_id IS NULL AND source='drive' AND name=$2`, [userId, detail.name]))[0]; await this.save(userId, { source: 'drive', projectId: null, folder: detail.name, files: { ...((prior?.files as Record<string,string> | undefined) ?? {}), 'SKILL.md': detail.content }, origin: 'skill-capture' }); }
+      } catch (err) { error = err instanceof Error ? err.message.slice(0, 200) : 'skill mount failed'; }
+      if (error) await this.q(`UPDATE approvals SET detail=jsonb_set(detail,'{lastMountError}',to_jsonb($2::text)) WHERE id=$1`, [row.id, error]);
+      else await this.q(`UPDATE approvals SET detail=jsonb_set(detail,'{mountedAt}',to_jsonb(now()::text)) WHERE id=$1`, [row.id]);
+    }
+  }
   /** Before each run: refresh repo skills, mount every loaded skill into the agent-native folders, and point the agent at invoked ones. */
   async prepareRun(input: { thread: Row; project: Row | null; runId: string; containerId: string; driver: unknown; transport: ProcessTransport; cwd: string; prompt: string; text: string }): Promise<string> {
     const projectId = (input.thread.project_id as string | null) ?? null;
+    await this.syncSkillCaptureApprovals(input.thread.owner_id as string).catch((err) => console.warn('skill capture sync', (err as Error).message));
     if (input.project?.repo && projectId) await this.scanRepo(projectId, input.transport, input.cwd).catch((err) => console.warn('skills repo scan', (err as Error).message));
     const loaded = (await this.list(input.thread.owner_id, projectId)).filter((s) => s.load.state === 'loaded');
     const driver = input.driver as CopyIn;

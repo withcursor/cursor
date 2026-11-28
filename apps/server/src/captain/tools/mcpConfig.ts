@@ -17,7 +17,8 @@ export function captainMcpServers(token: string | null, extraServers: Record<str
     flotilla: { type: 'http', url: 'http://flotilla-tools/mcp/captain', headers },
     'flotilla-computer': { type: 'http', url: 'http://flotilla-tools/mcp/computer', headers },
     'flotilla-research': { type: 'http', url: 'http://flotilla-tools/mcp/research', headers },
-    'flotilla-memory': { type: 'http', url: 'http://flotilla-tools/mcp/memory', headers }
+    'flotilla-memory': { type: 'http', url: 'http://flotilla-tools/mcp/memory', headers },
+    'flotilla-skills': { type: 'http', url: 'http://flotilla-tools/mcp/skills', headers }
   };
   return { ...extraServers, ...builtin };
 }
