@@ -628,7 +628,7 @@ impl ShellView {
                 window.focus(&focus, cx);
             }))
             .on_key_down(
-                cx.listener(move |this, event: &gpui::KeyDownEvent, _window, cx| {
+                cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
                     let key = event.keystroke.key.as_str();
                     let command =
                         event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
