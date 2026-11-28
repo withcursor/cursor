@@ -18,6 +18,16 @@ describe('research report checker', () => {
     const mismatch = await new CitationChecker({ store: store(), fetcher: async () => ({ status: 200 }) }).check(borrowed);
     expect(mismatch.failures.some((x) => x.reason === 'url does not match fetched content')).toBe(true);
   });
+  it('accepts duplicate-content citations by url and equivalent trailing slashes', async () => {
+    const s = new MemoryFetchStore();
+    const base = { hash: 'same', text: 'Same content.', fetchedAt: 0, ttlMin: 30 };
+    s.put('a', { ...base, finalUrl: 'https://example.test/a' }); s.put('b', { ...base, finalUrl: 'https://example.test/b' });
+    const report: ResearchReport = { title: 'x', claims: [{ text: 'x', label: 'measured', sources: [{ url: 'https://example.test/b', quote: 'Same content.', fetchedHash: 'same' }] }] };
+    expect((await new CitationChecker({ store: s, fetcher: async () => ({ status: 200 }) }).check(report)).ok).toBe(true);
+    s.put('root', { ...base, finalUrl: 'https://example.test/' });
+    report.claims[0].sources![0].url = 'https://example.test';
+    expect((await new CitationChecker({ store: s, fetcher: async () => ({ status: 200 }) }).check(report)).ok).toBe(true);
+  });
   it('labels fuzzy matches and rejects unreachable urls', async () => {
     expect(quoteMatch('rocket altitude is exactly 100 km', 'Rocket altitude is 100 km. extra exact words')).not.toBe('exact');
     const report = structuredClone(valid); report.claims[0].sources![0].quote = 'Rocket altitude is exactly 100 km';

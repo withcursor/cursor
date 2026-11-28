@@ -1,4 +1,4 @@
-import type { MemoryFetchStore } from '../research/index.js';
+import { canonicalUrl, type MemoryFetchStore } from '../research/index.js';
 
 export type ReportLabel = 'measured' | 'inferred' | 'guess';
 export type ReportSource = { url: string; quote: string; fetchedHash: string };
@@ -18,7 +18,7 @@ export function quoteMatch(quote: string, text: string): 'exact' | 'fuzzy' | nul
 }
 
 export class CitationChecker {
-  constructor(private deps: { store: Pick<MemoryFetchStore, 'byHash'>; fetcher?: FetchProbe }) {}
+  constructor(private deps: { store: Pick<MemoryFetchStore, 'byHash' | 'byHashForUrl'>; fetcher?: FetchProbe }) {}
   async check(report: ResearchReport): Promise<{ ok: boolean; failures: ClaimFailure[] }> {
     const failures: ClaimFailure[] = [];
     report.claims.forEach((claim, i) => {
@@ -27,9 +27,10 @@ export class CitationChecker {
       for (const index of claim.basedOn ?? []) if (!report.claims[index]) failures.push({ claim: i, reason: `missing supporting claim ${index}` });
     });
     for (const [i, claim] of report.claims.entries()) for (const source of claim.sources ?? []) {
-      const fetched = this.deps.store.byHash(source.fetchedHash) as { text?: string; finalUrl?: string } | undefined;
-      if (!fetched) { failures.push({ claim: i, reason: 'url was never fetched' }); continue; }
-      if ((fetched.finalUrl ?? source.url) !== source.url) { failures.push({ claim: i, reason: 'url does not match fetched content' }); continue; }
+      const loose = this.deps.store.byHash(source.fetchedHash) as { finalUrl?: string } | undefined;
+      const fetched = this.deps.store.byHashForUrl(source.fetchedHash, source.url) as { text?: string; finalUrl?: string } | undefined;
+      if (!fetched) { failures.push({ claim: i, reason: loose ? 'url does not match fetched content' : 'url was never fetched' }); continue; }
+      if (canonicalUrl(fetched.finalUrl ?? source.url) !== canonicalUrl(source.url)) { failures.push({ claim: i, reason: 'url does not match fetched content' }); continue; }
       const match = quoteMatch(source.quote, fetched.text ?? '');
       if (!match) failures.push({ claim: i, reason: 'invented quote' });
       else if (match === 'fuzzy') failures.push({ claim: i, reason: 'quote is fuzzy', fuzzy: true });
