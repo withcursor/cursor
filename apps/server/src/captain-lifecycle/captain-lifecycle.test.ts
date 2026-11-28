@@ -7,6 +7,7 @@ import { migrate } from '../db/migrate.js';
 import { ApiFailure, apiError } from '../api-platform/types.js';
 import { EventStore } from '../events/store.js';
 import { CaptainScheduler } from '../captain/scheduler/index.js';
+import { promoteCaptain } from '../captain-create-crew/index.js';
 import { AutomationStore } from '../automations-core/index.js';
 import { CaptainLifecycleStore } from './index.js';
 import { createCaptainLifecycleRoute } from '../routes/captain-lifecycle.route.js';
@@ -148,6 +149,18 @@ it('CAPY-095: scheduled automations target a Captain thread and trigger tickets 
   expect(starts.at(-1)).toContain('cap_auto:run schedule');
   expect(starts.at(-1)).toContain('Trigger context:'); expect(starts.at(-1)).toContain('Ticket: repair onboarding'); expect(starts.at(-1)).not.toContain('do-not-copy');
   await automations.close();
+});
+
+it('CAPY-099 regression: promoting an existing thread does not rerun pre-promotion chat as new work', async () => {
+  await insertThread('thr_before_promote');
+  const before = await events.appendEvents('thr_before_promote' as never, [{ kind: 'user.message', source: 'user', trust: 'trusted', payload: { text: 'please fix the old checkout bug', by: 'usr_l' }, runId: null }] as never);
+  expect(before).toHaveLength(1);
+  await promoteCaptain(pool, 'usr_l', 'thr_before_promote');
+  await store.scanEvents();
+  expect((await pool.query(`SELECT count(*)::int n FROM threads WHERE crew_of='thr_before_promote'`)).rows[0].n).toBe(0);
+  await events.appendEvents('thr_before_promote' as never, [{ kind: 'user.message', source: 'user', trust: 'trusted', payload: { text: 'please fix the new checkout bug', by: 'usr_l' }, runId: null }] as never);
+  await store.scanEvents();
+  expect((await pool.query(`SELECT count(*)::int n FROM threads WHERE crew_of='thr_before_promote'`)).rows[0].n).toBe(1);
 });
 
 it('CAPY-076/099 wiring: the durable scanner consumes Captain and crew events once from persisted positions', async () => {
