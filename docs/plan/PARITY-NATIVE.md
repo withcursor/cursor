@@ -2,11 +2,11 @@
 
 | id | name | status | unit | PR | test | note |
 |---|---|---|---|---|---|---|
-| NATIVE-001 | workspace scaffold and GPUI source spike | pending | native-01 |  |  | planned |
-| NATIVE-002 | protocol types and fixtures | pending | native-02 |  |  | planned |
+| NATIVE-001 | workspace scaffold and GPUI source spike | done | native-01 | #152 | make -C apps/desktop check | merged |
+| NATIVE-002 | protocol types and fixtures | done | native-02 | #153 | make -C apps/desktop check | merged |
 | NATIVE-003 | client and fake server | pending | native-03 |  |  | planned |
 | NATIVE-004 | store reducers and selectors | pending | native-04 |  |  | planned |
-| NATIVE-005 | UI kit tokens and primitives | pending | native-05 |  |  | planned |
+| NATIVE-005 | UI kit tokens and primitives | done | native-05 | #154 | make -C apps/desktop check | merged; screenshot unverified no GPU context |
 | NATIVE-006 | app shell and navigation | pending | native-06 |  |  | planned |
 | NATIVE-007 | connect sign-in settings keychain | pending | native-07 |  |  | planned |
 | NATIVE-008 | Needs-you inbox | pending | native-08 |  |  | planned |
