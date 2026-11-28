@@ -254,7 +254,7 @@ impl FlotillaClient {
         title: &str,
         prompt: &str,
         engine: Option<&flotilla_protocol::ModelPickerItem>,
-        effort: &str,
+        effort: Option<&str>,
         access: &str,
     ) -> Result<flotilla_protocol::Thread, ClientError> {
         let value = self.post_json(

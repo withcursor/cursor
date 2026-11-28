@@ -10,10 +10,7 @@ Commands run from the final native branch:
 
 ```text
 make -C apps/desktop check -> exit 0
-root make check -> exit 2; 382 server tests passed, 1 skipped, 1 failed:
-  src/compute-quota/compute-quota.test.ts "detects real host capacity shape"
-  AssertionError: expected 0 to be greater than 0
-  This is an existing server/environment failure outside native SCOPE; apps/server was not edited.
+root make check -> exit 0 after freeing disk; earlier failure was disk exhaustion (`/` at 100%, causing `diskFreeGb` to floor to 0 in the server compute-quota test).
 cargo deny check -> exit 0 (advisories ok, bans ok, licenses ok, sources ok)
 cargo tree --prefix none | grep '^zed' -> exactly:
   zed-font-kit v0.14.1-zed
@@ -25,8 +22,8 @@ Known native measurements from `docs/runlog/native-18-21.md`:
 
 ```text
 display=:0 wayland=missing xdg_runtime=missing software_vulkan=true
-cold_start_ms=unverified-ui event_insert_10k_ms=3 VmRSS: 16904 kB platform=VM-software-GPU
-package=/tmp/flotilla-dist-final/flotilla-linux-x86_64.tar.gz
+cold_start_ms=unverified-ui event_insert_10k_ms=2 VmRSS: 16940 kB platform=VM-software-GPU
+package=/tmp/flotilla-dist-exit/flotilla-linux-x86_64.tar.gz (debug package, measured)
 ```
 
 All benchmark/platform numbers are VM/software-GPU measurements, not hardware results.

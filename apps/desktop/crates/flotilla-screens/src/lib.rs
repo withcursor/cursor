@@ -583,7 +583,7 @@ pub fn settings_screen() -> Div {
         .m_4()
         .child(title("Settings"))
         .child(muted(
-            "Appearance: dark · density: comfortable/compact planned · shortcuts: ⌘N new, ⌘K palette, j/k move, Enter open, a act, x dismiss",
+            "Appearance: dark · density: comfortable/compact planned · shortcuts: ⌘N new, ⌘K palette, ⌘M model, j/k move, Enter open, a act, x dismiss",
         ))
 }
 
@@ -1264,20 +1264,22 @@ impl ShellView {
                             }))
                             .child(muted(format!("{access} ▾"))),
                     )
-                    .child(
-                        div()
-                            .id("composer-model")
-                            .role(gpui::accesskit::Role::Button)
-                            .aria_label("Choose model")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if !this.state.model_options.is_empty() {
-                                    this.composer_model =
-                                        (this.composer_model + 1) % this.state.model_options.len();
-                                }
-                                cx.notify();
-                            }))
-                            .child(muted(format!("{model_label} ▾"))),
-                    )
+                    .when(self.model.route == Route::NewThread, |x| {
+                        x.child(
+                            div()
+                                .id("composer-model")
+                                .role(gpui::accesskit::Role::Button)
+                                .aria_label("Choose model")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if !this.state.model_options.is_empty() {
+                                        this.composer_model = (this.composer_model + 1)
+                                            % this.state.model_options.len();
+                                    }
+                                    cx.notify();
+                                }))
+                                .child(muted(format!("{model_label} ▾"))),
+                        )
+                    })
                     .child(
                         div()
                             .id("composer-effort")
@@ -1372,7 +1374,15 @@ impl ShellView {
                                     &prompt,
                                     &input,
                                     selected_model.as_ref(),
-                                    &draft.effort,
+                                    selected_model.as_ref().and_then(|model| {
+                                        if model.efforts.is_empty() {
+                                            None
+                                        } else if model.efforts.iter().any(|x| x == &draft.effort) {
+                                            Some(draft.effort.as_str())
+                                        } else {
+                                            model.efforts.first().map(String::as_str)
+                                        }
+                                    }),
                                     &draft.access,
                                 )
                                 .map(Some)
@@ -1794,6 +1804,7 @@ impl Render for ShellView {
                 let command = match (command_key, key) {
                     (true, "n") => "cmd+n",
                     (true, "k") => "cmd+k",
+                    (true, "m") => "cmd+m",
                     (false, "j") | (false, "down") => "j",
                     (false, "k") | (false, "up") => "k",
                     (false, "g") => "g",
@@ -1805,6 +1816,11 @@ impl Render for ShellView {
                 };
                 if !command.is_empty() {
                     if matches!(command, "enter" | "a" | "x") && this.inbox_key(command, cx) {
+                    } else if command == "cmd+m" {
+                        if !this.state.model_options.is_empty() {
+                            this.composer_model =
+                                (this.composer_model + 1) % this.state.model_options.len();
+                        }
                     } else {
                         this.model = keypress(this.model.clone(), command);
                     }
