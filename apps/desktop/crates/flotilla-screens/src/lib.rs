@@ -8,7 +8,7 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
-use logic::{default_session_file, load_connection_credentials, save_connection_credentials};
+use logic::{default_session_file, insecure_remote_http, load_connection_credentials, save_connection_credentials};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
@@ -674,6 +674,13 @@ impl ShellView {
         self.connecting = true;
         self.connect_error = None;
         let server = self.connect_server.trim().trim_end_matches('/').to_string();
+        if insecure_remote_http(&server) {
+            self.connecting = false;
+            self.connect_error =
+                Some("use https:// for remote servers; http:// is localhost-only".into());
+            cx.notify();
+            return;
+        }
         let email = self.connect_email.trim().to_string();
         let password = std::mem::take(&mut self.connect_password);
         cx.spawn(async move |this, cx| {

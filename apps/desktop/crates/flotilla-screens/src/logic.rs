@@ -229,6 +229,25 @@ impl SessionFile {
     }
 }
 
+pub fn insecure_remote_http(server_url: &str) -> bool {
+    let Some(rest) = server_url.strip_prefix("http://") else {
+        return false;
+    };
+    let host = rest
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default()
+        .rsplit('@')
+        .next()
+        .unwrap_or_default()
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .trim_matches(['[', ']'])
+        .to_ascii_lowercase();
+    !matches!(host.as_str(), "localhost" | "127.0.0.1" | "::1")
+}
+
 pub fn default_session_file() -> SessionFile {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
@@ -471,5 +490,12 @@ mod tests {
         );
         unsafe { std::env::remove_var("FLOTILLA_SESSION_FILE_ONLY") };
         let _ = fs::remove_file(path);
+    }
+    #[test]
+    fn remote_http_requires_tls_but_localhost_is_allowed() {
+        assert!(insecure_remote_http("http://flotilla.example.com"));
+        assert!(!insecure_remote_http("http://localhost:8080"));
+        assert!(!insecure_remote_http("http://127.0.0.1:8080"));
+        assert!(!insecure_remote_http("https://flotilla.example.com"));
     }
 }
