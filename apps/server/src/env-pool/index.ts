@@ -41,7 +41,7 @@ git -c core.hooksPath=/dev/null -c core.fsmonitor=false bundle create /tmp/wip.b
   const box = await docker.createContainer({
     Image: image, Cmd: ['bash', '-c', script], User: 'node', Tty: false,
     Env: ['GIT_TERMINAL_PROMPT=0'], Labels: { 'flotilla.wip-capture': threadId },
-    HostConfig: { NetworkMode: 'none', CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], Mounts: [{ Type: 'volume', Source: `flt-workspace-${threadId}`, Target: '/workspace', ReadOnly: false }] }
+    HostConfig: { NetworkMode: 'none', CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], PidsLimit: 128, Memory: 512 * 1024 * 1024, MemorySwap: 512 * 1024 * 1024, OomKillDisable: false, NanoCpus: 1e9, Mounts: [{ Type: 'volume', Source: `flt-workspace-${threadId}`, Target: '/workspace', ReadOnly: false }] }
   });
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; void box.kill().catch(() => undefined); }, 30_000);
