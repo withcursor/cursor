@@ -1,0 +1,3 @@
+screen=transcript
+capture=layout-dump
+gpu=no GPU context

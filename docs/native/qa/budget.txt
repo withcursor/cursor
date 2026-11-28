@@ -1,0 +1,3 @@
+screen=budget
+capture=layout-dump
+gpu=no GPU context

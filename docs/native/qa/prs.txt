@@ -1,0 +1,3 @@
+screen=prs
+capture=layout-dump
+gpu=no GPU context

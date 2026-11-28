@@ -1,0 +1,3 @@
+screen=captain
+capture=layout-dump
+gpu=no GPU context

@@ -1,0 +1,3 @@
+screen=inbox
+capture=layout-dump
+gpu=no GPU context

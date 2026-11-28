@@ -1,0 +1,3 @@
+screen=computer
+capture=layout-dump
+gpu=no GPU context

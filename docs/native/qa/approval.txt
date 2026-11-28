@@ -1,0 +1,3 @@
+screen=approval
+capture=layout-dump
+gpu=no GPU context

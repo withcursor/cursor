@@ -1,0 +1,3 @@
+screen=diffs
+capture=layout-dump
+gpu=no GPU context

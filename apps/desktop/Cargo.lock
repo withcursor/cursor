@@ -1594,10 +1594,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "flotilla-computer"
+version = "0.1.0"
+dependencies = [
+ "flotilla-protocol",
+ "serde_json",
+]
+
+[[package]]
 name = "flotilla-desktop"
 version = "0.1.0"
 dependencies = [
+ "flotilla-client",
+ "flotilla-computer",
+ "flotilla-fake",
+ "flotilla-protocol",
+ "flotilla-screens",
+ "flotilla-store",
  "flotilla-ui-kit",
+ "serde_json",
 ]
 
 [[package]]
@@ -1614,6 +1629,18 @@ name = "flotilla-protocol"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "flotilla-screens"
+version = "0.1.0"
+dependencies = [
+ "flotilla-protocol",
+ "flotilla-store",
+ "flotilla-ui-kit",
+ "gpui-pre",
+ "gpui-pre-platform",
  "serde_json",
 ]
 

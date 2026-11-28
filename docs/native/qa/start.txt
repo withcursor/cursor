@@ -1,0 +1,3 @@
+screen=start
+capture=layout-dump
+gpu=no GPU context

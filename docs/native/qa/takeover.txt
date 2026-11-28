@@ -1,0 +1,3 @@
+screen=takeover
+capture=layout-dump
+gpu=no GPU context
