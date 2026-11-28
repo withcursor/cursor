@@ -92,6 +92,14 @@ impl FakeServer {
                                 r#"{"error":"unauthorized"}"#,
                                 "",
                             );
+                        } else if first.starts_with("POST /api/v1/threads") {
+                            response(
+                                &mut stream,
+                                "201 Created",
+                                "application/json",
+                                r#"{"id":"thr_new","title":"New native thread","status":"running","captainId":"cap_1"}"#,
+                                "",
+                            );
                         } else if path == "/api/v1/threads" {
                             response(
                                 &mut stream,
