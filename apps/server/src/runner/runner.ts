@@ -38,10 +38,14 @@ const beforePromptHooks:BeforePrompt[]=[];
 /** Runs after the machine and workspace are ready, before the adapter starts; may rewrite the prompt. Failures are logged and skipped. */
 export function onBeforePrompt(fn:BeforePrompt):()=>void{beforePromptHooks.push(fn);return()=>{const i=beforePromptHooks.indexOf(fn);if(i>=0)beforePromptHooks.splice(i,1)}}
 /** Where a run executes: `workspaceFrom` mounts another thread's workspace read-only (no seeding); `baseBranch` replaces the project base. */
-export type RunPlacement = { workspaceFrom?: string; baseBranch?: string };
+export type RunPlacement = { workspaceFrom?: string; baseBranch?: string; sameMachine?: string; cwd?: string; resumeSessionId?: string | null };
 type Placement=(thread:Row)=>Promise<RunPlacement|null>;
 const placementHooks:Placement[]=[];
 export function onPlacement(fn:Placement):()=>void{placementHooks.push(fn);return()=>{const i=placementHooks.indexOf(fn);if(i>=0)placementHooks.splice(i,1)}}
+type CommandHandler=(thread:Row,userId:string,kind:'side'|'fork'|'fork-summary',body:string)=>Promise<{threadId:string}|null>;
+const commandHooks:CommandHandler[]=[];
+/** Slash-command implementations live in feature modules; the first hook that creates a thread wins. */
+export function onThreadCommand(fn:CommandHandler):()=>void{commandHooks.push(fn);return()=>{const i=commandHooks.indexOf(fn);if(i>=0)commandHooks.splice(i,1)}}
 
 export class ThreadRunner {
   readonly running = new Map<string, Promise<void>>();
@@ -89,8 +93,16 @@ export class ThreadRunner {
   async message(threadId: string, text: string, mode: DeliveryMode = 'queue', userId?: string, attachments: string[] = []): Promise<{ item: ThreadInboxItem | null; sideThreadId?: string }> {
     if (!DELIVERY_MODES.includes(mode)) throw new ApiFailure('ValidationFailed', 'mode must be queue, steer or interrupt');
     const thread = await this.thread(threadId); if (!thread || (userId && thread.owner_id!==userId)) throw new ApiFailure('NotFound', 'thread not found');
-    const parsed = parseCommand(text); const cmd = parsed.kind === 'side' && !userId ? { kind: null, body: text } : parsed;
-    if (cmd.kind === 'side') {
+    const parsed = parseCommand(text); const cmd = parsed.kind && parsed.kind !== 'plan' && !userId ? { kind: null, body: text } : parsed;
+    if (cmd.kind === 'side' || cmd.kind === 'fork' || cmd.kind === 'fork-summary') {
+      for (const hook of commandHooks) {
+        const made = await hook(thread, userId!, cmd.kind, cmd.body);
+        if (made) {
+          await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: null, kind: 'thread.side', source: 'kernel', trust: 'trusted', payload: { threadId: made.threadId, command: cmd.kind } }] as never);
+          return { item: null, sideThreadId: made.threadId };
+        }
+      }
+      if (cmd.kind !== 'side') throw new ApiFailure('Conflict', 'forks are not available');
       const side = await this.createThread({ ownerId: thread.owner_id as string, parentId: threadId, projectId: thread.project_id as string | null, title: `btw: ${cmd.body.slice(0, 60)}`, prompt: cmd.body, engine: thread.engine as Thread['engine'], maxUsd: (thread.budget as { maxUsd: number | null } | null)?.maxUsd ?? null });
       await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: null, kind: 'thread.side', source: 'kernel', trust: 'trusted', payload: { threadId: side.id } }] as never);
       return { item: null, sideThreadId: side.id as string };
@@ -228,8 +240,16 @@ export class ThreadRunner {
   private pooled(thread: Row, place: RunPlacement = {}): boolean { return !!this.deps.machines && !place.workspaceFrom; }
   private async free(containerId: string): Promise<void> { await ((this.deps.driver as Driver & {remove?(id:string):Promise<void>}).remove?.(containerId) ?? this.deps.driver.stop(containerId)); }
   /** Starts the run's container: per-run without machine core, else the thread's pool machine (held until release). */
-  private async machineFor(thread: Row, project: Row | null, env: Record<string, string>, place: RunPlacement = {}): Promise<{ containerId: string; repairPrompt?: string | null }> {
+  private async machineFor(thread: Row, project: Row | null, env: Record<string, string>, place: RunPlacement = {}): Promise<{ containerId: string; repairPrompt?: string | null; sharedMachine?: string }> {
     const threadId = thread.id as string;
+    if (place.sameMachine) {
+      if (!this.deps.machines) throw new ApiFailure('Conflict', 'side chat needs pool machines');
+      if (place.sameMachine === threadId) throw new ApiFailure('Conflict', 'side chat cannot share its own machine');
+      const host = await this.thread(place.sameMachine);
+      if (!host || host.owner_id !== thread.owner_id) throw new ApiFailure('Conflict', 'the source machine is not available');
+      const hostMachine = await this.machineFor(host, await this.project(host), env, {});
+      return { ...hostMachine, sharedMachine: host.id as string };
+    }
     const baseImage = process.env.FLOTILLA_THREAD_IMAGE ?? 'flotilla-thread:dev';
     let image = baseImage; let repairPrompt: string | null = null;
     if (project?.id && this.deps.snapshots) {
@@ -255,8 +275,8 @@ export class ThreadRunner {
     if (!thread) throw new ApiFailure('NotFound', 'thread not found');
     const place: RunPlacement = {}; for (const hook of placementHooks) Object.assign(place, await hook(thread));
     if (!this.pooled(thread, place)) throw new ApiFailure('Conflict', 'this thread has no pool machine');
-    await this.machineFor(thread, await this.project(thread), {}, place);
-    await this.deps.machines!.release(threadId);
+    const machine = await this.machineFor(thread, await this.project(thread), {}, place);
+    await this.deps.machines!.release(machine.sharedMachine ?? threadId);
   }
 
   private async run(threadId: string, trigger: string): Promise<void> {
@@ -284,7 +304,7 @@ export class ThreadRunner {
     const tokenService = adapter.manifest.capabilities?.mcp ? getRunTokenService() : null;
     const runToken = tokenService?.issue(runId, threadId, String(thread.owner_id ?? '') || undefined);
     const pooled = this.pooled(thread, place);
-    let machine: { containerId: string; repairPrompt?: string | null } = { containerId: '' };
+    let machine: { containerId: string; repairPrompt?: string | null; sharedMachine?: string } = { containerId: '' };
     try { machine = await this.machineFor(thread, project, runToken ? { FLOTILLA_MCP_TOKEN: runToken.token } : {}, place); } catch (err) { tokenService?.endRun(runId); return this.failStart(threadId, runId, err); }
     if (Object.keys(prepared.env).length || (pooled && 'copyIn' in this.deps.driver)) {
       try {
@@ -292,13 +312,13 @@ export class ThreadRunner {
         await (this.deps.driver as Driver & {copyIn(id:string,dir:string,tar:Buffer):Promise<void>}).copyIn(machine.containerId, '/run', secretsTar(prepared.env));
       } catch (err) {
         tokenService?.endRun(runId);
-        await (pooled ? this.deps.machines!.release(threadId) : this.free(machine.containerId)).catch(() => undefined);
+        await (pooled ? this.deps.machines!.release(machine.sharedMachine ?? threadId) : this.free(machine.containerId)).catch(() => undefined);
         return this.failStart(threadId, runId, new Error('secrets file could not be written to the machine', { cause: err }));
       }
     }
     const mcp = adapter.manifest.capabilities?.mcp && 'copyIn' in this.deps.driver ? await this.deps.mcp?.prepare(threadId, prepared.env).catch(() => null) ?? null : null;
     if ((runToken || mcp) && 'copyIn' in this.deps.driver) try { await (this.deps.driver as Driver & {copyIn(id:string,dir:string,tar:Buffer):Promise<void>}).copyIn(machine.containerId, '/run', captainMcpTar(runToken?.token ?? null, mcp?.config.mcpServers ?? {})); } catch (err) {
-      await ((this.deps.driver as Driver & {remove?(id:string):Promise<void>}).remove?.(machine.containerId) ?? this.deps.driver.stop(machine.containerId)).catch(() => undefined);
+      await (pooled ? this.deps.machines!.release(machine.sharedMachine ?? threadId) : this.free(machine.containerId)).catch(() => undefined);
       return this.failStart(threadId, runId, new Error('MCP config could not be written to the machine', { cause: err }));
     }
     let transport: ReturnType<Driver['transport']>;
@@ -311,16 +331,26 @@ export class ThreadRunner {
     const files = item?.attachments.length ? await this.copyAttachments(machine.containerId, item.attachments) : [];
     const notes: string[] = []; if (machine.repairPrompt) notes.push(machine.repairPrompt); for (const hook of beforeRunHooks) { const note = await hook({ thread, project, runId, transport, containerId: machine.containerId, driver: this.deps.driver }).catch(() => undefined); if (note) notes.push(note); }
     let prompt = item ? `${notes.length ? `${notes.join('\n\n')}\n\n` : ''}${planRun ? PLAN_PROMPT : ''}${item.text}${files.length ? `\n\nAttached files:\n${files.map((f) => `- ${f}`).join('\n')}` : ''}` : '';
-    const cwd = project?.repo ? '/workspace/repo' : '/workspace';
+    const cwd = place.cwd ?? (project?.repo ? '/workspace/repo' : '/workspace');
+    if (place.cwd) {
+      const probe = transport.spawn(['sh', '-c', 'test -d "$1"', 'sh', place.cwd], { cwd: '/', env: {} });
+      const ready = await probe.exit.then((x) => x.code === 0, () => false);
+      if (!ready) {
+        tokenService?.endRun(runId);
+        await (pooled ? this.deps.machines!.release(machine.sharedMachine ?? threadId) : this.free(machine.containerId)).catch(() => undefined);
+        return this.failStart(threadId, runId, new Error('copied side-chat workspace is missing'));
+      }
+    }
     for (const hook of beforePromptHooks) prompt = await hook({ thread, project, runId, containerId: machine.containerId, driver: this.deps.driver, transport, cwd, prompt, text: item?.text ?? '' }).catch((err) => { console.warn('before-prompt hook', (err as Error).message); return prompt; });
     const eng = thread.engine as { model?: string | null; effort?: string | null };
     this.live.set(threadId, { runId, adapter, sessionId: null });
     let stream: AsyncIterable<AdapterEvent>;
-    try { stream = adapter.start({ runId: runId as never, threadId: threadId as never, prompt, cwd, env: (thread.engine as Row).adapter === 'fake' ? { ...prepared.env, FLOTILLA_THREAD_ROLE: thread.role } : prepared.env, transport, resumeSessionId: null, attachments: files, model: eng.model ?? null, effort: eng.effort ?? null, contextWindow: (thread.engine as Row).contextWindow ?? null, vendorBudget: { maxMicroUsd: policy.maxUsd }, auth: { kind: 'none' }, mcpConfigPath: runToken || mcp ? '/run/flotilla/mcp.json' : null, images: [] } as never); } catch (err) { tokenService?.endRun(runId); throw err; }
+    const startInput = { runId: runId as never, threadId: threadId as never, prompt, cwd, env: (thread.engine as Row).adapter === 'fake' ? { ...prepared.env, FLOTILLA_THREAD_ROLE: thread.role } : prepared.env, transport, resumeSessionId: null, attachments: files, model: eng.model ?? null, effort: eng.effort ?? null, contextWindow: (thread.engine as Row).contextWindow ?? null, vendorBudget: { maxMicroUsd: policy.maxUsd }, auth: { kind: 'none' }, mcpConfigPath: runToken || mcp ? '/run/flotilla/mcp.json' : null, images: [] };
+    try { stream = place.resumeSessionId ? adapter.resume({ ...startInput, adapterSessionId: place.resumeSessionId } as never) : adapter.start(startInput as never); } catch (err) { tokenService?.endRun(runId); throw err; }
     try {
       for await (const event of stream) {
         if (this.cancelled.has(threadId)) { state = 'cancelled'; await adapter.cancel(runId as never).catch(() => undefined); break; }
-        if (event.t === 'session') this.live.set(threadId, { runId, adapter, sessionId: event.adapterSessionId });
+        if (event.t === 'session') { this.live.set(threadId, { runId, adapter, sessionId: event.adapterSessionId }); await this.pool.query('UPDATE runs SET adapter_session_id=$2 WHERE id=$1', [runId, event.adapterSessionId]); }
         await this.adapterEvent(threadId, runId, event, scrubber, eventSecrets);
         if (event.t === 'usage') {
           const m = meter({ threadId: threadId as never, runId: runId as never, at: new Date().toISOString() }, usage, event, null, placeholderPriceTable);
@@ -349,7 +379,7 @@ export class ThreadRunner {
         if (planRun && state === 'completed') await this.openPlanGate(thread, runId);
         for (const hook of planRun ? [] : afterRunHooks) await hook({ thread, project, runId, state, containerId: machine.containerId, driver: this.deps.driver }).catch(() => undefined);
       } finally {
-        await (pooled ? this.deps.machines!.release(threadId) : this.free(machine.containerId)).catch(() => undefined);
+        await (pooled ? this.deps.machines!.release(machine.sharedMachine ?? threadId) : this.free(machine.containerId)).catch(() => undefined);
         this.containers.delete(threadId);
         this.cancelled.delete(threadId);
       }
