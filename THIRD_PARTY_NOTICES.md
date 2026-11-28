@@ -13,3 +13,8 @@ No copied third-party code is included in this unit.
 ## Native desktop font assets
 - Inter (`apps/desktop/crates/flotilla-ui-kit/assets/fonts/Inter.ttf`), SIL Open Font License 1.1, copyright the Inter project authors.
 - JetBrains Mono (`apps/desktop/crates/flotilla-ui-kit/assets/fonts/JetBrainsMono.ttf`), SIL Open Font License 1.1, copyright JetBrains.
+
+## Native desktop transport crates
+- `ureq`, MIT OR Apache-2.0.
+- `native-tls`/platform TLS binding crates, MIT OR Apache-2.0/OpenSSL as applicable; exact resolved crate licenses are enforced by `cargo deny`.
+
