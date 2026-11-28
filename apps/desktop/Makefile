@@ -5,3 +5,4 @@ check:
 	cargo deny check
 	scripts/ui-lint.sh
 	scripts/check-bans.sh
+	scripts/test-ui-lint.sh
