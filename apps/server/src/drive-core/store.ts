@@ -228,20 +228,29 @@ export class DriveStore {
   async writeBack({ thread, runId, containerId, driver }: DriveRunCtx): Promise<DriveItem[]> {
     const copyOut = (driver as MountDriver).copyOut; if (!copyOut) return [];
     const mounted = this.mounted.get(containerId); this.mounted.delete(containerId);
-    let entries: { name: string; data: Buffer }[];
-    try { entries = untar(await copyOut.call(driver, containerId, MOUNT_ROOT, MOUNT_MAX_BYTES)); }
-    catch (err) { if (mounted) await this.card(thread.id, CARDS.save_failed(`${MOUNT_ROOT}: ${(err as Error).message}`)).catch(() => undefined); return []; }
     const current = await this.view(thread, runId); const base = mounted ?? current.mounts;
-    const saved: DriveItem[] = []; const failed = new Map<string, DriveFailureCard>();
-    for (const e of entries) {
-      const inDrive = e.name.split('/').slice(1).join('/');
-      const match = current.mounts.map((x) => ({ mount: x, prefix: rel(x.dir).replace(/^flotilla\/drive\//, '') })).filter((x) => inDrive.startsWith(`${x.prefix}/`)).sort((a, b) => b.prefix.length - a.prefix.length)[0];
-      const m = match?.mount; if (!m?.writable) continue;
-      let path: string; try { path = parsePath(inDrive.slice(match.prefix.length + 1)); } catch { continue; }
-      const was = base.find((x) => x.dir === m.dir)?.files.find((f) => f.path === path);
-      if (was?.sha256 === sha256(e.data)) continue;
-      try { saved.push(await this.save(m.scope, path, e.data, { by: thread.id, source: 'agent', baseVersion: was?.version ?? 0 })); }
-      catch (err) { const card = err instanceof DriveFailure ? err.card : CARDS.save_failed(`${m.dir}/${path}: ${(err as Error).message}`); failed.set(card.code, card); }
+    const saved: DriveItem[] = []; const failed = new Map<string, DriveFailureCard>(); let archiveBytes = 0;
+    for (const m of current.mounts.filter((x) => x.writable)) {
+      const remaining = MOUNT_MAX_BYTES - archiveBytes;
+      if (remaining <= 0) { failed.set('save_failed', CARDS.save_failed(`${MOUNT_ROOT}: copied Drive files are larger than ${MOUNT_MAX_BYTES} bytes`)); break; }
+      let archive: Buffer;
+      try { archive = await copyOut.call(driver, containerId, m.dir, remaining); }
+      catch (err) { failed.set('save_failed', CARDS.save_failed(`${m.dir}: ${(err as Error).message}`)); continue; }
+      archiveBytes += archive.length;
+      const inDrivePrefix = rel(m.dir).replace(/^flotilla\/drive\//, '');
+      const rootName = m.dir.split('/').pop()!;
+      for (const e of untar(archive)) {
+        let relative: string | null = null;
+        if (e.name.startsWith(`drive/${inDrivePrefix}/`)) relative = e.name.slice(`drive/${inDrivePrefix}/`.length);
+        else if (e.name.startsWith(`${rootName}/`)) relative = e.name.slice(rootName.length + 1);
+        else if (!e.name.startsWith('drive/') && !e.name.startsWith('flotilla/')) relative = e.name;
+        if (!relative || relative.endsWith('/')) continue;
+        let path: string; try { path = parsePath(relative); } catch { continue; }
+        const was = base.find((x) => x.dir === m.dir)?.files.find((f) => f.path === path);
+        if (was?.sha256 === sha256(e.data)) continue;
+        try { saved.push(await this.save(m.scope, path, e.data, { by: thread.id, source: 'agent', baseVersion: was?.version ?? 0 })); }
+        catch (err) { const card = err instanceof DriveFailure ? err.card : CARDS.save_failed(`${m.dir}/${path}: ${(err as Error).message}`); failed.set(card.code, card); }
+      }
     }
     for (const card of failed.values()) await this.card(thread.id, card).catch(() => undefined);
     return saved;

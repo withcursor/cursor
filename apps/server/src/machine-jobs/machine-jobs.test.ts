@@ -26,13 +26,13 @@ let fail = false;
 const controlled: AgentAdapter = Object.assign(Object.create(fakeAdapter), { start: (input: Parameters<AgentAdapter['start']>[0]) => fail ? (async function* () { yield { t: 'text', delta: 'partial output' }; yield { t: 'done', stopReason: 'error', error: 'fixture boom' }; })() : fakeAdapter.start(input) });
 
 let container = ''; let pool: pg.Pool; let runner: ThreadRunner; let core: MachineCore; let router: WakeRouter; let automations: AutomationStore; let drive: DriveStore; let jobs: MachineJobsStore; let dir = ''; let url = '';
-const starts: Record<string, unknown>[] = []; const copied: Buffer[] = []; let machineOut: Buffer = Buffer.alloc(0);
+const starts: Record<string, unknown>[] = []; const copied: Buffer[] = []; const copyOutPaths: string[] = []; let machineOut: Buffer = Buffer.alloc(0);
 let n = 0;
 const driver = {
   async startThreadContainer(input: Record<string, unknown>) { starts.push(input); return { containerId: `c${++n}` }; },
   transport: () => local,
   async copyIn(_id: string, _dir: string, t: Buffer) { copied.push(Buffer.from(t)); },
-  async copyOut() { return machineOut; },
+  async copyOut(_id: string, path: string) { copyOutPaths.push(path); return machineOut; },
   async stop() { return undefined; }, async remove() { return undefined; }
 };
 const offs: (() => void)[] = [];
@@ -107,6 +107,8 @@ it('CAPY-171/172: automation drive state persists between runs and machine_size 
   await automations.trigger('usr_u13', other.id, {});
   await automationFinished(other.id);
   expect((await pool.query(`SELECT 1 FROM drive_items WHERE scope_kind='automation' AND scope_id=$1 AND path='state/value.txt'`, [other.id])).rows.length).toBe(0);
+  expect(copyOutPaths).toContain(`/run/flotilla/drive/automation/${other.id}`);
+  expect(copyOutPaths).not.toContain('/run/flotilla/drive');
   machineOut = Buffer.alloc(0);
   const [automationThread] = (await pool.query('SELECT * FROM threads WHERE id=$1', [first.threadId])).rows;
   expect((await drive.view({ ...automationThread, owner_id: 'usr_other' })).mounts.some((m) => m.scope.kind === 'automation')).toBe(false);
