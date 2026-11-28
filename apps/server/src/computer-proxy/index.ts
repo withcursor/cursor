@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import { fenceSource } from '../fencing/index.js';
 import type { RunTokenService } from '../captain/tools/tokens.js';
 import type { ComputerService, ScreenRow } from '../computer/index.js';
@@ -9,6 +10,9 @@ export type ComputerTool = (typeof allowedComputerTools)[number];
 export const blockedComputerTools = ['browser_evaluate','browser_run_code_unsafe','Network.getCookies','Storage.getCookies','DOMStorage.getDOMStorageItems','Browser.getCookies'] as const;
 export type ComputerContext = { userId: string; threadId: string; runId: string; captainId?: string };
 export type CdpDriver = {
+  createTab?(): Promise<string>;
+  closeTab?(targetId: string): Promise<void>;
+  fieldTypes?(targetId: string | null, selector: string): Promise<string[]>;
   navigate(targetId: string | null, url: string): Promise<void>;
   snapshot(targetId: string | null): Promise<string>;
   screenshot(targetId: string | null): Promise<string>;
@@ -85,6 +89,9 @@ export class CdpWebSocketDriver implements CdpDriver {
     const value = await this.evalJs(targetId, `(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return null;const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`) as { x: number; y: number } | null;
     if (!value) throw new Error('selector not found'); return value;
   }
+  async createTab() { const x = await this.send('Target.createTarget', { url: 'about:blank' }) as { targetId: string }; return x.targetId; }
+  async closeTab(targetId: string) { await this.send('Target.closeTarget', { targetId }); this.sessions.delete(targetId); }
+  async fieldTypes(targetId: string | null, selector: string) { const x = await this.evalJs(targetId, `(()=>{const e=document.querySelector(${JSON.stringify(selector)});return e?[e.type||e.tagName,e autocomplete,e.name,e.id].filter(Boolean):[]})()`.replace('e autocomplete','e.getAttribute(\'autocomplete\')||\'\'')) ; return Array.isArray(x) ? x.map(String) : []; }
   async navigate(targetId: string | null, url: string) { await this.send('Page.navigate', { url }, targetId); }
   async snapshot(targetId: string | null) { return String(await this.evalJs(targetId, 'document.body?.innerText ?? document.documentElement?.innerText ?? ""') ?? ''); }
   async screenshot(targetId: string | null) { const x = await this.send('Page.captureScreenshot', { format: 'png' }, targetId) as { data: string }; return x.data; }
@@ -124,7 +131,10 @@ export class ComputerProxyService {
   auth(token: string | undefined) { const x = this.deps.tokens.authenticate(token); if (!x) throw new Error('unauthorized'); return x; }
   private async screen(ctx: ComputerContext): Promise<ScreenRow> {
     const key = ctx.runId;
-    if (!this.screens.has(key)) this.screens.set(key, this.deps.computer.allocateScreen({ ownerId: ctx.userId, threadId: ctx.threadId, runId: ctx.runId }));
+    if (!this.screens.has(key)) this.screens.set(key, (async () => {
+      const targetId = this.deps.cdp.createTab ? await this.deps.cdp.createTab() : null;
+      return this.deps.computer.allocateScreen({ ownerId: ctx.userId, threadId: ctx.threadId, runId: ctx.runId, targetId });
+    })());
     return this.screens.get(key) as Promise<ScreenRow>;
   }
   private async gate(ctx: ComputerContext, input: ActionInput): Promise<void> {
@@ -134,8 +144,9 @@ export class ComputerProxyService {
   }
   private workspacePath(path: string): string {
     const root = this.deps.workspaceRoot ?? '/workspace';
-    if (!path.startsWith(`${root}/`) && path !== root) throw new Error('file upload outside workspace refused');
-    return path;
+    const resolved = resolvePath(root, path);
+    if (resolved !== root && !resolved.startsWith(`${root}/`)) throw new Error('file upload outside workspace refused');
+    return resolved;
   }
   async invoke(ctx: ComputerContext, name: string, args: Record<string, unknown>): Promise<unknown> {
     if (isBlockedComputerTool(name)) throw new Error(`blocked computer tool: ${name}`);
@@ -148,19 +159,24 @@ export class ComputerProxyService {
       case 'browser_snapshot': return { text: fenceSource('page.snapshot', await this.deps.cdp.snapshot(target)) };
       case 'browser_take_screenshot': return { base64: await this.deps.cdp.screenshot(target) };
       case 'browser_click': await this.gate(ctx,{tool:name,text:str('selector')}); await this.deps.cdp.click(target,{selector:args.selector as string|undefined,x:args.x as number|undefined,y:args.y as number|undefined}); return {ok:true};
-      case 'browser_type': await this.gate(ctx,{tool:name,text:str('text'),fieldTypes:(args.fieldTypes as string[]|undefined) ?? [str('selector')]}); await this.deps.cdp.type(target,str('selector'),str('text')); return {ok:true};
+      case 'browser_type': { const detected = this.deps.cdp.fieldTypes ? await this.deps.cdp.fieldTypes(target, str('selector')) : [str('selector')]; await this.gate(ctx,{tool:name,text:'[redacted]',fieldTypes:detected}); await this.deps.cdp.type(target,str('selector'),str('text')); return {ok:true}; }
       case 'browser_press_key': await this.gate(ctx,{tool:name,text:str('key')}); await this.deps.cdp.pressKey(target,str('key')); return {ok:true};
       case 'browser_select_option': await this.gate(ctx,{tool:name,text:str('selector')}); await this.deps.cdp.selectOption(target,str('selector'),(args.values as string[]|undefined) ?? []); return {ok:true};
       case 'browser_hover': await this.deps.cdp.hover(target,str('selector')); return {ok:true};
       case 'browser_wait_for': await this.deps.cdp.waitFor(target,{selector:args.selector as string|undefined,text:args.text as string|undefined,timeoutMs:args.timeoutMs as number|undefined}); return {ok:true};
-      case 'browser_tabs': return this.deps.cdp.tabs(target);
+      case 'browser_tabs': { const all = await this.deps.cdp.tabs(target) as { targetInfos?: Array<{ targetId?: string }> } | Array<{ targetId?: string }>; const rows = Array.isArray(all) ? all : all.targetInfos ?? []; return { targetInfos: rows.filter((x) => !target || x.targetId === target) }; }
       case 'browser_navigate_back': await this.gate(ctx,{tool:name}); await this.deps.cdp.back(target); return {ok:true};
       case 'browser_file_upload': await this.gate(ctx,{tool:name,text:str('path')}); await this.deps.cdp.uploadFile(target,str('selector'),this.workspacePath(str('path'))); return {ok:true};
       case 'computer.screenshot': return { base64: await this.deps.cdp.screenshot(target) };
       case 'computer.click_xy': await this.gate(ctx,{tool:name,text:`${args.x},${args.y}`}); await this.deps.cdp.clickXY(target,Number(args.x),Number(args.y)); return {ok:true};
-      case 'computer.type_text': await this.gate(ctx,{tool:name,text:str('text')}); await this.deps.cdp.typeText(target,str('text')); return {ok:true};
+      case 'computer.type_text': await this.gate(ctx,{tool:name,text:'[redacted]'}); await this.deps.cdp.typeText(target,str('text')); return {ok:true};
       case 'computer.scroll': await this.deps.cdp.scroll(target,Number(args.dx),Number(args.dy)); return {ok:true};
     }
+  }
+  async endRun(runId: string): Promise<void> {
+    const pending = this.screens.get(runId); this.screens.delete(runId);
+    const screen = pending ? await pending.catch(() => null) : null;
+    if (screen?.targetId && this.deps.cdp.closeTab) await this.deps.cdp.closeTab(screen.targetId).catch(() => undefined);
   }
   tools() { return allowedComputerTools.map((name) => ({ name, description: name, inputSchema: inputSchemas[name] })); }
   async call(token: string | undefined, name: string, args: Record<string, unknown>): Promise<{ status: number; body: unknown }> {

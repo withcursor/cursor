@@ -21,7 +21,8 @@ export default { name:'captain-tools', async start(){
  const service=new CaptainToolService({pool,tokens,runner:defaultRunner(),environments:environmentStore(),mcp:mcpStore(),subagents:subagentCore(),resolveEngine:(user,engine)=>modelsCatalogStore().resolve(user,engine)});
  const memory=new MemoryV2Service({pool,tokens});
  const endpoints:Record<string,{call(token:string|undefined,name:string,args:Record<string,unknown>):Promise<{status:number;body:unknown}>;tools?():Array<{name:string;description:string;inputSchema:unknown}>}>={memory};
- if(process.env.FLOTILLA_COMPUTER_CDP_URL)endpoints.computer=new ComputerProxyService({tokens,computer:new ComputerService({pool,driver:new DockerComputerDriver(new Docker())}),gate:new ActionGateService(pool),cdp:new CdpWebSocketDriver(process.env.FLOTILLA_COMPUTER_CDP_URL)});
+ let computerProxy:ComputerProxyService|undefined;let computerSvc:ComputerService|undefined;
+ if(process.env.FLOTILLA_COMPUTER_CDP_URL){computerSvc=new ComputerService({pool,driver:new DockerComputerDriver(new Docker())});computerProxy=new ComputerProxyService({tokens,computer:computerSvc,gate:new ActionGateService(pool),cdp:new CdpWebSocketDriver(process.env.FLOTILLA_COMPUTER_CDP_URL)});endpoints.computer=computerProxy}
  const server=createCaptainToolsServer(service,endpoints);server.listen(8082);
  const offPrompt=onBeforePrompt(async (input)=>{
   if(input.thread.role!=='captain')return input.prompt;
@@ -34,6 +35,8 @@ export default { name:'captain-tools', async start(){
  const offAfter=onAfterRun(async (input)=>{
   if(input.thread.role!=='captain'||!['completed','failed','cancelled','paused_budget','run_out'].includes(input.state))return;
   await memory.worklog({userId:String(input.thread.owner_id),captainId:String(input.thread.id),runId:input.runId,title:String(input.thread.title??'Captain run'),outcome:input.state});
+  if(computerProxy)await computerProxy.endRun(input.runId).catch(()=>undefined);
+  if(computerSvc)await computerSvc.closeRunScreens(input.runId).catch(()=>0);
  });
  return async()=>{offPrompt();offAfter();setRunTokenService(null);server.close();await service.deps.pool.end().catch(()=>undefined)};
 }};
