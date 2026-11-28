@@ -17,6 +17,7 @@ import { environmentStore } from '../environments/store.js';
 import { mcpStore } from '../mcp/store.js';
 import { subagentCore } from '../subagent-core/store.js';
 import { modelsCatalogStore } from '../models-catalog/store.js';
+import { playbookPromptPrefix } from '../captain-playbook/index.js';
 
 export default { name:'captain-tools', async start(){
  if(process.env.FLOTILLA_CAPTAIN_TOOLS==='0')return async()=>undefined;
@@ -31,13 +32,16 @@ export default { name:'captain-tools', async start(){
  if(process.env.FLOTILLA_COMPUTER_CDP_URL&&process.env.FLOTILLA_COMPUTER_OWNER_ID){computerSvc=new ComputerService({pool,driver:new DockerComputerDriver(new Docker())});computerProxy=new ComputerProxyService({tokens,computer:computerSvc,gate:new ActionGateService(pool),cdp:new CdpWebSocketDriver(process.env.FLOTILLA_COMPUTER_CDP_URL),ownerId:process.env.FLOTILLA_COMPUTER_OWNER_ID});endpoints.computer=computerProxy}
  const server=createCaptainToolsServer(service,endpoints);server.listen(8082);
  const offPrompt=onBeforePrompt(async (input)=>{
-  if(input.thread.role!=='captain')return input.prompt;
+  const isCaptain=input.thread.role==='captain';const isCrew=Boolean(input.thread.crew_of);
+  if(!isCaptain&&!isCrew)return input.prompt;
+  let prompt=`${input.prompt}${playbookPromptPrefix()}`;
+  if(!isCaptain)return prompt;
   await skillCapture.syncApprovals(String(input.thread.owner_id)).catch(()=>({mounted:[],denied:[]}));
   const captain=await memory.list({scope:'captain',subjectId:String(input.thread.id),captainId:String(input.thread.id),query:input.text});
   const shared=input.thread.visibility==='shared'?{items:[]}:await memory.list({scope:'user',subjectId:String(input.thread.owner_id),query:input.text});
   const items=[...captain.items,...shared.items];
-  if(!items.length)return input.prompt;
-  return `${input.prompt}\n\nCaptain memory (${captain.warning}):\n${items.map((x)=>`- [${x.kind}] ${x.text}`).join('\n')}`;
+  if(!items.length)return prompt;
+  return `${prompt}\n\nCaptain memory (${captain.warning}):\n${items.map((x)=>`- [${x.kind}] ${x.text}`).join('\n')}`;
  });
  const offAfter=onAfterRun(async (input)=>{
   if(input.thread.role!=='captain'||!['completed','failed','cancelled','paused_budget','run_out'].includes(input.state))return;
