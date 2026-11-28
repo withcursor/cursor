@@ -27,6 +27,7 @@ pub struct ShellModel {
     pub route: Route,
     pub focus: usize,
     pub focus_count: usize,
+    pub pending_g: bool,
 }
 
 impl Default for ShellModel {
@@ -35,6 +36,7 @@ impl Default for ShellModel {
             route: Route::Inbox,
             focus: 0,
             focus_count: 1,
+            pending_g: false,
         }
     }
 }
@@ -43,10 +45,15 @@ pub fn keypress(mut model: ShellModel, key: &str) -> ShellModel {
     match key {
         "j" | "down" if model.focus + 1 < model.focus_count => model.focus += 1,
         "k" | "up" if model.focus > 0 => model.focus -= 1,
+        "g" => model.pending_g = true,
+        "i" if model.pending_g => {
+            model.route = Route::Inbox;
+            model.pending_g = false;
+        }
         "g i" => model.route = Route::Inbox,
         "cmd+n" => model.route = Route::NewThread,
         "cmd+k" => model.route = Route::Settings,
-        _ => {}
+        _ => model.pending_g = false,
     }
     model
 }
@@ -468,12 +475,15 @@ impl Render for ShellView {
             .id("shell-root")
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
                 let key = event.keystroke.key.as_str();
-                let ctrl = event.keystroke.modifiers.control || event.keystroke.modifiers.alt;
-                let command = match (ctrl, key) {
+                let command_key =
+                    event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                let command = match (command_key, key) {
                     (true, "n") => "cmd+n",
                     (true, "k") => "cmd+k",
                     (false, "j") | (false, "down") => "j",
                     (false, "k") | (false, "up") => "k",
+                    (false, "g") => "g",
+                    (false, "i") => "i",
                     _ => "",
                 };
                 if !command.is_empty() {
@@ -596,5 +606,17 @@ mod tests {
     fn scroll_10k_events_is_indexed_not_materialized() {
         assert_eq!(visible_event_range(10_000, 9_900, 50), (9_900, 9_950));
         assert_eq!(visible_event_range(10_000, 20_000, 50), (10_000, 10_000));
+    }
+    #[test]
+    fn sequence_g_then_i_opens_inbox() {
+        let model = ShellModel {
+            route: Route::Settings,
+            ..Default::default()
+        };
+        let model = keypress(model, "g");
+        assert!(model.pending_g);
+        let model = keypress(model, "i");
+        assert_eq!(model.route, Route::Inbox);
+        assert!(!model.pending_g);
     }
 }
