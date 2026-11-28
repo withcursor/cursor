@@ -17,7 +17,7 @@ export function createCaptainToolsServer(service: CaptainToolService) {
       if (rpc.method === 'tools/list') { const issue={type:'object',properties:{title:{type:'string'},body:{type:'string'},assigneeId:{type:'string'},labelIds:{type:'array',items:{type:'string'}},dueDate:{type:'string'}}};const schemas:Record<string,unknown>={...agentToolSchemas,'issue.file':{...issue,required:['title']},'issue.update':{...issue,properties:{...issue.properties,issueId:{type:'string'},stateId:{type:'string'}},required:['issueId']},'issue.close':{type:'object',properties:{issueId:{type:'string'}},required:['issueId']}};const tools=['issue.file','issue.update','issue.close',...agentToolNames,'crew.start','crew.message','crew.release','digest.write','ask.human'].map((name)=>({name,description:name,inputSchema:schemas[name]??{type:'object',properties:{}}})); res.writeHead(200,{'content-type':'application/json'}); res.end(JSON.stringify({jsonrpc:'2.0',id:rpc.id,result:{tools}})); return; }
       if (rpc.method !== 'tools/call') { res.writeHead(400); res.end(); return; }
       const out = await service.call(auth, String(rpc.params?.name ?? ''), rpc.params?.arguments ?? {});
-      res.writeHead(out.status,{'content-type':'application/json'}); res.end(JSON.stringify(out.status===200?{jsonrpc:'2.0',id:rpc.id,result:out.body}:out.body));
+      if(out.status===401){res.writeHead(401,{'content-type':'application/json'});res.end(JSON.stringify(out.body));return} res.writeHead(200,{'content-type':'application/json'}); res.end(JSON.stringify(out.status===200?{jsonrpc:'2.0',id:rpc.id,result:out.body}:{jsonrpc:'2.0',id:rpc.id,result:{content:[{type:'text',text:JSON.stringify(out.body)}],isError:true}}));
     } catch { res.writeHead(500); res.end(); }
   })(); });
 }
