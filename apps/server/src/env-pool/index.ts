@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -115,8 +116,9 @@ export async function storeWorkspaceArchive(tar: Buffer, threadId: string, root 
     if (entries.some((x) => x !== 'workspace.tar' && x !== 'tmp/' && x !== 'tmp')) throw new Error('workspace backup archive has unexpected entries');
     await exec('tar', ['-xf', outer, '-C', tmp]);
     mkdirSync(root, { recursive: true, mode: 0o700 });
-    const target = join(root, `${threadId}.tar`);
-    const staging = join(root, `.${threadId}.tar.tmp`);
+    const stamp = `${new Date().toISOString().replace(/[:.]/g, "-")}-${randomBytes(4).toString("hex")}`;
+    const target = join(root, `${threadId}.${stamp}.tar`);
+    const staging = join(root, `.${threadId}.${stamp}.tar.tmp`);
     writeFileSync(staging, readFileSync(join(tmp, 'workspace.tar')), { mode: 0o600 });
     renameSync(staging, target);
     return target;
