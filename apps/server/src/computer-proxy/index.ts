@@ -55,10 +55,14 @@ export function isBlockedComputerTool(name: string): boolean { return (blockedCo
 
 /** Small CDP client. Agent-visible input actions use typed Input.dispatch* commands; Runtime.evaluate is internal only for DOM geometry/focus and is never exposed as a tool. */
 export class CdpWebSocketDriver implements CdpDriver {
-  private ws?: WebSocket; private seq = 0; private pending = new Map<number, { resolve(value: unknown): void; reject(err: Error): void }>(); private sessions = new Map<string, string>();
+  private ws?: WebSocket; private connecting?: Promise<WebSocket>; private seq = 0; private pending = new Map<number, { resolve(value: unknown): void; reject(err: Error): void }>(); private sessions = new Map<string, string>();
   constructor(private url: string) {}
   private async connect(): Promise<WebSocket> {
     if (this.ws && this.ws.readyState === 1) return this.ws;
+    this.connecting ??= this.openConnection().finally(() => { this.connecting = undefined; });
+    return this.connecting;
+  }
+  private async openConnection(): Promise<WebSocket> {
     const ws = new WebSocket(this.url);
     this.ws = ws;
     ws.addEventListener('message', (ev) => {
