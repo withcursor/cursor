@@ -53,22 +53,35 @@ export function attachComputerLiveWebSocket(server: Server, opts: { service?: ()
   server.on('upgrade', (req, socket: Duplex, head) => {
     void (async () => {
       const match = req.url?.match(/^\/api\/v1\/threads\/([^/]+)\/computer\/live(?:\?|$)/);
-      if (!match) return;
+      if (!match) { socket.destroy(); return; }
       const fail = (status: string) => { socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`); socket.destroy(); };
       const key = req.headers['sec-websocket-key'];
       if (typeof key !== 'string') return fail('400 Bad Request');
-      const session = await sessionFor(req.headers.cookie).catch(() => null);
+      const cookie = req.headers.cookie;
+      const session = await sessionFor(cookie).catch(() => null);
       const csrf = csrfProtocol(req.headers['sec-websocket-protocol'] as string | undefined);
       if (!session || !csrf || csrf !== session.csrfToken) return fail('401 Unauthorized');
       socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${wsAccept(key)}\r\nSec-WebSocket-Protocol: flotilla-csrf-${encodeURIComponent(csrf)}\r\n\r\n`);
       if (head?.length) socket.unshift(head);
-      const send = (body: Record<string, unknown>) => socket.write(encodeWsFrame(JSON.stringify(body)));
+      let draining = false;
+      socket.on('drain', () => { draining = false; });
+      const send = (body: Record<string, unknown>) => {
+        if (draining) return false;
+        const ok = socket.write(encodeWsFrame(JSON.stringify(body)));
+        if (!ok) draining = true;
+        return ok;
+      };
       const threadId = decodeURIComponent(match[1]);
       let closed = false; let buffer: Buffer = Buffer.alloc(0);
       const close = () => { if (!closed) { closed = true; clearInterval(timer); socket.destroy(); } };
+      const activeSession = async () => {
+        const current = await sessionFor(cookie).catch(() => null);
+        return current?.userId === session.userId && current.csrfToken === session.csrfToken ? current : null;
+      };
       const tick = async () => {
+        if (!(await activeSession())) return close();
         try { const frame = await service().frame(session.userId, threadId); send({ type: 'frame', ...frame }); }
-        catch { send({ type: 'error', error: 'computer unavailable' }); close(); }
+        catch { send({ type: 'error', error: 'computer unavailable' }); }
       };
       const timer = setInterval(() => void tick(), 1000);
       void tick();
@@ -82,7 +95,10 @@ export function attachComputerLiveWebSocket(server: Server, opts: { service?: ()
             if (msg.type !== 'input') continue;
             const input = validInput(msg.input);
             if (!input) continue;
-            void service().input(session.userId, threadId, input).catch(() => send({ type: 'error', error: 'input refused' }));
+            void (async () => {
+              if (!(await activeSession())) return close();
+              await service().input(session.userId, threadId, input).catch(() => send({ type: 'error', error: 'input refused' }));
+            })();
           }
         } catch { close(); }
       });
