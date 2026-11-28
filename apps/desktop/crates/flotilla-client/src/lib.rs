@@ -2,6 +2,7 @@ use flotilla_protocol::Event;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClientError {
@@ -52,7 +53,12 @@ pub fn raw_http(
         ));
     }
     let url = format!("{}{}", base.trim_end_matches('/'), path);
-    let mut request = ureq::request(method, &url);
+    let connector =
+        ureq::native_tls::TlsConnector::new().map_err(|e| ClientError::Io(e.to_string()))?;
+    let agent = ureq::AgentBuilder::new()
+        .tls_connector(Arc::new(connector))
+        .build();
+    let mut request = agent.request(method, &url);
     for (k, v) in headers {
         request = request.set(k, v);
     }
@@ -186,6 +192,53 @@ impl FlotillaClient {
             }
             x => Err(ClientError::Http(x, redact_secret(&res.body))),
         }
+    }
+    pub fn answer_approval(
+        &self,
+        approval_id: &str,
+        option_id: &str,
+    ) -> Result<serde_json::Value, ClientError> {
+        self.post_json(
+            &format!("/api/v1/approvals/{approval_id}/answer"),
+            &serde_json::json!({"optionId":option_id}),
+        )
+    }
+
+    pub fn message_thread(
+        &self,
+        thread_id: &str,
+        text: &str,
+        mode: &str,
+    ) -> Result<(), ClientError> {
+        self.post_json(
+            &format!("/api/v1/threads/{thread_id}/message"),
+            &serde_json::json!({"text":text,"mode":mode}),
+        )?;
+        Ok(())
+    }
+
+    pub fn interrupt_thread(&self, thread_id: &str) -> Result<(), ClientError> {
+        self.post_json(
+            &format!("/api/v1/threads/{thread_id}/interrupt"),
+            &serde_json::json!({}),
+        )?;
+        Ok(())
+    }
+
+    pub fn stop_thread(&self, thread_id: &str) -> Result<(), ClientError> {
+        self.post_json(
+            &format!("/api/v1/threads/{thread_id}/stop"),
+            &serde_json::json!({}),
+        )?;
+        Ok(())
+    }
+
+    pub fn raise_budget_by_message(
+        &self,
+        thread_id: &str,
+        max_usd: f64,
+    ) -> Result<(), ClientError> {
+        self.message_thread(thread_id, &format!("/budget {max_usd}"), "steer")
     }
 }
 
