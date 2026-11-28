@@ -115,8 +115,11 @@ fn nav_row(
     cx: &mut Context<ShellView>,
 ) -> Stateful<Div> {
     let id: SharedString = id.into();
-    row(label, active)
+    let label: SharedString = label.into();
+    row(label.clone(), active)
         .id(id)
+        .role(gpui::accesskit::Role::Button)
+        .aria_label(label)
         .on_click(cx.listener(move |this, _, _, cx| {
             if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
                 return;
@@ -665,6 +668,8 @@ pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<Sh
             options = options.child(
                 div()
                     .id(format!("approval-option-{position}"))
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label(option.label.clone())
                     .px_2()
                     .py_1()
                     .rounded(px(4.0))
@@ -1055,6 +1060,8 @@ impl ShellView {
         let effort = ["low", "medium", "high"][self.composer_effort];
         let input = div()
             .id("composer-input")
+            .role(gpui::accesskit::Role::TextInput)
+            .aria_label("Composer message")
             .track_focus(&self.composer_focus)
             .px_2()
             .py_2()
