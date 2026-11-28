@@ -89,7 +89,7 @@ Counted in `docs/plan/PARITY.md`: done 445, blocked 148, needs-human-login 24, n
 | unblock-10-agent-tools | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/114 | run-token sibling/captain/environment/MCP proposal tools; see `docs/runlog/unblock-10.md` |
 | unblock-11-captain-lifecycle | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/121 | folder promotion, Captain lifecycle, crew/direct-answer mirroring, Captain automation targets, passing-mention observer; see `docs/runlog/unblock-11.md` |
 | unblock-12-background-model | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/128 | free-model `run_when` gate, background thread titles, PR-summary endpoint; see `docs/runlog/unblock-12.md` |
-| unblock-13-machine-jobs | in PR | 1 |  | machine job executor/keep-awake, automation Drive state, per-run machine size, failed-run output; see `docs/runlog/unblock-13.md` |
+| unblock-13-machine-jobs | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/142 | machine job executor/keep-awake, automation Drive state, per-run machine size, failed-run output; see `docs/runlog/unblock-13.md` |
 
 ## Next action
 
