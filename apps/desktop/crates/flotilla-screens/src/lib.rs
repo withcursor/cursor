@@ -495,6 +495,7 @@ enum ConnectField {
 pub struct ShellView {
     pub state: AppState,
     pub model: ShellModel,
+    startup_client: Option<FlotillaClient>,
     connect_server: String,
     connect_email: String,
     connect_password: String,
@@ -515,6 +516,7 @@ impl ShellView {
                 route,
                 ..Default::default()
             },
+            startup_client: None,
             connect_server: std::env::var("FLOTILLA_SERVER")
                 .ok()
                 .or_else(|| stored.as_ref().and_then(|x| x.server_url.clone()))
@@ -527,6 +529,41 @@ impl ShellView {
             email_focus: cx.focus_handle(),
             password_focus: cx.focus_handle(),
         }
+    }
+
+    fn with_startup_client(mut self, client: FlotillaClient) -> Self {
+        self.startup_client = Some(client);
+        self
+    }
+
+    fn load_startup_snapshot(&mut self, cx: &mut Context<Self>) {
+        let Some(mut client) = self.startup_client.take() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { load_snapshot(&mut client) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok(state) => {
+                        this.state = state;
+                        this.model.route = Route::Inbox;
+                    }
+                    Err(ClientError::SessionExpired) => {
+                        this.model.route = Route::SessionExpired;
+                    }
+                    Err(error) => {
+                        this.state.offline = true;
+                        this.model.route = Route::Connect;
+                        this.connect_error = Some(format!("{error}"));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn focus_for(&self, field: ConnectField) -> &FocusHandle {
@@ -695,13 +732,16 @@ impl ShellView {
                 .spawn(async move {
                     let mut client = FlotillaClient::new(server);
                     client.login(&email, &password)?;
-                    Ok::<FlotillaClient, ClientError>(client)
+                    let snapshot = load_snapshot(&mut client);
+                    Ok::<(FlotillaClient, Result<AppState, ClientError>), ClientError>((
+                        client, snapshot,
+                    ))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.connecting = false;
                 match result {
-                    Ok(mut client) => {
+                    Ok((client, snapshot)) => {
                         let Some(session) = client.session.clone() else {
                             this.connect_error = Some("missing session".into());
                             cx.notify();
@@ -713,7 +753,7 @@ impl ShellView {
                             &session.csrf_token,
                             &default_session_file(),
                         );
-                        match load_snapshot(&mut client) {
+                        match snapshot {
                             Ok(state) => {
                                 this.state = state;
                                 this.model.route = Route::Inbox;
@@ -755,6 +795,7 @@ pub fn load_snapshot(client: &mut FlotillaClient) -> Result<AppState, ClientErro
 
 impl Render for ShellView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.load_startup_snapshot(cx);
         if matches!(self.model.route, Route::Connect | Route::SessionExpired)
             && !self.server_focus.is_focused(window)
             && !self.email_focus.is_focused(window)
@@ -826,6 +867,19 @@ pub fn run_shell_with_route(state: AppState, route: Route) {
         }
         cx.open_window(options, |_, cx| {
             cx.new(|cx| ShellView::new(state.clone(), route, cx))
+        })
+        .unwrap_or_else(|err| panic!("failed to open Flotilla window: {err:#}"));
+    });
+}
+
+pub fn run_shell_with_startup_client(state: AppState, route: Route, client: FlotillaClient) {
+    gpui_platform::application().run(move |cx| {
+        let mut options = WindowOptions::default();
+        if let Some(titlebar) = options.titlebar.as_mut() {
+            titlebar.title = Some(SharedString::from("Flotilla"));
+        }
+        cx.open_window(options, |_, cx| {
+            cx.new(|cx| ShellView::new(state.clone(), route, cx).with_startup_client(client))
         })
         .unwrap_or_else(|err| panic!("failed to open Flotilla window: {err:#}"));
     });

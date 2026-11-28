@@ -83,7 +83,11 @@ fn route_from_env() -> Option<flotilla_screens::Route> {
     }
 }
 
-fn startup_state_and_route() -> (AppState, flotilla_screens::Route) {
+fn startup_state_and_route() -> (
+    AppState,
+    flotilla_screens::Route,
+    Option<flotilla_client::FlotillaClient>,
+) {
     if let Some(route) = route_from_env() {
         let empty_shell = matches!(
             route,
@@ -96,14 +100,15 @@ fn startup_state_and_route() -> (AppState, flotilla_screens::Route) {
                 fake_state()
             },
             route,
+            None,
         );
     }
     let file = flotilla_screens::logic::default_session_file();
     let Some(connection) = flotilla_screens::logic::load_connection_credentials(&file) else {
-        return (AppState::default(), flotilla_screens::Route::Connect);
+        return (AppState::default(), flotilla_screens::Route::Connect, None);
     };
     let Some(server) = connection.server_url else {
-        return (AppState::default(), flotilla_screens::Route::Connect);
+        return (AppState::default(), flotilla_screens::Route::Connect, None);
     };
     let mut client = flotilla_client::FlotillaClient::new(server);
     client.session = Some(flotilla_client::Session {
@@ -111,19 +116,11 @@ fn startup_state_and_route() -> (AppState, flotilla_screens::Route) {
         cookie: connection.cookie,
         csrf_token: connection.csrf,
     });
-    match flotilla_screens::load_snapshot(&mut client) {
-        Ok(state) => (state, flotilla_screens::Route::Inbox),
-        Err(flotilla_client::ClientError::SessionExpired) => {
-            (AppState::default(), flotilla_screens::Route::SessionExpired)
-        }
-        Err(_) => (
-            AppState {
-                offline: true,
-                ..AppState::default()
-            },
-            flotilla_screens::Route::Connect,
-        ),
-    }
+    (
+        AppState::default(),
+        flotilla_screens::Route::Inbox,
+        Some(client),
+    )
 }
 
 fn main() {
@@ -131,8 +128,12 @@ fn main() {
         Some("doctor") => doctor(),
         Some("bench") => bench(),
         _ => {
-            let (state, route) = startup_state_and_route();
-            flotilla_screens::run_shell_with_route(state, route);
+            let (state, route, startup_client) = startup_state_and_route();
+            if let Some(client) = startup_client {
+                flotilla_screens::run_shell_with_startup_client(state, route, client);
+            } else {
+                flotilla_screens::run_shell_with_route(state, route);
+            }
         }
     }
 }
