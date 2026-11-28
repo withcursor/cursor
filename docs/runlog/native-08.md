@@ -15,7 +15,7 @@ test result: ok. 4 passed; 0 failed
 exit=0
 
 $ identify -format '%wx%h mean=%[mean]' docs/native/qa/native-08.png
-1280x800 mean=4759.96
+1280x800 mean=4880.39
 
 $ make -C apps/desktop check
 advisories ok, bans ok, licenses ok, sources ok

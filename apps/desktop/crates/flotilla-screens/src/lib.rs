@@ -37,6 +37,8 @@ pub struct ShellModel {
     pub focus: usize,
     pub focus_count: usize,
     pub pending_g: bool,
+    pub selected_thread_id: Option<String>,
+    pub selected_approval_id: Option<String>,
 }
 
 impl Default for ShellModel {
@@ -46,6 +48,8 @@ impl Default for ShellModel {
             focus: 0,
             focus_count: 1,
             pending_g: false,
+            selected_thread_id: None,
+            selected_approval_id: None,
         }
     }
 }
@@ -200,13 +204,34 @@ fn header(name: &'static str, used: f64, cap: f64, right: &'static str) -> Div {
         .child(muted(right))
 }
 
-fn need_card(need: &Need) -> Div {
-    let actions = need
-        .actions
-        .iter()
-        .map(|x| format!("[{x}]"))
-        .collect::<Vec<_>>()
-        .join(" ");
+fn need_card(need: &Need, index: usize, cx: &mut Context<ShellView>) -> Div {
+    let mut action_row = div().flex().gap_2();
+    for (position, label) in need.actions.iter().enumerate() {
+        let need_for_click = need.clone();
+        let option_id = need.option_ids.get(position).cloned();
+        action_row = action_row.child(
+            div()
+                .id(format!("need-action-{index}-{position}"))
+                .px_2()
+                .py_1()
+                .rounded(px(4.0))
+                .bg(rgb(tokens::BG_RAISED))
+                .border_1()
+                .border_color(rgb(tokens::LINE))
+                .text_color(rgb(tokens::TEXT_1))
+                .child(label.clone())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.model.focus = index;
+                    this.select_need(&need_for_click);
+                    if let Some(option_id) = option_id.clone() {
+                        this.answer_need(&need_for_click, option_id, cx);
+                    } else {
+                        this.open_need(&need_for_click);
+                    }
+                    cx.notify();
+                })),
+        );
+    }
     card()
         .flex()
         .flex_col()
@@ -219,10 +244,10 @@ fn need_card(need: &Need) -> Div {
                 .child(muted(need.meta.clone())),
         )
         .child(muted(need.detail.clone()))
-        .child(text(actions, tokens::TEXT_2))
+        .child(action_row)
 }
 
-pub fn inbox_screen(state: &AppState, focus: usize) -> Div {
+pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>) -> Div {
     let needs = needs_you(state);
     let mut body = div().flex().flex_col().gap_3().p_4().child(
         div()
@@ -232,7 +257,7 @@ pub fn inbox_screen(state: &AppState, focus: usize) -> Div {
             .child(needs_count(needs.len())),
     );
     for (i, need) in needs.iter().enumerate() {
-        let c = need_card(need);
+        let c = need_card(need, i, cx);
         body = body.child(if i == focus {
             c.border_color(rgb(tokens::LINE_STRONG))
         } else {
@@ -458,15 +483,49 @@ pub fn prs_screen() -> Div {
         .child(muted("Owned by the thread; read-only summary"))
 }
 
-pub fn budget_screen() -> Div {
+pub fn approval_screen(state: &AppState, model: &ShellModel) -> Div {
+    let approval = model
+        .selected_approval_id
+        .as_ref()
+        .and_then(|id| state.approvals.get(id))
+        .or_else(|| state.approvals.values().next());
+    if let Some(approval) = approval {
+        let options = approval
+            .options
+            .iter()
+            .map(|x| format!("[{}]", x.label))
+            .collect::<Vec<_>>()
+            .join(" ");
+        card()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .m_4()
+            .child(needs_bar(approval.question.clone()))
+            .child(muted(format!("in {}", approval.thread_id)))
+            .child(text(options, tokens::TEXT_1))
+    } else {
+        div().p_4().child(composer(true))
+    }
+}
+
+pub fn budget_screen(state: &AppState, model: &ShellModel) -> Div {
+    let thread = model
+        .selected_thread_id
+        .as_ref()
+        .and_then(|id| state.threads.get(id))
+        .or_else(|| state.threads.values().next());
+    let (used, cap) = thread
+        .and_then(|x| Some((x.spent.as_ref()?.usd, x.budget.as_ref()?.max_usd?)))
+        .unwrap_or((0.0, 0.0));
     card()
         .flex()
         .flex_col()
         .gap_2()
         .m_4()
         .child(title("Budget"))
-        .child(muted("$9.80 of $10.00 spent; stopped at the cap"))
-        .child(meter(9.8, 10.0))
+        .child(muted(format!("${used:.2} of ${cap:.2} spent")))
+        .child(meter(used, cap))
         .child(muted("[Raise cap…] [Stop thread]"))
 }
 
@@ -510,6 +569,7 @@ pub struct ShellView {
     connect_password: String,
     connect_error: Option<String>,
     connecting: bool,
+    shell_focus: FocusHandle,
     server_focus: FocusHandle,
     email_focus: FocusHandle,
     password_focus: FocusHandle,
@@ -535,6 +595,7 @@ impl ShellView {
             connect_password: String::new(),
             connect_error: None,
             connecting: false,
+            shell_focus: cx.focus_handle(),
             server_focus: cx.focus_handle(),
             email_focus: cx.focus_handle(),
             password_focus: cx.focus_handle(),
@@ -546,6 +607,46 @@ impl ShellView {
         self
     }
 
+    fn select_need(&mut self, need: &Need) {
+        self.model.selected_thread_id = Some(need.thread_id.clone());
+        self.model.selected_approval_id =
+            (need.kind == NeedKind::Approval).then(|| need.target_id.clone());
+    }
+
+    fn open_need(&mut self, need: &Need) {
+        self.select_need(need);
+        self.model.route = match need.kind {
+            NeedKind::Approval => Route::Approval,
+            NeedKind::Takeover => Route::Computer,
+            NeedKind::Budget => Route::Budget,
+        };
+    }
+
+    fn answer_need(&mut self, need: &Need, option_id: String, cx: &mut Context<Self>) {
+        self.select_need(need);
+        let Some(client) = self.client.clone() else {
+            self.open_need(need);
+            return;
+        };
+        let target_id = need.target_id.clone();
+        let state_target = need.target_id.clone();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { client.answer_approval(&target_id, &option_id) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if result.is_ok()
+                    && let Some(approval) = this.state.approvals.get_mut(&state_target)
+                {
+                    approval.state = "answered".into();
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn inbox_key(&mut self, command: &str, cx: &mut Context<Self>) -> bool {
         if !matches!(self.model.route, Route::Inbox) {
             return false;
@@ -555,41 +656,14 @@ impl ShellView {
             return true;
         };
         match command {
-            "enter" => {
-                self.model.route = match need.kind {
-                    NeedKind::Approval => Route::Approval,
-                    NeedKind::Takeover => Route::Computer,
-                    NeedKind::Budget => Route::Budget,
-                };
-            }
+            "enter" => self.open_need(&need),
             "a" => {
                 if need.kind == NeedKind::Approval
-                    && let (Some(client), Some(option_id)) =
-                        (self.client.clone(), need.primary_option_id.clone())
+                    && let Some(option_id) = need.primary_option_id.clone()
                 {
-                    let target_id = need.target_id.clone();
-                    cx.spawn(async move |this, cx| {
-                        let result = cx
-                            .background_executor()
-                            .spawn(async move { client.answer_approval(&target_id, &option_id) })
-                            .await;
-                        let _ = this.update(cx, |this, cx| {
-                            if result.is_ok()
-                                && let Some(approval) =
-                                    this.state.approvals.get_mut(&need.target_id)
-                            {
-                                approval.state = "answered".into();
-                            }
-                            cx.notify();
-                        });
-                    })
-                    .detach();
+                    self.answer_need(&need, option_id, cx);
                 } else {
-                    self.model.route = match need.kind {
-                        NeedKind::Approval => Route::Approval,
-                        NeedKind::Takeover => Route::Takeover,
-                        NeedKind::Budget => Route::Budget,
-                    };
+                    self.open_need(&need);
                 }
             }
             "x" => {
@@ -880,6 +954,10 @@ impl Render for ShellView {
         if self.model.focus >= self.model.focus_count {
             self.model.focus = self.model.focus_count - 1;
         }
+        if !matches!(self.model.route, Route::Connect | Route::SessionExpired) {
+            let focus = self.shell_focus.clone();
+            window.focus(&focus, cx);
+        }
         if matches!(self.model.route, Route::Connect | Route::SessionExpired)
             && !self.server_focus.is_focused(window)
             && !self.email_focus.is_focused(window)
@@ -891,21 +969,22 @@ impl Render for ShellView {
         let content = match self.model.route {
             Route::Connect => self.connect_view(false, cx),
             Route::SessionExpired => self.connect_view(true, cx),
-            Route::Inbox => inbox_screen(&self.state, self.model.focus),
+            Route::Inbox => inbox_screen(&self.state, self.model.focus, cx),
             Route::Captain => thread_workspace(&self.state),
             Route::Thread => thread_workspace(&self.state),
             Route::Computer => computer_screen(false),
             Route::Settings => settings_screen(),
             Route::NewThread => start_screen(),
-            Route::Approval => div().p_4().child(composer(true)),
+            Route::Approval => approval_screen(&self.state, &self.model),
             Route::Diffs => diffs_screen(),
             Route::Files => files_screen(),
             Route::Prs => prs_screen(),
-            Route::Budget => budget_screen(),
+            Route::Budget => budget_screen(&self.state, &self.model),
             Route::Takeover => computer_screen(true),
         };
         div()
             .id("shell-root")
+            .track_focus(&self.shell_focus)
             .on_key_down(
                 cx.listener(|this, event: &gpui::KeyDownEvent, _window, cx| {
                     if matches!(this.model.route, Route::Connect | Route::SessionExpired) {

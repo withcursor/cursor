@@ -71,6 +71,7 @@ pub struct Need {
     pub detail: String,
     pub meta: String,
     pub actions: Vec<String>,
+    pub option_ids: Vec<String>,
     pub primary_option_id: Option<String>,
 }
 
@@ -89,6 +90,7 @@ pub fn needs_you(state: &AppState) -> Vec<Need> {
                 .unwrap_or_else(|| "The Captain is waiting for an answer".into()),
             meta: approval.thread_id.clone(),
             actions: approval.options.iter().map(|x| x.label.clone()).collect(),
+            option_ids: approval.options.iter().map(|x| x.id.clone()).collect(),
             primary_option_id: approval.options.first().map(|x| x.id.clone()),
         });
     }
@@ -101,6 +103,7 @@ pub fn needs_you(state: &AppState) -> Vec<Need> {
             detail: "The Captain stopped at a screen only you can use".into(),
             meta: thread_id.clone(),
             actions: vec!["Take over".into()],
+            option_ids: vec![],
             primary_option_id: None,
         });
     }
@@ -114,6 +117,7 @@ pub fn needs_you(state: &AppState) -> Vec<Need> {
                 detail: "Spending stopped at the configured cap".into(),
                 meta: thread.id.clone(),
                 actions: vec!["Raise cap…".into(), "Stop thread".into()],
+                option_ids: vec![],
                 primary_option_id: None,
             });
         }
