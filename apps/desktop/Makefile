@@ -4,3 +4,4 @@ check:
 	cargo test --workspace
 	cargo deny check
 	scripts/ui-lint.sh
+	scripts/check-bans.sh
