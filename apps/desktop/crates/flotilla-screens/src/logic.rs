@@ -290,8 +290,9 @@ pub fn save_session_credentials(cookie: &str, csrf: &str, file: &SessionFile) ->
         remove_file_or_mirror(file, None, cookie, csrf);
         return CredentialBackend::Keychain;
     }
-    let _ = file.save(cookie, csrf);
-    remove_keychain_or_mirror(&body);
+    if file.save(cookie, csrf).is_ok() {
+        remove_keychain_or_mirror(&body);
+    }
     CredentialBackend::File0600
 }
 
@@ -333,8 +334,12 @@ pub fn save_connection_credentials(
         remove_file_or_mirror(file, Some(server_url), cookie, csrf);
         return CredentialBackend::Keychain;
     }
-    let _ = file.save_with_server(Some(server_url), cookie, csrf);
-    remove_keychain_or_mirror(&body);
+    if file
+        .save_with_server(Some(server_url), cookie, csrf)
+        .is_ok()
+    {
+        remove_keychain_or_mirror(&body);
+    }
     CredentialBackend::File0600
 }
 
