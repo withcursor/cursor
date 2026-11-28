@@ -27,7 +27,7 @@ export class SkillCaptureService {
   }
   /** Applies answered skill-capture cards. Approved drafts become Drive-backed skills; denied drafts remain only in Drive/approvals. */
   async syncApprovals(userId: string): Promise<{ mounted: string[]; denied: string[] }> {
-    const rows = await this.deps.pool.query(`SELECT id,detail,answer FROM approvals WHERE kind='decision' AND state='answered' AND detail->>'kind'='skill-capture' AND detail->>'userId'=$1 AND detail->>'mountedAt' IS NULL`, [userId]);
+    const rows = await this.deps.pool.query(`SELECT id,detail,answer FROM approvals JOIN threads ON threads.id=approvals.thread_id WHERE threads.owner_id=$1 AND kind='decision' AND state='answered' AND detail->>'kind'='skill-capture' AND detail->>'userId'=$1 AND detail->>'mountedAt' IS NULL`, [userId]);
     const mounted: string[] = []; const denied: string[] = [];
     for (const row of rows.rows) {
       const detail = row.detail as { name?: string; path?: string; content?: string };

@@ -101,9 +101,19 @@ export class SkillStore {
       await client.query('COMMIT');
     } catch (err) { await client.query('ROLLBACK').catch(() => undefined); throw err; } finally { client.release(); }
   }
+  /** Applies answered skill-capture cards before any run so regular threads see newly approved skills. */
+  async syncSkillCaptureApprovals(userId: string): Promise<void> {
+    const rows = await this.q(`SELECT approvals.id,detail,answer FROM approvals JOIN threads ON threads.id=approvals.thread_id WHERE threads.owner_id=$1 AND approvals.kind='decision' AND approvals.state='answered' AND detail->>'kind'='skill-capture' AND detail->>'mountedAt' IS NULL`, [userId]);
+    for (const row of rows) {
+      const detail = row.detail as { name?: string; content?: string };
+      if ((row.answer as { optionId?: string } | null)?.optionId === 'approve' && detail.name && detail.content) await this.save(userId, { source: 'drive', projectId: null, folder: detail.name, files: { 'SKILL.md': detail.content }, origin: 'skill-capture' });
+      await this.q(`UPDATE approvals SET detail=jsonb_set(detail,'{mountedAt}',to_jsonb(now()::text)) WHERE id=$1`, [row.id]);
+    }
+  }
   /** Before each run: refresh repo skills, mount every loaded skill into the agent-native folders, and point the agent at invoked ones. */
   async prepareRun(input: { thread: Row; project: Row | null; runId: string; containerId: string; driver: unknown; transport: ProcessTransport; cwd: string; prompt: string; text: string }): Promise<string> {
     const projectId = (input.thread.project_id as string | null) ?? null;
+    await this.syncSkillCaptureApprovals(input.thread.owner_id as string).catch((err) => console.warn('skill capture sync', (err as Error).message));
     if (input.project?.repo && projectId) await this.scanRepo(projectId, input.transport, input.cwd).catch((err) => console.warn('skills repo scan', (err as Error).message));
     const loaded = (await this.list(input.thread.owner_id, projectId)).filter((s) => s.load.state === 'loaded');
     const driver = input.driver as CopyIn;
