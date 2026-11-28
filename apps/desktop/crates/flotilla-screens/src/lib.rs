@@ -11,8 +11,8 @@ use gpui::{
 };
 
 use logic::{
-    approval_actions, default_session_file, insecure_remote_http, load_connection_credentials,
-    parse_composer, save_connection_credentials,
+    Notifier, approval_actions, default_session_file, insecure_remote_http,
+    load_connection_credentials, parse_composer, save_connection_credentials, window_title,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +24,7 @@ pub enum Route {
     Thread,
     Computer,
     Settings,
+    Palette,
     NewThread,
     Approval,
     Diffs,
@@ -69,7 +70,7 @@ pub fn keypress(mut model: ShellModel, key: &str) -> ShellModel {
         }
         "g i" => model.route = Route::Inbox,
         "cmd+n" => model.route = Route::NewThread,
-        "cmd+k" => model.route = Route::Settings,
+        "cmd+k" => model.route = Route::Palette,
         _ => model.pending_g = false,
     }
     model
@@ -570,6 +571,44 @@ pub fn connect_screen(expired: bool) -> Div {
         .child(button("Connect"))
 }
 
+pub fn palette_screen(cx: &mut Context<ShellView>) -> Div {
+    let row = |id: &'static str, label: &'static str, route: Route, cx: &mut Context<ShellView>| {
+        div()
+            .id(id)
+            .px_2()
+            .py_1()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.model.route = route;
+                cx.notify();
+            }))
+            .child(text(label, tokens::TEXT_1))
+    };
+    card()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .m_4()
+        .w(px(520.0))
+        .child(title("Command palette"))
+        .child(muted(
+            "⌘K opens this palette · type-to-search is not yet implemented",
+        ))
+        .child(row("palette-new", "New thread", Route::NewThread, cx))
+        .child(row("palette-inbox", "Open inbox", Route::Inbox, cx))
+        .child(row(
+            "palette-computer",
+            "Take computer",
+            Route::Computer,
+            cx,
+        ))
+        .child(row(
+            "palette-settings",
+            "Open settings",
+            Route::Settings,
+            cx,
+        ))
+}
+
 pub fn settings_screen() -> Div {
     card()
         .flex()
@@ -578,7 +617,7 @@ pub fn settings_screen() -> Div {
         .m_4()
         .child(title("Settings"))
         .child(muted(
-            "Appearance · density · keyboard shortcuts · connection",
+            "Appearance: dark · density: comfortable/compact planned · shortcuts: ⌘N new, ⌘K palette, j/k move, Enter open, a act, x dismiss",
         ))
 }
 
@@ -787,6 +826,8 @@ pub struct ShellView {
     composer_effort: usize,
     composer_images: usize,
     composer_error: Option<String>,
+    last_needs_count: usize,
+    notifier: Notifier,
     server_focus: FocusHandle,
     email_focus: FocusHandle,
     password_focus: FocusHandle,
@@ -820,6 +861,8 @@ impl ShellView {
             composer_effort: 1,
             composer_images: 0,
             composer_error: None,
+            last_needs_count: 0,
+            notifier: Notifier::default(),
             server_focus: cx.focus_handle(),
             email_focus: cx.focus_handle(),
             password_focus: cx.focus_handle(),
@@ -1518,7 +1561,24 @@ pub fn load_snapshot(client: &mut FlotillaClient) -> Result<AppState, ClientErro
 impl Render for ShellView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.load_startup_snapshot(cx);
-        self.model.focus_count = needs_you(&self.state).len().max(1);
+        let needs_count = needs_you(&self.state).len();
+        window.set_window_title(&window_title(needs_count));
+        if needs_count > self.last_needs_count {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|x| x.as_millis() as u64)
+                .unwrap_or(0);
+            if self.notifier.notify("Flotilla needs you", now) {
+                cx.show_system_notification(gpui::SystemNotification {
+                    tag: "flotilla-needs-you".into(),
+                    title: "Flotilla needs you".into(),
+                    body: format!("{needs_count} item(s) need attention").into(),
+                    actions: vec![],
+                });
+            }
+        }
+        self.last_needs_count = needs_count;
+        self.model.focus_count = needs_count.max(1);
         if self.model.focus >= self.model.focus_count {
             self.model.focus = self.model.focus_count - 1;
         }
@@ -1546,6 +1606,7 @@ impl Render for ShellView {
             Route::Thread => self.thread_workspace_view(cx),
             Route::Computer => computer_screen(&self.state, false, cx),
             Route::Settings => settings_screen(),
+            Route::Palette => palette_screen(cx),
             Route::NewThread => self.start_view(cx),
             Route::Approval => approval_screen(&self.state, &self.model, cx),
             Route::Diffs => diffs_screen(),
