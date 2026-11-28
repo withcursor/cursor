@@ -27,8 +27,9 @@ export class CitationChecker {
       for (const index of claim.basedOn ?? []) if (!report.claims[index]) failures.push({ claim: i, reason: `missing supporting claim ${index}` });
     });
     for (const [i, claim] of report.claims.entries()) for (const source of claim.sources ?? []) {
-      const fetched = this.deps.store.byHash(source.fetchedHash) as { text?: string } | undefined;
+      const fetched = this.deps.store.byHash(source.fetchedHash) as { text?: string; finalUrl?: string } | undefined;
       if (!fetched) { failures.push({ claim: i, reason: 'url was never fetched' }); continue; }
+      if ((fetched.finalUrl ?? source.url) !== source.url) { failures.push({ claim: i, reason: 'url does not match fetched content' }); continue; }
       const match = quoteMatch(source.quote, fetched.text ?? '');
       if (!match) failures.push({ claim: i, reason: 'invented quote' });
       else if (match === 'fuzzy') failures.push({ claim: i, reason: 'quote is fuzzy', fuzzy: true });

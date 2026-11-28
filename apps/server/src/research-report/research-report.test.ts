@@ -11,9 +11,12 @@ describe('research report checker', () => {
     expect(out.ok).toBe(true); expect(out.failures).toEqual([]);
   });
   it('fails invented quotes unfetched urls and missing measured sources', async () => {
-    const bad: ResearchReport = { title: 'bad', claims: [{ text: 'x', label: 'measured', sources: [{ url: 'https://example.test/no', quote: 'invented', fetchedHash: 'h1' }] }, { text: 'y', label: 'measured', sources: [{ url: 'https://example.test/no', quote: 'x', fetchedHash: 'missing' }] }, { text: 'z', label: 'measured' }] };
+    const bad: ResearchReport = { title: 'bad', claims: [{ text: 'x', label: 'measured', sources: [{ url: 'https://example.test/a', quote: 'invented', fetchedHash: 'h1' }] }, { text: 'y', label: 'measured', sources: [{ url: 'https://example.test/no', quote: 'x', fetchedHash: 'missing' }] }, { text: 'z', label: 'measured' }] };
     const out = await new CitationChecker({ store: store(), fetcher: async () => ({ status: 200 }) }).check(bad);
     expect(out.ok).toBe(false); expect(out.failures.map((x) => x.reason)).toEqual(expect.arrayContaining(['invented quote', 'url was never fetched', 'measured claim requires a source']));
+    const borrowed = structuredClone(valid); borrowed.claims[0].sources![0].url = 'https://example.test/other';
+    const mismatch = await new CitationChecker({ store: store(), fetcher: async () => ({ status: 200 }) }).check(borrowed);
+    expect(mismatch.failures.some((x) => x.reason === 'url does not match fetched content')).toBe(true);
   });
   it('labels fuzzy matches and rejects unreachable urls', async () => {
     expect(quoteMatch('rocket altitude is exactly 100 km', 'Rocket altitude is 100 km. extra exact words')).not.toBe('exact');
