@@ -135,14 +135,14 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-127 | Pull requests & autofix | P3 | blocked | phase3-04-pr-advanced |  | Blocked: this requires live GitHub/desktop PR workspaces and a browser or mobile visual-check runner that Flotilla does not yet have. |
 | CAPY-128 | Pull requests & autofix | P1 | needs-human-login | phase1 | https://github.com/flotilla-ai/flotilla/pull/1 | measure live CI pickup latency with a real GitHub check suite. |
 | CAPY-129 | Pull requests & autofix | P1 | needs-human-login | phase1 | https://github.com/flotilla-ai/flotilla/pull/1 | validate Actions log reading and rerun permissions with a real GitHub token. |
-| CAPY-130 | Review | P2 | blocked | phase2-24 |  | Review runs are durable/read-only/head-pinned metadata, but no real machine checkout or review agent execution is wired yet. |
+| CAPY-130 | Review | P2 | done | unblock-14 |  | Fixture-proven: dedicated review machine boots, clones a real git fixture, verifies exact PR head, and runs fake review agent there; live private GitHub cloning unverified. |
 | CAPY-131 | Review | P2 | done | phase2-24 |  | Findings persist category, severity, confidence, file and line with validation. |
 | CAPY-132 | Review | P2 | done | phase2-24 |  | Notes persist as anchored non-failing observations and are excluded from posting unless opted in. |
 | CAPY-133 | Review | P2 | done | phase2-24 |  | Per-repo automatic mode off/once/every-push is validated and durable. |
 | CAPY-134 | Review | P2 | done | unblock-09 | https://github.com/flotilla-ai/flotilla/pull/106 | PR-page Review posts the synced head SHA with source `pr-page`; `@flotilla review <instructions>` starts a mention review carrying instructions. |
 | CAPY-135 | Review | P2 | done | phase2-24 |  | A push with a new head creates a fresh round and supersedes the prior round findings. |
 | CAPY-136 | Review | P2 | done | phase2-24 |  | Low/Medium/High/Flex credit costs are exactly 1/5/10 and flex follow-ups cost 1. |
-| CAPY-137 | Review | P2 | blocked | phase2-24 |  | Review runs record adapter/connection selection, but no policy yet prevents use of owner keys/subscriptions. |
+| CAPY-137 | Review | P2 | done | unblock-14 |  | Fixture-proven: explicit review connections must be org-scoped, owner key/subscription is refused before insert, only org API key is injected. |
 | CAPY-138 | Review | P2 | done | phase2-24 |  | Posting threshold, investigate toggle and notes opt-in determine posted flags. |
 | CAPY-139 | Review | P2 | done | phase2-24 |  | Duplicate findings are suppressed and resolved/irrelevant triage marks the mirrored thread resolved. |
 | CAPY-140 | Review | P2 | done | phase2-24 |  | Open/resolved/irrelevant triage, high-confidence readiness blocking and dashboard override are durable. |
@@ -156,7 +156,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-148 | Review | P2 | done| phase2-25 |  | Guide generation returns overview, ordered steps, before/after diagram and per-area chapters. |
 | CAPY-149 | Review | P2 | done| phase2-25 |  | Guide generation skips lockfiles, generated files and deleted files, and timeout retry helper retries once. |
 | CAPY-150 | Review | P2 | done| phase2-25 |  | Finding evidence stores and returns rules, memory and production telemetry lists. |
-| CAPY-151 | Review | P2 | blocked| phase2-25 |  | Review machine read-only enforcement and the 4 GB default are not wired to machine provisioning. |
+| CAPY-151 | Review | P2 | done | unblock-14 |  | Fixture-proven: review machine boots at 4096 MB, has no push credential, uses readonly push URL, and fixture push fails. |
 | CAPY-152 | Automations | P2 | done | phase2-26 |  | Stored prompt/project automation with 1-20 OR triggers; runs create normal threads through the runner. |
 | CAPY-153 | Automations | P2 | done | unblock-05-web-captain-automations |  | Automations page lists, creates, edits, pauses, resumes and deletes through the REST API; agent-accessible tools remain covered by existing automation API, browser e2e unverified. |
 | CAPY-154 | Automations | P2 | done | phase2-26 |  | 5-field cron + IANA timezone validation, 5-minute floor, timezone-correct matching and coalesced catch-up scans. |

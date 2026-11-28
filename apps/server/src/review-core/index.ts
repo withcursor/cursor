@@ -9,6 +9,7 @@ export interface ReviewSettings { repo: string; automaticMode: 'off' | 'once' | 
 export interface ReviewRun { id: string; repo: string; prNumber: number; headSha: string; baseSha: string | null; round: number; status: string; source: ReviewSource; instructions: string | null; effort: ReviewEffort; credits: number; adapter: string; connectionId: string | null; readOnly: true; checkoutExactHead: true; readyOverride: boolean; lastReviewedSha: string | null; createdAt: string }
 export interface ReviewFinding { id: string; runId: string; repo: string; prNumber: number; round: number; kind: 'finding' | 'note'; category: string | null; severity: string | null; confidence: string | null; file: string; line: number; body: string; fingerprint: string; status: FindingStatus; githubThreadState: 'open' | 'resolved'; posted: boolean; superseded: boolean }
 type Row = Record<string, any>;
+export interface ReviewRunExecutor { execute(runId: string): Promise<void> }
 const id = (p: string) => `${p}_${randomBytes(8).toString('hex')}`;
 const sha = (v: unknown) => { const s = String(v ?? ''); if (!/^[0-9a-f]{7,40}$/i.test(s)) throw new ApiFailure('ValidationFailed', 'headSha must be a hexadecimal git sha'); return s.toLowerCase() };
 const repoName = (v: unknown) => { const s = String(v ?? ''); if (!/^[^\s/]+\/[^\s/]+$/.test(s)) throw new ApiFailure('ValidationFailed', 'repo must be owner/repo'); return s };
@@ -24,7 +25,7 @@ async function assertVerifiedRepoAccess(pool: pg.Pool, userId: string, repo: str
 }
 
 export class ReviewCoreStore {
-  constructor(readonly pool: pg.Pool) {}
+  constructor(readonly pool: pg.Pool, readonly executor?: ReviewRunExecutor) {}
   private async q(sql: string, args: unknown[] = []) { return (await this.pool.query(sql, args)).rows as Row[] }
   async settings(userId: string, repoInput: string, input: Row = {}): Promise<ReviewSettings> {
     const repo = repoName(repoInput);
@@ -44,12 +45,22 @@ export class ReviewCoreStore {
     const base = input.baseSha == null ? null : sha(input.baseSha);
     await assertVerifiedRepoAccess(this.pool, userId, repo);
     const effort = String(input.effort ?? 'medium') as ReviewEffort; if (!['low','medium','high','flex'].includes(effort)) throw new ApiFailure('ValidationFailed', 'invalid review effort');
+    const adapter = String(input.adapter ?? 'fake'); let connectionId = input.connectionId == null ? null : String(input.connectionId);
+    if (connectionId) {
+      const [conn] = await this.q(`SELECT id FROM model_connections WHERE id=$1 AND scope='org' AND adapter=$2 AND enabled=true AND status='connected'`, [connectionId, adapter]);
+      if (!conn) throw new ApiFailure('NotFound', 'org review connection not found');
+    } else if (adapter !== 'fake') {
+      const [conn] = await this.q(`SELECT id FROM model_connections WHERE scope='org' AND adapter=$1 AND enabled=true AND status='connected' ORDER BY position LIMIT 1`, [adapter]);
+      if (!conn) throw new ApiFailure('ValidationFailed', 'reviews require an org review connection');
+      connectionId = conn.id;
+    }
     const last = await this.latest(userId, repo, pr); const round = (last?.round ?? 0) + 1;
-    const rid = id('rev');
-    const [r] = await this.q(`INSERT INTO review_runs (id,owner_id,repo,pr_number,head_sha,base_sha,round,status,source,instructions,effort,credits,adapter,connection_id,last_reviewed_sha,source_event_at) VALUES ($1,$2,$3,$4,$5,$6,$7,'completed',$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
-      [rid, userId, repo, pr, head, base, round, source, input.instructions == null ? null : String(input.instructions), effort, reviewCredits(effort, round), String(input.adapter ?? 'fake'), input.connectionId == null ? null : String(input.connectionId), last?.head_sha ?? null, input.eventAt == null ? null : new Date(String(input.eventAt))]);
+    const rid = id('rev'); const initialStatus = this.executor ? 'queued' : 'completed';
+    const [r] = await this.q(`INSERT INTO review_runs (id,owner_id,repo,pr_number,head_sha,base_sha,round,status,source,instructions,effort,credits,adapter,connection_id,last_reviewed_sha,source_event_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$16,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+      [rid, userId, repo, pr, head, base, round, source, input.instructions == null ? null : String(input.instructions), effort, reviewCredits(effort, round), adapter, connectionId, last?.head_sha ?? null, input.eventAt == null ? null : new Date(String(input.eventAt)), initialStatus]);
     if (last && last.head_sha !== head) await this.pool.query('UPDATE review_findings SET superseded=true,updated_at=now() WHERE owner_id=$1 AND repo=$2 AND pr_number=$3 AND NOT superseded', [userId, repo, pr]);
     await this.pool.query('UPDATE review_settings SET reviewed_once=true WHERE owner_id=$1 AND repo=$2', [userId, repo]);
+    if (this.executor) void this.executor.execute(rid).catch((err) => this.pool.query(`UPDATE review_runs SET status='failed',error=$2,updated_at=now() WHERE id=$1`, [rid, (err as Error).message]).catch(() => undefined));
     return run(r);
   }
   async push(userId: string, repoInput: unknown, prInput: unknown, headInput: unknown, eventAtInput?: unknown): Promise<ReviewRun | null> {
