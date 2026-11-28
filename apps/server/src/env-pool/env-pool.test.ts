@@ -10,7 +10,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { ProcessHandle } from '@flotilla/core/types';
 import { migrate } from '../db/migrate.js';
 import { ApiFailure, apiError } from '../api-platform/types.js';
-import { environmentMachine, registerEnvironmentMachine } from '../environments/executor.js';
+import { EnvironmentExecutor, environmentMachine, registerEnvironmentMachine } from '../environments/executor.js';
 import { environmentStore } from '../environments/store.js';
 import { parseEnvironmentSpec } from '../environments/types.js';
 import { MachineCore, machineCapFromEnv } from '../machines/machine-core.js';
@@ -128,6 +128,17 @@ it('CAPY-185/187/188: pool boot runs initialize/refresh in bash from the repo di
   await core.release(t);
 }, 30_000);
 
+it('environment executor records a failed launch without leaving an unhandled timeout rejection', async () => {
+  const badTransport = { spawn: () => ({
+    stdout: (async function* () {})(), stderr: (async function* () {})(),
+    exit: Promise.reject(new Error('exec create failed: no such directory')),
+    signal: async () => { throw new Error('exec missing'); }
+  }) };
+  const ex = new EnvironmentExecutor('thr_badlaunch', { transport: badTransport as never, caps: { repoDir: '/workspace/repo', sudo: false }, env: {} }, { secondMs: 1 });
+  await expect(ex.run('setup', 'initialize', 'echo never-runs', 1)).resolves.toMatchObject({ state: 'failed', exitCode: null, output: 'exec create failed: no such directory' });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+});
+
 it('CAPY-184: Ask to set up starts a setup-skill thread whose spec write is verified on its machine', async () => {
   const p = await project('prj_envask'); const setupThread = 'thr_envask_setup';
   const created: Record<string, any>[] = [];
@@ -200,6 +211,8 @@ it('CAPY-183/212: snapshot history feeds the next boot plan, WIP pushes before d
   expect(workspaceArchive).not.toBeNull();
   const archiveRoot = mkdtempSync(join(tmpdir(), 'flt-wip-archives-'));
   const archivePath = await storeWorkspaceArchive(workspaceArchive!, captureThread, archiveRoot);
+  const secondArchivePath = await storeWorkspaceArchive(workspaceArchive!, captureThread, archiveRoot);
+  expect(secondArchivePath).not.toBe(archivePath);
   expect((await exec('tar', ['-tf', archivePath])).stdout).toMatch(/(^|\n)\.\/repo\/wip\.txt\n/);
   await docker.getVolume(volume).remove({ force: true }).catch(() => undefined);
 
