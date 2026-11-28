@@ -25,7 +25,7 @@ describe('computer proxy', () => {
   });
   it('confines file uploads to workspace and returns 409 during takeover', async () => {
     expect((await svc().call('tok','browser_file_upload',{selector:'input',path:'/etc/passwd'})).status).toBe(400);
-    const lock={async isLocked(){return true}}; const out=await svc({takeoverLock:lock}).call('tok','computer.click_xy',{x:1,y:2});
+    const lock={async isLocked(){return true}}; expect((await svc({ownerId:'other'}).call('tok','browser_snapshot',{})).status).toBe(400); const out=await svc({takeoverLock:lock}).call('tok','computer.click_xy',{x:1,y:2});
     expect(out.status).toBe(409);
   });
 });

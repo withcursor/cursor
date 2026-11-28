@@ -127,7 +127,7 @@ export class CdpWebSocketDriver implements CdpDriver {
 
 export class ComputerProxyService {
   private screens = new Map<string, Promise<ScreenRow>>();
-  constructor(private deps: { tokens: RunTokenService; computer: Pick<ComputerService,'allocateScreen'|'assertComputerAllowed'>; gate?: Pick<ActionGateService,'evaluate'>; cdp: CdpDriver; takeoverLock?: TakeoverLock; workspaceRoot?: string }) {}
+  constructor(private deps: { tokens: RunTokenService; computer: Pick<ComputerService,'allocateScreen'|'assertComputerAllowed'>; gate?: Pick<ActionGateService,'evaluate'>; cdp: CdpDriver; takeoverLock?: TakeoverLock; workspaceRoot?: string; ownerId?: string }) {}
   auth(token: string | undefined) { const x = this.deps.tokens.authenticate(token); if (!x) throw new Error('unauthorized'); return x; }
   private async screen(ctx: ComputerContext): Promise<ScreenRow> {
     const key = ctx.runId;
@@ -149,6 +149,7 @@ export class ComputerProxyService {
     return resolved;
   }
   async invoke(ctx: ComputerContext, name: string, args: Record<string, unknown>): Promise<unknown> {
+    if (this.deps.ownerId && ctx.userId !== this.deps.ownerId) throw new Error('computer owner mismatch');
     if (isBlockedComputerTool(name)) throw new Error(`blocked computer tool: ${name}`);
     if (!(allowedComputerTools as readonly string[]).includes(name)) throw new Error(`unknown computer tool: ${name}`);
     if (await this.deps.takeoverLock?.isLocked(ctx.threadId, ctx.runId)) throw new TakeoverConflictError();
@@ -159,7 +160,7 @@ export class ComputerProxyService {
       case 'browser_snapshot': return { text: fenceSource('page.snapshot', await this.deps.cdp.snapshot(target)) };
       case 'browser_take_screenshot': return { base64: await this.deps.cdp.screenshot(target) };
       case 'browser_click': await this.gate(ctx,{tool:name,text:str('selector')}); await this.deps.cdp.click(target,{selector:args.selector as string|undefined,x:args.x as number|undefined,y:args.y as number|undefined}); return {ok:true};
-      case 'browser_type': { const detected = this.deps.cdp.fieldTypes ? await this.deps.cdp.fieldTypes(target, str('selector')) : [str('selector')]; await this.gate(ctx,{tool:name,text:'[redacted]',fieldTypes:detected}); await this.deps.cdp.type(target,str('selector'),str('text')); return {ok:true}; }
+      case 'browser_type': { const detected = [...(this.deps.cdp.fieldTypes ? await this.deps.cdp.fieldTypes(target, str('selector')) : []), str('selector')]; await this.gate(ctx,{tool:name,text:'[redacted]',fieldTypes:detected}); await this.deps.cdp.type(target,str('selector'),str('text')); return {ok:true}; }
       case 'browser_press_key': await this.gate(ctx,{tool:name,text:str('key')}); await this.deps.cdp.pressKey(target,str('key')); return {ok:true};
       case 'browser_select_option': await this.gate(ctx,{tool:name,text:str('selector')}); await this.deps.cdp.selectOption(target,str('selector'),(args.values as string[]|undefined) ?? []); return {ok:true};
       case 'browser_hover': await this.deps.cdp.hover(target,str('selector')); return {ok:true};

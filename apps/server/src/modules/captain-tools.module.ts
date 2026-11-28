@@ -22,7 +22,7 @@ export default { name:'captain-tools', async start(){
  const memory=new MemoryV2Service({pool,tokens});
  const endpoints:Record<string,{call(token:string|undefined,name:string,args:Record<string,unknown>):Promise<{status:number;body:unknown}>;tools?():Array<{name:string;description:string;inputSchema:unknown}>}>={memory};
  let computerProxy:ComputerProxyService|undefined;let computerSvc:ComputerService|undefined;
- if(process.env.FLOTILLA_COMPUTER_CDP_URL){computerSvc=new ComputerService({pool,driver:new DockerComputerDriver(new Docker())});computerProxy=new ComputerProxyService({tokens,computer:computerSvc,gate:new ActionGateService(pool),cdp:new CdpWebSocketDriver(process.env.FLOTILLA_COMPUTER_CDP_URL)});endpoints.computer=computerProxy}
+ if(process.env.FLOTILLA_COMPUTER_CDP_URL&&process.env.FLOTILLA_COMPUTER_OWNER_ID){computerSvc=new ComputerService({pool,driver:new DockerComputerDriver(new Docker())});computerProxy=new ComputerProxyService({tokens,computer:computerSvc,gate:new ActionGateService(pool),cdp:new CdpWebSocketDriver(process.env.FLOTILLA_COMPUTER_CDP_URL),ownerId:process.env.FLOTILLA_COMPUTER_OWNER_ID});endpoints.computer=computerProxy}
  const server=createCaptainToolsServer(service,endpoints);server.listen(8082);
  const offPrompt=onBeforePrompt(async (input)=>{
   if(input.thread.role!=='captain')return input.prompt;

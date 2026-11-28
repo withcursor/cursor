@@ -26,5 +26,5 @@ exit 0
 
 ## Unverified
 
-- Live CDP wiring is configuration-gated behind `FLOTILLA_COMPUTER_CDP_URL`; no real Chromium computer was driven in this unit. The CDP driver uses typed `Input.dispatch*` operations for click/key/text/scroll fallback and internal DOM geometry only.
+- Live CDP wiring is configuration-gated behind `FLOTILLA_COMPUTER_CDP_URL` plus single-owner `FLOTILLA_COMPUTER_OWNER_ID` (multi-owner browser-profile sharing fails closed); no real Chromium computer was driven in this unit. The CDP driver uses typed `Input.dispatch*` operations for click/key/text/scroll fallback and internal DOM geometry only.
 
