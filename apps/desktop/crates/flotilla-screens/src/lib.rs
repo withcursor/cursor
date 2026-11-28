@@ -1264,22 +1264,26 @@ impl ShellView {
                             }))
                             .child(muted(format!("{access} ▾"))),
                     )
-                    .when(self.model.route == Route::NewThread, |x| {
-                        x.child(
-                            div()
-                                .id("composer-model")
-                                .role(gpui::accesskit::Role::Button)
-                                .aria_label("Choose model")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    if !this.state.model_options.is_empty() {
-                                        this.composer_model = (this.composer_model + 1)
-                                            % this.state.model_options.len();
-                                    }
-                                    cx.notify();
-                                }))
-                                .child(muted(format!("{model_label} ▾"))),
-                        )
-                    })
+                    .when(
+                        self.model.route == Route::NewThread
+                            || (self.model.route == Route::Thread && self.state.threads.is_empty()),
+                        |x| {
+                            x.child(
+                                div()
+                                    .id("composer-model")
+                                    .role(gpui::accesskit::Role::Button)
+                                    .aria_label("Choose model")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if !this.state.model_options.is_empty() {
+                                            this.composer_model = (this.composer_model + 1)
+                                                % this.state.model_options.len();
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(muted(format!("{model_label} ▾"))),
+                            )
+                        },
+                    )
                     .child(
                         div()
                             .id("composer-effort")
