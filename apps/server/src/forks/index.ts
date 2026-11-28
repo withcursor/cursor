@@ -11,6 +11,7 @@ export type ForkKind = 'side' | 'fork' | 'fork-summary';
 export type ForkInput = { kind: ForkKind; passage?: string; question?: string };
 export type ForkView = { id: string; parentId: string; kind: ForkKind; machine: 'same' | 'fresh'; title: string; passage: string | null; copiedSession: boolean; workspaceCopied: boolean; openAs: 'tab' };
 type CopyWorkspace = (sourceThreadId: string, childThreadId: string) => Promise<void>;
+type CopySideWorkspace = CopyWorkspace;
 const validId = (id: string) => /^[A-Za-z0-9_-]+$/.test(id);
 const quotePassage = (text: string) => text.trim().split('\n').slice(0, 80).map((line) => `> ${line}`).join('\n');
 const clip = (text: string, n = 500) => text.replace(/\s+/g, ' ').trim().slice(0, n);
@@ -36,6 +37,29 @@ export async function copyWorkspaceVolume(sourceThreadId: string, childThreadId:
   finally { await container.remove({ force: true }).catch(() => undefined); }
 }
 
+/** Moves a lazily-created same-machine side-chat copy into the child's own volume before the source is deleted. */
+export async function copySideWorkspaceVolume(sourceThreadId: string, childThreadId: string, docker = new Docker()): Promise<void> {
+  if (!validId(sourceThreadId) || !validId(childThreadId)) throw new ApiFailure('ValidationFailed', 'invalid thread id');
+  const source = `flt-workspace-${sourceThreadId}`; const dest = `flt-workspace-${childThreadId}`;
+  await docker.createVolume({ Name: dest, Labels: { 'flotilla.thread': childThreadId, 'flotilla.forked-from': sourceThreadId } }).catch(() => undefined);
+  const childPath = `/source/.flotilla-forks/${childThreadId}`;
+  const script = `set -eu
+if [ -d '${childPath}/repo' ]; then mkdir -p /workspace/repo; tar -C '${childPath}/repo' -cf - . | tar -C /workspace/repo -xf -;
+elif [ -d '${childPath}/workspace' ]; then tar -C '${childPath}/workspace' -cf - . | tar -C /workspace -xf -;
+elif [ -d /source/repo ]; then mkdir -p /workspace/repo; tar -C /source/repo -cf - . | tar -C /workspace/repo -xf -;
+else tar -C /source --exclude='./.flotilla-forks' -cf - . | tar -C /workspace -xf -; fi`;
+  const container = await docker.createContainer({
+    Image: process.env.FLOTILLA_THREAD_IMAGE ?? 'flotilla-thread:dev', User: 'node', Tty: false,
+    Cmd: ['sh', '-c', script], Labels: { 'flotilla.fork-copy': childThreadId },
+    HostConfig: { NetworkMode: 'none', CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], PidsLimit: 64, Memory: 256 * 1024 * 1024, MemorySwap: 256 * 1024 * 1024, Mounts: [
+      { Type: 'volume', Source: source, Target: '/source', ReadOnly: true },
+      { Type: 'volume', Source: dest, Target: '/workspace', ReadOnly: false }
+    ] }
+  });
+  try { await container.start(); const result = await container.wait(); if (result.StatusCode !== 0) throw new Error(`side workspace copy exited ${result.StatusCode}`); }
+  finally { await container.remove({ force: true }).catch(() => undefined); }
+}
+
 async function shell(transport: ProcessTransport, script: string, env: Record<string, string> = {}): Promise<void> {
   const h = transport.spawn(['sh', '-c', script], { cwd: '/', env });
   const out: string[] = []; const err: string[] = [];
@@ -45,7 +69,7 @@ async function shell(transport: ProcessTransport, script: string, env: Record<st
 
 /** Fork and side-chat lifecycle. Full copies duplicate conversation rows and workspace state; summary forks carry only a deterministic local summary. */
 export class ForkStore {
-  constructor(readonly deps: { runner: ThreadRunner; copyWorkspace?: CopyWorkspace }) {}
+  constructor(readonly deps: { runner: ThreadRunner; copyWorkspace?: CopyWorkspace; copySideWorkspace?: CopySideWorkspace }) {}
   get pool() { return this.deps.runner.pool; }
 
   install(): () => void {
@@ -58,8 +82,9 @@ export class ForkStore {
       })
     ];
     threadLifecycle().onDelete(async (threadId) => {
-      const count = (await this.pool.query(`SELECT count(*)::int n FROM thread_forks WHERE parent_id=$1 AND machine='same'`, [threadId])).rows[0].n as number;
-      if (count) throw new ApiFailure('Conflict', 'delete the same-machine side chats before deleting their source thread');
+      const rows = (await this.pool.query(`WITH RECURSIVE side AS (SELECT child_id FROM thread_forks WHERE parent_id=$1 AND machine='same' UNION SELECT f.child_id FROM thread_forks f JOIN side s ON f.parent_id=s.child_id WHERE f.machine='same') SELECT child_id FROM side`, [threadId])).rows as Row[];
+      for (const row of rows) await (this.deps.copySideWorkspace ?? copySideWorkspaceVolume)(threadId, row.child_id as string);
+      if (rows.length) await this.pool.query(`UPDATE thread_forks SET machine='fresh',workspace_copied=true WHERE child_id=ANY($1)`, [rows.map((r) => r.child_id)]);
       return undefined;
     });
     return () => offs.forEach((off) => off());
@@ -144,7 +169,7 @@ export class ForkStore {
     const root = forkCwd(threadId, !!project?.repo);
     const tmp = `${root}.tmp`;
     const script = project?.repo
-      ? `set -eu\nrm -rf '${tmp}' '${root}'\nmkdir -p '${forkRoot(threadId)}'\ncp -a /workspace/repo '${tmp}'\nmv '${tmp}' '${root}'\nif [ -n "$FLOTILLA_FORK_BRANCH" ] && [ -d '${root}/.git' ]; then git -C '${root}' switch -c "$FLOTILLA_FORK_BRANCH"; fi`
+      ? `set -eu\nrm -rf '${tmp}' '${root}'\nmkdir -p '${forkRoot(threadId)}'\ncp -a /workspace/repo '${tmp}'\nif [ -n "$FLOTILLA_FORK_BRANCH" ] && [ -d '${tmp}/.git' ]; then if git -C '${tmp}' rev-parse --verify "refs/heads/$FLOTILLA_FORK_BRANCH" >/dev/null 2>&1; then git -C '${tmp}' switch "$FLOTILLA_FORK_BRANCH"; else git -C '${tmp}' switch -c "$FLOTILLA_FORK_BRANCH"; fi; fi\nmv '${tmp}' '${root}'`
       : `set -eu\nrm -rf '${tmp}' '${root}'\nmkdir -p '${tmp}'\ntar -C /workspace --exclude='./.flotilla-forks' -cf - . | tar -C '${tmp}' -xf -\nmv '${tmp}' '${root}'`;
     await shell(transport, script, { FLOTILLA_FORK_BRANCH: String(f.branch ?? '') });
     await this.pool.query('UPDATE thread_forks SET workspace_copied=true WHERE child_id=$1', [threadId]);

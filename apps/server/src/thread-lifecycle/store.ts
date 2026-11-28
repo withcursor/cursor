@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { ApiFailure } from '../api-platform/types.js';
 import { migrate } from '../db/migrate.js';
@@ -163,11 +164,21 @@ export class ThreadLifecycleStore {
     if (!ok[0]) throw new ApiFailure('Conflict', 'the new owner must own the thread project');
     await this.emit(t.threadId, { action: t.via, from: t.from, to: t.to, by: t.via === 'takeover' ? t.to : t.from }, async (tx) => {
       await tx.query(`UPDATE threads SET owner_id=$2, engine=engine || '{"connectionId":null}'::jsonb, crew_of=NULL, updated_at=now() WHERE id=$1`, [t.threadId, t.to]);
-      await tx.query(`WITH RECURSIVE side AS (
+      const sides = (await tx.query(`WITH RECURSIVE side AS (
         SELECT child_id FROM thread_forks WHERE parent_id=$1 AND machine='same'
         UNION
         SELECT f.child_id FROM thread_forks f JOIN side s ON f.parent_id=s.child_id WHERE f.machine='same'
-      ) UPDATE threads SET owner_id=$2, engine=engine || '{"connectionId":null}'::jsonb, crew_of=NULL, updated_at=now() WHERE id IN (SELECT child_id FROM side)`, [t.threadId, t.to]);
+      ) SELECT child_id FROM side`, [t.threadId])).rows as Row[];
+      await tx.query(`UPDATE threads SET owner_id=$1, engine=engine || '{"connectionId":null}'::jsonb, crew_of=NULL, updated_at=now() WHERE id=ANY($2)`, [t.to, sides.map((x) => x.child_id)]);
+      for (const side of sides) {
+        const childId = side.child_id as string;
+        await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [childId]);
+        const seq = Number(((await tx.query('SELECT max(seq) n FROM events WHERE thread_id=$1', [childId])).rows[0]?.n ?? 0)) + 1;
+        await tx.query('INSERT INTO event_order (id,next_pos) VALUES (true,1) ON CONFLICT (id) DO NOTHING');
+        const pos = Number((await tx.query('UPDATE event_order SET next_pos=next_pos+1 WHERE id=true RETURNING next_pos-1 AS start')).rows[0].start);
+        await tx.query(`INSERT INTO events (id,thread_id,seq,run_id,kind,source,trust,payload,pos) VALUES ($1,$2,$3,NULL,'thread.status','kernel','trusted',$4,$5)`, [`evt_${randomBytes(16).toString('base64url')}`, childId, seq, JSON.stringify({ action: t.via, from: t.from, to: t.to, inheritedFrom: t.threadId }), pos]);
+        await tx.query('SELECT pg_notify($1,$2)', ['flotilla_events', JSON.stringify({ threadId: childId, seq })]);
+      }
       await tx.query('UPDATE threads SET crew_of=NULL, updated_at=now() WHERE crew_of=$1', [t.threadId]);
       for (const u of [t.from, t.to]) await this.member(t.threadId, u, 'joined=true, subscribed=true', [], tx);
     });
