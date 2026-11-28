@@ -66,6 +66,8 @@ export class ReviewMachineRunner {
       const workDir = this.deps.workDir ?? '/workspace/review';
       if (!workDir.startsWith('/') || workDir === '/') throw new Error('review workDir must be a non-root absolute path');
       const [conn] = r.connection_id ? await this.q(`SELECT env_var,sealed_key,base_url FROM model_connections WHERE id=$1 AND scope='org' AND adapter=$2`, [r.connection_id, r.adapter]) : [];
+      if (r.connection_id && !conn) throw new ApiFailure('NotFound', 'org review connection not found');
+      if (!conn && r.adapter !== 'fake') throw new ApiFailure('ValidationFailed', 'reviews require an org review connection');
       const url = (this.deps.repoUrl ?? ((repo) => `https://github.com/${repo}.git`))(String(r.repo));
       const egress = new Set<string>(adapter.manifest.egressHosts ?? []);
       for (const host of [urlHost(url), urlHost(conn?.base_url)]) if (host) egress.add(host);
