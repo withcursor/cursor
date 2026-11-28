@@ -22,6 +22,7 @@ export function createGate(state: GateState = { byInterface: new Map(), byName: 
 
   const relay = createServer((req, res) => {
     if ((req.headers.host ?? '').split(':')[0] !== 'flotilla-tools' || !/^\/mcp\/(captain|memory|computer|skills)(\/|$)/.test(req.url ?? '')) {
+
       res.writeHead(404); res.end(); return;
     }
     const upstream = request({ host: upstreamHost, port: 8082, path: req.url, method: req.method, headers: req.headers }, (ur) => {

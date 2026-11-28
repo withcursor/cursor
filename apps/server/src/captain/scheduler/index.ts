@@ -74,7 +74,7 @@ export class CaptainScheduler {
 
   async pollDue(): Promise<number> {
     const rows = await this.deps.pool.query(
-      'SELECT * FROM captain_wakes WHERE processed_at IS NULL AND due_at<=to_timestamp($1/1000.0) ORDER BY due_at',
+      `SELECT w.* FROM captain_wakes w JOIN threads t ON t.id=w.captain_id WHERE w.processed_at IS NULL AND w.due_at<=to_timestamp($1/1000.0) AND t.status<>'archived' ORDER BY w.due_at`,
       [this.now()]
     );
     let delivered = 0;

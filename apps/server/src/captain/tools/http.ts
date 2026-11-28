@@ -1,7 +1,8 @@
 import { createServer } from 'node:http';
 import type { CaptainToolService } from './service.js';
 import { agentToolNames, agentToolSchemas } from '../../agent-tools/index.js';
-export type McpEndpoint = { call(token: string | undefined, name: string, args: Record<string, unknown>): Promise<{ status: number; body: unknown }>; tools?(): Array<{ name: string; description: string; inputSchema: Record<string, unknown> }> };
+export type McpEndpoint = { call(token: string | undefined, name: string, args: Record<string, unknown>): Promise<{ status: number; body: unknown }>; tools?(): Array<{ name: string; description: string; inputSchema: unknown }> };
+
 export function createCaptainToolsServer(service: CaptainToolService, endpoints: Record<string, McpEndpoint> = {}) {
   return createServer((req, res) => { void (async () => {
     const path = req.url ?? '';

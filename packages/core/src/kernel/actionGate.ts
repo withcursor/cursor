@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 export type ConsequentialKind = 'send' | 'publish' | 'purchase' | 'delete' | 'permission' | 'credential-entry' | 'legal-accept';
 export type ActionClass = { class: 'read' } | { class: 'write-local' } | { class: 'consequential'; kind: ConsequentialKind };
-export type ActionInput = { tool: string; url?: string; text?: string; fieldTypes?: string[]; method?: string };
+export type ActionInput = { tool: string; url?: string; text?: string; fieldTypes?: string[]; selector?: string; method?: string };
 export type ActionRules = { askFirst?: string[]; allow?: string[] };
 export type GateDecision = { decision: 'allow' | 'ask' | 'deny'; reason: string; signature: string };
 
@@ -34,7 +34,7 @@ export function actionSignature(input: ActionInput): string {
 
 export function classifyAction(input: ActionInput): ActionClass {
   const haystack = [input.tool, input.url ?? '', input.text ?? '', ...(input.fieldTypes ?? [])].join('\n');
-  if ((input.fieldTypes ?? []).some((t) => /password|otp|totp|credential/i.test(t))) return { class: 'consequential', kind: 'credential-entry' };
+  if ([...(input.fieldTypes ?? []), input.selector ?? ''].some((t) => /password|otp|totp|credential/i.test(t))) return { class: 'consequential', kind: 'credential-entry' };
   for (const [kind, re] of patterns) if (re.test(haystack)) return { class: 'consequential', kind };
   if (/(^|[.:/_-])(read|get|fetch|search|list|open|navigate|screenshot|snapshot)\b/i.test(input.tool) && /^(get|head)?$/i.test(input.method ?? 'get')) return { class: 'read' };
   return { class: 'write-local' };
