@@ -1036,29 +1036,38 @@ impl ShellView {
     ) {
         if let Some(client) = self.client.clone() {
             let state_approval_id = approval_id.clone();
+            let thread_id = self
+                .state
+                .approvals
+                .get(&approval_id)
+                .map(|approval| approval.thread_id.clone());
             cx.spawn(async move |this, cx| {
                 let result = cx
                     .background_executor()
                     .spawn(async move {
-                        client.answer_approval_with_value(&approval_id, &option_id, value)
+                        let answer =
+                            client.answer_approval_with_value(&approval_id, &option_id, value);
+                        let refreshed = if answer.is_ok() {
+                            thread_id.and_then(|id| client.thread(&id).ok())
+                        } else {
+                            None
+                        };
+                        (answer, refreshed)
                     })
                     .await;
                 let _ = this.update(cx, |this, cx| {
                     match result {
-                        Ok(_) => {
+                        (Ok(_), refreshed) => {
                             if let Some(approval) = this.state.approvals.get_mut(&state_approval_id)
                             {
                                 approval.state = "answered".into();
-                                if let Some(thread) =
-                                    this.state.threads.get_mut(&approval.thread_id)
-                                    && let Some(budget) = thread.budget.as_mut()
-                                {
-                                    budget.max_usd = Some(value);
-                                }
+                            }
+                            if let Some(thread) = refreshed {
+                                this.state.threads.insert(thread.id.clone(), thread);
                             }
                             this.model.route = Route::Inbox;
                         }
-                        Err(error) => this.composer_error = Some(error.to_string()),
+                        (Err(error), _) => this.composer_error = Some(error.to_string()),
                     }
                     cx.notify();
                 });

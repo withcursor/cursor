@@ -238,6 +238,11 @@ impl FlotillaClient {
         )
     }
 
+    pub fn thread(&self, thread_id: &str) -> Result<flotilla_protocol::Thread, ClientError> {
+        serde_json::from_value(self.get_json(&format!("/api/v1/threads/{thread_id}"))?)
+            .map_err(|e| ClientError::Json(e.to_string()))
+    }
+
     pub fn create_thread(
         &self,
         title: &str,
