@@ -13,6 +13,17 @@ fn fake_state() -> AppState {
     for approval in script.approvals {
         state.approvals.insert(approval.id.clone(), approval);
     }
+    state.events.insert(
+        "thr_1".into(),
+        vec![
+            serde_json::from_value(serde_json::json!({"seq":1,"kind":"message","text":"I filed ACM-128 and split it across WEB-41, WEB-42 and WEB-43."})).unwrap(),
+            serde_json::from_value(serde_json::json!({"seq":2,"kind":"status","text":"All 3 threads finished · evidence: test run, diff, 2 shots"})).unwrap(),
+        ],
+    );
+    state.digests.insert(
+        "cap_1".into(),
+        serde_json::from_str(r#"{"captainId":"cap_1","digestMd":"Filed ACM-128 and split signup work.\nAll 3 threads finished.","content":null}"#).unwrap(),
+    );
     state.input_requests.insert(
         "thr_1".into(),
         flotilla_protocol::Input::Key {

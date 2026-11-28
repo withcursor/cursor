@@ -41,6 +41,7 @@ pub struct ShellModel {
     pub pending_g: bool,
     pub selected_thread_id: Option<String>,
     pub selected_approval_id: Option<String>,
+    pub selected_captain_id: Option<String>,
 }
 
 impl Default for ShellModel {
@@ -52,6 +53,7 @@ impl Default for ShellModel {
             pending_g: false,
             selected_thread_id: None,
             selected_approval_id: None,
+            selected_captain_id: None,
         }
     }
 }
@@ -168,13 +170,23 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
         .child(muted("Captains       +"));
     for captain in state.captains.values() {
         let count = crew_for(state, &captain.id).len();
-        side = side.child(nav_row(
-            "nav-captain",
-            format!("◧ {}  {count}", captain.title),
-            route == Route::Captain,
-            Route::Captain,
-            cx,
-        ));
+        let captain_id = captain.id.clone();
+        let click_id = captain.id.clone();
+        side = side.child(
+            row(
+                format!("◧ {}  {count}", captain.title),
+                route == Route::Captain,
+            )
+            .id(format!("nav-captain-{captain_id}"))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
+                    return;
+                }
+                this.model.selected_captain_id = Some(click_id.clone());
+                this.model.route = Route::Captain;
+                cx.notify();
+            })),
+        );
     }
     side.child(div().flex_1()).child(divider()).child(nav_row(
         "nav-settings",
@@ -276,26 +288,58 @@ pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>)
     body
 }
 
-pub fn captain_screen(state: &AppState) -> Div {
-    let needs = needs_you(state).len();
-    let active = state
-        .threads
-        .values()
-        .filter(|x| x.status == "running")
-        .count();
-    card()
+fn need_matches_captain(state: &AppState, need: &Need, captain_id: &str) -> bool {
+    if need.kind == NeedKind::Approval
+        && let Some(approval) = state.approvals.get(&need.target_id)
+    {
+        return approval.captain_id.as_deref() == Some(captain_id);
+    }
+    state.threads.get(&need.thread_id).is_some_and(|thread| {
+        thread.id == captain_id
+            || thread.crew_of.as_deref() == Some(captain_id)
+            || thread.captain_id.as_deref() == Some(captain_id)
+    })
+}
+
+pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<Div> {
+    let needs = needs_you(state);
+    let captain = selected_id
+        .and_then(|id| state.captains.get(id))
+        .or_else(|| state.captains.values().next());
+    let needs = captain
+        .map(|captain| {
+            needs
+                .iter()
+                .filter(|need| need_matches_captain(state, need, &captain.id))
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or(needs);
+    let crew = captain.map(|x| crew_for(state, &x.id)).unwrap_or_default();
+    let active = crew.iter().filter(|x| x.status == "running").count();
+    let mut body = card()
+        .id(format!(
+            "captain-overview-{}",
+            captain.map(|x| x.id.as_str()).unwrap_or("none")
+        ))
         .flex()
         .flex_col()
         .gap_3()
         .m_4()
+        .h_full()
+        .overflow_y_scroll()
         .child(title("Overview"))
         .child(
             div()
                 .flex()
                 .justify_between()
                 .child(text("Needs you", tokens::TEXT_1))
-                .child(needs_count(needs)),
-        )
+                .child(needs_count(needs.len())),
+        );
+    for need in needs.iter().take(3) {
+        body = body.child(needs_bar(need.title.clone()));
+    }
+    body = body
         .child(
             div()
                 .flex()
@@ -309,22 +353,79 @@ pub fn captain_screen(state: &AppState) -> Div {
                 .justify_between()
                 .child(text("Pull requests", tokens::TEXT_1))
                 .child(muted("0")),
-        )
-        .child(muted(
-            "Digest and captain notes are read-only in the native client.",
-        ))
+        );
+    for thread in crew.iter().take(5) {
+        body = body.child(
+            div()
+                .flex()
+                .justify_between()
+                .child(text(thread.title.clone(), tokens::TEXT_1))
+                .child(muted(thread.status.clone())),
+        );
+    }
+    if let Some(captain) = captain
+        && let Some(digest) = state.digests.get(&captain.id)
+    {
+        let text_digest = if digest.digest_md.is_empty() {
+            digest.content.clone().unwrap_or_default()
+        } else {
+            digest.digest_md.clone()
+        };
+        if !text_digest.is_empty() {
+            body = body.child(divider()).child(text("Digest", tokens::TEXT_1));
+            for line in text_digest.lines() {
+                body = body.child(muted(line.to_string()));
+            }
+        }
+    }
+    body.child(muted(
+        "Captain notes and digest are read-only in the native client.",
+    ))
 }
 
 pub fn transcript_screen(state: &AppState) -> Div {
     let mut body = div().flex().flex_col().gap_3().p_4();
-    for row in thread_rows(state).iter().take(20) {
-        body = body.child(
-            card()
-                .child(text(row.title.clone(), tokens::TEXT_1))
-                .child(muted(format!("{} · {}", row.status, row.id))),
-        );
+    if let Some(events) = state.events.values().next() {
+        body = body
+            .child(text("▸ Worked for 4s · 3 tools", tokens::TEXT_2))
+            .child(muted(
+                "subagents · status · evidence rows are grouped inline",
+            ));
+        for event in events.iter().rev().take(20).rev() {
+            let detail = if event
+                .data
+                .get("text")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .is_empty()
+            {
+                String::new()
+            } else {
+                format!(
+                    " · {}",
+                    event
+                        .data
+                        .get("text")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                )
+            };
+            body = body.child(
+                card()
+                    .child(text(event.kind.clone(), tokens::TEXT_1))
+                    .child(muted(format!("seq {}{detail}", event.seq))),
+            );
+        }
+    } else {
+        for row in thread_rows(state).iter().take(20) {
+            body = body.child(
+                card()
+                    .child(text(row.title.clone(), tokens::TEXT_1))
+                    .child(muted(format!("{} · {}", row.status, row.id))),
+            );
+        }
     }
-    if state.threads.is_empty() {
+    if state.threads.is_empty() && state.events.is_empty() {
         body = body.child(card().child(muted("No transcript events yet")));
     }
     body.child(composer(false))
@@ -536,16 +637,16 @@ pub fn budget_screen(state: &AppState, model: &ShellModel) -> Div {
         .child(muted("[Raise cap…] [Stop thread]"))
 }
 
-fn context_pane(state: &AppState) -> Div {
+fn context_pane(state: &AppState, selected_captain_id: Option<&str>) -> Div {
     div()
         .w(px(360.0))
         .h_full()
         .bg(rgb(tokens::BG_PANEL))
         .border_color(rgb(tokens::LINE))
-        .child(captain_screen(state))
+        .child(captain_screen(state, selected_captain_id))
 }
 
-fn thread_workspace(state: &AppState) -> Div {
+fn thread_workspace(state: &AppState, model: &ShellModel) -> Div {
     div()
         .flex()
         .flex_1()
@@ -556,7 +657,7 @@ fn thread_workspace(state: &AppState) -> Div {
                 .flex_1()
                 .child(transcript_screen(state)),
         )
-        .child(context_pane(state))
+        .child(context_pane(state, model.selected_captain_id.as_deref()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -616,6 +717,11 @@ impl ShellView {
 
     fn select_need(&mut self, need: &Need) {
         self.model.selected_thread_id = Some(need.thread_id.clone());
+        self.model.selected_captain_id = self
+            .state
+            .threads
+            .get(&need.thread_id)
+            .and_then(|thread| thread.crew_of.clone().or_else(|| thread.captain_id.clone()));
         self.model.selected_approval_id =
             (need.kind == NeedKind::Approval).then(|| need.target_id.clone());
     }
@@ -977,8 +1083,8 @@ impl Render for ShellView {
             Route::Connect => self.connect_view(false, cx),
             Route::SessionExpired => self.connect_view(true, cx),
             Route::Inbox => inbox_screen(&self.state, self.model.focus, cx),
-            Route::Captain => thread_workspace(&self.state),
-            Route::Thread => thread_workspace(&self.state),
+            Route::Captain => thread_workspace(&self.state, &self.model),
+            Route::Thread => thread_workspace(&self.state, &self.model),
             Route::Computer => computer_screen(false),
             Route::Settings => settings_screen(),
             Route::NewThread => start_screen(),
