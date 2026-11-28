@@ -121,6 +121,12 @@ export class DockerMachineDriver {
     return this.workspaceCapture(threadId, ['sh', '-c', 'cd /workspace && test -f "$1" && test "$(wc -c <"$1")" -le 262144 && cat -- "$1"', 'sh', path]);
   }
 
+  /** Deletes the persisted workspace volume after MachineCore's pre-delete backup hook succeeds. */
+  async deleteWorkspace(threadId: string): Promise<void> {
+    if (!/^[A-Za-z0-9_-]+$/.test(threadId)) throw new KernelDenied('scope', 'invalid thread id');
+    await this.docker.getVolume(`flt-workspace-${threadId}`).remove({ force: true });
+  }
+
   /** Removes the deterministic per-thread network even when the container record is already gone. */
   async removeThreadNetwork(threadId: string): Promise<void> {
     const name = `flt-${threadId}`;
