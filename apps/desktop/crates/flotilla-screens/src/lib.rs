@@ -982,8 +982,17 @@ impl ShellView {
         let prompt = draft.text.clone();
         let raw_input = self.composer_input.clone();
         let mut input = std::mem::take(&mut self.composer_input);
-        if (self.composer_plan || draft.plan) && !input.trim_start().starts_with('/') {
-            input = format!("/plan {}", input.trim_start());
+        let trimmed = input.trim_start();
+        let explicit_command =
+            ["plan", "btw", "side", "fork", "fork-summary"]
+                .iter()
+                .any(|command| {
+                    trimmed == *command
+                        || trimmed.starts_with(&format!("/{command} "))
+                        || trimmed.starts_with(&format!("/{command}\n"))
+                });
+        if (self.composer_plan || draft.plan) && !explicit_command {
+            input = format!("/plan {}", trimmed);
         }
         self.composer_images = 0;
         self.composer_error = None;
