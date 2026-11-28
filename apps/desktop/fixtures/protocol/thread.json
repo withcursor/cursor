@@ -1,0 +1,1 @@
+{"id":"thr_1","title":"Fix signup","status":"running","projectId":"web","captainId":"cap_web","crewOf":null,"budget":{"maxUsd":5.0,"maxTokens":null,"maxWallSec":null,"scope":"thread","onHit":"pause-and-ask","warnAt":0.8},"spent":{"usd":410000,"inputTokens":900,"outputTokens":280,"cacheTokens":20,"machineSec":40}}
