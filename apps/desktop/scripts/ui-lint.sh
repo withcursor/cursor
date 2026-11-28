@@ -8,7 +8,7 @@ for f in pathlib.Path('crates').rglob('*.rs'):
     if str(f).endswith('ui-kit/src/tokens.rs'):
         continue
     for n,line in enumerate(f.read_text().splitlines(),1):
-        if re.search(r'#[0-9A-Fa-f]{6}\b',line):
+        if re.search(r'#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\b',line):
             bad.append(f'{f}:{n}: hex colour literal outside tokens.rs')
         for m in re.finditer(r'rgb\(\s*0x([0-9A-Fa-f]{6})',line):
             if m.group(1).lower() not in allowed:
