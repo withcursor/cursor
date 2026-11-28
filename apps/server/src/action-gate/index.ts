@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { canOfferAlwaysAllow, classifyAction, decideAction, safeActionTarget, type ActionInput, type ActionRules, type GateDecision } from '@flotilla/core/kernel/actionGate';
 
 export type Queryable = { query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }> };
@@ -26,15 +27,15 @@ export class ActionGateService {
   private async isDenied(threadId: string, signature: string): Promise<boolean> {
     const rows = await this.pool.query(
       `SELECT 1 FROM agent_audit a
-       WHERE a.thread_id=$1 AND a.decision='deny' AND a.detail->>'signature'=$2
+       WHERE a.thread_id=$1 AND a.decision='deny' AND a.detail->>'signature' IN ($2,$3)
          AND a.at > COALESCE((SELECT max(e.at) FROM events e WHERE e.thread_id=$1 AND e.kind='user.message' AND e.source='user'), '-infinity'::timestamptz)
        UNION ALL
        SELECT 1 FROM approvals ap
-       WHERE ap.thread_id=$1 AND ap.detail->>'kind'='action' AND ap.detail->>'signature'=$2
+       WHERE ap.thread_id=$1 AND ap.detail->>'kind'='action' AND ap.detail->>'signature' IN ($2,$3)
          AND ap.state='answered' AND ap.answer->>'optionId'='deny'
          AND (ap.answer->>'at')::timestamptz > COALESCE((SELECT max(e2.at) FROM events e2 WHERE e2.thread_id=$1 AND e2.kind='user.message' AND e2.source='user'), '-infinity'::timestamptz)
        LIMIT 1`,
-      [threadId, signature]
+      [threadId, signature, createHash('sha256').update(signature).digest('hex')]
     );
     return rows.rows.length > 0;
   }
@@ -43,7 +44,7 @@ export class ActionGateService {
     await this.pool.query(
       `INSERT INTO agent_audit (user_id,thread_id,run_id,tool,target,classification,decision,approval_id,detail)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [opts.userId, opts.threadId, opts.runId ?? null, opts.input.tool, safeActionTarget(opts.input.url) || opts.input.text?.split(/[?#]/, 1)[0] || null, classification.class === 'consequential' ? classification.kind : classification.class, decision.decision, approvalId ?? null, JSON.stringify({ signature: decision.signature, reason: decision.reason })]
+      [opts.userId, opts.threadId, opts.runId ?? null, opts.input.tool, safeActionTarget(opts.input.url) || null, classification.class === 'consequential' ? classification.kind : classification.class, decision.decision, approvalId ?? null, JSON.stringify({ signature: createHash('sha256').update(decision.signature).digest('hex'), reason: decision.reason })]
     );
   }
 
@@ -67,10 +68,11 @@ export class ActionGateService {
       { id: 'deny', label: 'Deny' }
     ];
     const expiresAt = opts.background ? new Date((opts.now ?? new Date()).getTime() + 30 * 60_000).toISOString() : null;
+    const approvalInput = { ...opts.input, text: opts.input.text ? '[redacted]' : undefined };
     await this.pool.query(
       `INSERT INTO approvals (id,thread_id,kind,question,options,blocking,state,detail)
        VALUES ($1,$2,'decision',$3,$4,true,'open',$5)`,
-      [approvalId, opts.threadId, `Allow ${classification.class === 'consequential' ? classification.kind : classification.class} action: ${opts.input.tool}?`, JSON.stringify(options), JSON.stringify({ kind: 'action', input: opts.input, classification, signature: decision.signature, expiresAt })]
+      [approvalId, opts.threadId, `Allow ${classification.class === 'consequential' ? classification.kind : classification.class} action: ${opts.input.tool}?`, JSON.stringify(options), JSON.stringify({ kind: 'action', input: approvalInput, classification, signature: createHash('sha256').update(decision.signature).digest('hex'), expiresAt })]
     );
     await this.audit(opts, classification, decision, approvalId);
     return { classification, decision, approvalId };

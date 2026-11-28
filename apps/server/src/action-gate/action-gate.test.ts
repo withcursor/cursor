@@ -24,7 +24,7 @@ describe('ActionGateService', () => {
     const options = JSON.parse(insert?.params[3] as string) as {id:string}[];
     expect(options.map((o) => o.id)).toEqual(['allow-once', 'always-allow', 'deny']);
     const detail = JSON.parse(insert?.params[4] as string) as {kind:string;signature:string};
-    expect(detail.kind).toBe('action'); expect(detail.signature).toContain('send:');
+    expect(detail.kind).toBe('action'); expect(detail.signature).toMatch(/^[0-9a-f]{64}$/); expect(JSON.stringify(detail)).not.toContain('hello');
   });
   it('omits always-allow for purchase and stores a thirty-minute background expiry', async () => {
     const { calls, pool } = db(); const svc = new ActionGateService(pool);
@@ -37,7 +37,7 @@ describe('ActionGateService', () => {
     const { calls, pool } = db(); const svc = new ActionGateService(pool);
     await svc.evaluate({ userId: 'u', threadId: 't', runId: 'r', input });
     const audit = calls.find((c) => c.sql.includes('INSERT INTO agent_audit'));
-    expect(audit?.params.slice(0, 7)).toEqual(['u', 't', 'r', 'browser.click', 'Send reply', 'send', 'ask']);
+    expect(audit?.params.slice(0, 7)).toEqual(['u', 't', 'r', 'browser.click', null, 'send', 'ask']);
     expect(await svc.expireBackground()).toBe(2);
     const expire = calls.find((c) => c.sql.includes('UPDATE approvals'));
     expect(expire?.sql).toContain("detail->>'kind'='action'"); expect(expire?.sql).toContain("state='expired'"); expect(expire?.sql).toContain('t.owner_id=$2');
