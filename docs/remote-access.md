@@ -10,7 +10,7 @@ Install Tailscale using your OS documentation, log in as the machine owner, then
 tailscale serve --bg --https=443 http://127.0.0.1:8080
 ```
 
-Do not enable Funnel unless you intentionally want public exposure. `flotilla doctor` treats public UI binds and Funnel-style exposure as unsafe findings.
+Do not enable Funnel unless you intentionally want public exposure. `tailscale serve` does not close an existing direct host port: bind the UI to localhost (for example `127.0.0.1:8080:8080` rather than a public `8080:8080` mapping) before relying on tailnet-only access. `flotilla doctor` treats public UI binds and Funnel-style exposure as unsafe findings.
 
 ## Tailscale SSH
 
