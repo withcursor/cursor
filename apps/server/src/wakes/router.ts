@@ -11,7 +11,7 @@ const id = (p: string) => `${p}_${randomBytes(10).toString('base64url')}`;
 const sub = (r: Row): WakeSubscription => ({ id: r.id, threadId: r.thread_id, kind: r.kind, target: r.target, label: r.label, url: r.url, fireAt: r.fire_at?.toISOString() ?? null, state: r.state, payload: r.payload, createdAt: r.created_at.toISOString() });
 const text = (p: Row | null) => String(p?.text ?? p?.delta ?? '');
 
-export type WakeRouterDeps = { runner: ThreadRunner; executor?: JobExecutor; usdPerSec?: number; tickMs?: number };
+export type WakeRouterDeps = { runner: ThreadRunner; executor?: JobExecutor; usdPerSec?: number | ((threadId: string) => number | Promise<number>); tickMs?: number };
 
 /** Decides whether an outside event starts a turn, waits as context, is held for the owner, or is dropped. */
 export class WakeRouter {
@@ -195,11 +195,21 @@ export class WakeRouter {
     const w = await this.watch(threadId, { kind: 'job', target: spec.kind, label: spec.label ?? `Waiting on ${spec.kind}: ${spec.argv.join(' ').slice(0, 60)}`, payload: { ...spec, timeoutSec, keepAwake: true } });
     const ac = new AbortController(); this.aborts.set(w.id, ac); const started = Date.now();
     const timeout = setTimeout(() => ac.abort('timeout'), timeoutSec * 1000);
-    const cap = setInterval(() => { if (spec.maxUsd != null && ((Date.now() - started) / 1000) * (this.deps.usdPerSec ?? 0) >= spec.maxUsd) ac.abort('cap'); }, this.deps.tickMs ?? 1000);
+    let capChecking = false;
+    const cap = setInterval(() => {
+      if (capChecking) return;
+      capChecking = true;
+      const configured = this.deps.usdPerSec;
+      void Promise.resolve(typeof configured === 'function' ? configured(threadId) : configured ?? 0)
+        .then((usdPerSec) => { if (spec.maxUsd != null && ((Date.now() - started) / 1000) * usdPerSec >= spec.maxUsd) ac.abort('cap'); })
+        .catch(() => undefined)
+        .finally(() => { capChecking = false; });
+    }, this.deps.tickMs ?? 1000);
     const job = this.deps.executor(threadId, spec, ac.signal).catch((err) => ({ code: null, output: String(err) })).then(async (res) => {
       clearTimeout(timeout); clearInterval(cap); this.aborts.delete(w.id);
       const reason = ac.signal.aborted ? String(ac.signal.reason) : 'exit';
       const done = await this.q(`UPDATE wake_watches SET state=CASE WHEN state='active' THEN 'fired' ELSE state END, payload=payload||$2 WHERE id=$1 RETURNING state`, [w.id, JSON.stringify({ keepAwake: false, reason, code: res.code })]);
+      await this.q(`UPDATE machine_leases SET idle_since=$2,updated_at=$2 WHERE thread_id=$1 AND state='awake' AND holds=0 AND NOT EXISTS (SELECT 1 FROM wake_watches w2 WHERE w2.thread_id=$1 AND w2.kind='job' AND w2.state='active' AND (w2.payload->>'keepAwake')::boolean)`, [threadId, new Date()]).catch(() => undefined);
       if (done[0]?.state === 'fired') await this.deliver(threadId, 'job', `Background ${spec.kind} ended (${reason === 'exit' ? `exit ${res.code}` : reason}):\n${res.output.slice(-2000)}`, { userId: null });
     }).finally(() => this.jobs.delete(w.id));
     this.jobs.set(w.id, job);

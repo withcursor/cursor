@@ -32,7 +32,7 @@ export const DEFAULT_LIMITS: DriveLimits = {
   quotaBytes: Number(process.env.FLOTILLA_DRIVE_QUOTA_BYTES ?? 10 * 1024 ** 3)
 };
 const DIRS: Record<DriveScopeKind, string> = { org: 'org', user: 'personal', project: 'project', 'project-user': 'project-personal', captain: 'captain', automation: 'automation' };
-export const scopeDir = (s: DriveScope) => `${MOUNT_ROOT}/${DIRS[s.kind]}`;
+export const scopeDir = (s: DriveScope) => `${MOUNT_ROOT}/${DIRS[s.kind]}${s.kind === 'automation' ? `/${s.id}` : ''}`;
 export const scopeKey = (s: DriveScope) => s.kind === 'org' ? 'org' : s.kind === 'project-user' ? `project-user:${s.id}:${s.userId}` : `${s.kind}:${s.id}`;
 export const scopeId = (s: DriveScope) => s.kind === 'org' ? '' : s.kind === 'project-user' ? `${s.id}:${s.userId}` : s.id;
 

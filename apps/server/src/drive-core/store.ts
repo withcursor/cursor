@@ -8,7 +8,7 @@ import { CARDS, DEFAULT_LIMITS, DriveFailure, MOUNT_MAX_BYTES, MOUNT_ROOT, parse
 
 type Row = Record<string, any>;
 type MountDriver = { copyIn?(id: string, dir: string, tar: Buffer): Promise<void>; copyOut?(id: string, path: string, maxBytes?: number): Promise<Buffer> };
-export type DriveRunCtx = { thread: Row; containerId: string; driver: unknown };
+export type DriveRunCtx = { thread: Row; runId?: string; containerId: string; driver: unknown };
 export interface DriveThreadView { mounts: DriveMount[]; instructions: { scope: DriveScope; path: string; sha256: string }[]; skills: { scope: DriveScope; name: string; path: string }[] }
 
 const toScope = (kind: string, id: string): DriveScope => kind === 'org' ? { kind } : kind === 'project-user' ? { kind, id: id.split(':')[0], userId: id.split(':')[1] } : { kind: kind as 'user', id };
@@ -42,12 +42,12 @@ export class DriveStore {
   }
   private blob(sha: string) { return join(this.dir, sha.slice(0, 2), sha); }
 
-  /** Org: everyone reads, admins write. Personal: that user. Project, Project+personal, Captain: their owner. Automation: admins (automations have no owner yet). */
+  /** Org: everyone reads, admins write. Personal: that user. Project, Project+personal, Captain: their owner. Automation: its owner or admins. */
   async access(userId: string, scope: DriveScope, write = false): Promise<void> {
     const admin = (await this.q('SELECT role FROM users WHERE id=$1', [userId]))[0]?.role === 'admin';
     if (scope.kind === 'org') { if (write && !admin) throw new ApiFailure('Forbidden', 'only admins can change the organization Drive'); return; }
     const ok = scope.kind === 'user' ? scope.id === userId
-      : scope.kind === 'automation' ? admin
+      : scope.kind === 'automation' ? admin || !!(await this.q('SELECT 1 FROM automations WHERE id=$1 AND owner_id=$2', [scope.id, userId]))[0]
       : scope.kind === 'captain' ? !!(await this.q(`SELECT 1 FROM threads WHERE id=$1 AND owner_id=$2 AND role='captain'`, [scope.id, userId]))[0]
       : (scope.kind === 'project' || scope.userId === userId) && !!(await this.q('SELECT 1 FROM projects WHERE id=$1 AND owner_id=$2', [scope.id, userId]))[0];
     if (!ok) throw new ApiFailure('NotFound', 'drive not found');
@@ -168,7 +168,7 @@ export class DriveStore {
     return t;
   }
   /** Org, the owner's personal Drive, the project's and the owner's project+personal Drive, and a Captain's own Drive. */
-  async view(thread: Row): Promise<DriveThreadView> {
+  async view(thread: Row, runId?: string): Promise<DriveThreadView> {
     const owner = thread.owner_id as string;
     const admin = (await this.q('SELECT role FROM users WHERE id=$1', [owner]))[0]?.role === 'admin';
     const scopes: [DriveScope, boolean][] = [[{ kind: 'org' }, admin], [{ kind: 'user', id: owner }, true]];
@@ -177,6 +177,8 @@ export class DriveStore {
       scopes.push([{ kind: 'project', id: thread.project_id }, own], [{ kind: 'project-user', id: thread.project_id, userId: owner }, own]);
     }
     if (thread.role === 'captain') scopes.push([{ kind: 'captain', id: thread.id }, true]);
+    const [automationRun] = runId ? await this.q(`SELECT a.id, a.owner_id, a.drive_scope FROM automation_runs ar JOIN automations a ON a.id=ar.automation_id JOIN thread_inbox ti ON ti.id=ar.output->>'inboxItemId' WHERE ar.thread_id=$1 AND ti.run_id=$2 ORDER BY ar.created_at DESC LIMIT 1`, [thread.id, runId]) : await this.q(`SELECT a.id, a.owner_id, a.drive_scope FROM automation_runs ar JOIN automations a ON a.id=ar.automation_id WHERE ar.thread_id=$1 ORDER BY ar.created_at DESC LIMIT 1`, [thread.id]);
+    if (automationRun && automationRun.owner_id === owner && typeof automationRun.drive_scope === 'object' && Object.keys(automationRun.drive_scope).length) scopes.push([{ kind: 'automation', id: automationRun.id }, true]);
     const out: DriveThreadView = { mounts: [], instructions: [], skills: [] };
     for (const [scope, writable] of scopes) {
       const dir = scopeDir(scope);
@@ -203,9 +205,9 @@ export class DriveStore {
     return { tars, skipped };
   }
   /** Copies the thread's Drives to `/run/flotilla/drive/<scope>` and returns the prompt note (AGENTS.md text, skills). A failure opens a card; the run continues. */
-  async mount({ thread, containerId, driver }: DriveRunCtx): Promise<string> {
+  async mount({ thread, runId, containerId, driver }: DriveRunCtx): Promise<string> {
     try {
-      const v = await this.view(thread);
+      const v = await this.view(thread, runId);
       const copyIn = (driver as MountDriver).copyIn; if (!copyIn) throw new Error('the machine driver cannot receive files');
       const { tars, skipped } = await this.archive(v.mounts, (m, p) => `${rel(m.dir)}/${p}`);
       for (const t of tars) await copyIn.call(driver, containerId, '/run', t);
@@ -223,22 +225,32 @@ export class DriveStore {
     }
   }
   /** Saves files the run created or changed in writable Drives as versions by the thread (autosave, no commit). Deletions are not synced. */
-  async writeBack({ thread, containerId, driver }: DriveRunCtx): Promise<DriveItem[]> {
+  async writeBack({ thread, runId, containerId, driver }: DriveRunCtx): Promise<DriveItem[]> {
     const copyOut = (driver as MountDriver).copyOut; if (!copyOut) return [];
     const mounted = this.mounted.get(containerId); this.mounted.delete(containerId);
-    let entries: { name: string; data: Buffer }[];
-    try { entries = untar(await copyOut.call(driver, containerId, MOUNT_ROOT, MOUNT_MAX_BYTES)); }
-    catch (err) { if (mounted) await this.card(thread.id, CARDS.save_failed(`${MOUNT_ROOT}: ${(err as Error).message}`)).catch(() => undefined); return []; }
-    const current = await this.view(thread); const base = mounted ?? current.mounts;
-    const saved: DriveItem[] = []; const failed = new Map<string, DriveFailureCard>();
-    for (const e of entries) {
-      const [, dir, ...rest] = e.name.split('/');
-      const m = current.mounts.find((x) => x.dir === `${MOUNT_ROOT}/${dir}`); if (!m?.writable || !rest.length) continue;
-      let path: string; try { path = parsePath(rest.join('/')); } catch { continue; }
-      const was = base.find((x) => x.dir === m.dir)?.files.find((f) => f.path === path);
-      if (was?.sha256 === sha256(e.data)) continue;
-      try { saved.push(await this.save(m.scope, path, e.data, { by: thread.id, source: 'agent', baseVersion: was?.version ?? 0 })); }
-      catch (err) { const card = err instanceof DriveFailure ? err.card : CARDS.save_failed(`${m.dir}/${path}: ${(err as Error).message}`); failed.set(card.code, card); }
+    const current = await this.view(thread, runId); const base = mounted ?? current.mounts;
+    const saved: DriveItem[] = []; const failed = new Map<string, DriveFailureCard>(); let archiveBytes = 0;
+    for (const m of current.mounts.filter((x) => x.writable)) {
+      const remaining = MOUNT_MAX_BYTES - archiveBytes;
+      if (remaining <= 0) { failed.set('save_failed', CARDS.save_failed(`${MOUNT_ROOT}: copied Drive files are larger than ${MOUNT_MAX_BYTES} bytes`)); break; }
+      let archive: Buffer;
+      try { archive = await copyOut.call(driver, containerId, m.dir, remaining); }
+      catch (err) { failed.set('save_failed', CARDS.save_failed(`${m.dir}: ${(err as Error).message}`)); continue; }
+      archiveBytes += archive.length;
+      const inDrivePrefix = rel(m.dir).replace(/^flotilla\/drive\//, '');
+      const rootName = m.dir.split('/').pop()!;
+      for (const e of untar(archive)) {
+        let relative: string | null = null;
+        if (e.name.startsWith(`drive/${inDrivePrefix}/`)) relative = e.name.slice(`drive/${inDrivePrefix}/`.length);
+        else if (e.name.startsWith(`${rootName}/`)) relative = e.name.slice(rootName.length + 1);
+        else if (!e.name.startsWith('drive/') && !e.name.startsWith('flotilla/')) relative = e.name;
+        if (!relative || relative.endsWith('/')) continue;
+        let path: string; try { path = parsePath(relative); } catch { continue; }
+        const was = base.find((x) => x.dir === m.dir)?.files.find((f) => f.path === path);
+        if (was?.sha256 === sha256(e.data)) continue;
+        try { saved.push(await this.save(m.scope, path, e.data, { by: thread.id, source: 'agent', baseVersion: was?.version ?? 0 })); }
+        catch (err) { const card = err instanceof DriveFailure ? err.card : CARDS.save_failed(`${m.dir}/${path}: ${(err as Error).message}`); failed.set(card.code, card); }
+      }
     }
     for (const card of failed.values()) await this.card(thread.id, card).catch(() => undefined);
     return saved;

@@ -9,7 +9,7 @@ const base = () => (process.env.FLOTILLA_PREVIEW_URL ?? `http://${process.env.FL
 export const previewUrl = (code: string, port: number) => `${base()}/p/${encodeURIComponent(code)}/${port}/`;
 
 export function keepAwake(now: number, since: Date | null, until: Date | null): { since: Date; until: Date } {
-  const start = !since || !until || until.getTime() <= now ? now : since.getTime();
+  const start = !since || !until ? now : since.getTime();
   return { since: new Date(start), until: new Date(Math.min(now + KEEP_AWAKE_MS, start + MAX_AWAKE_MS)) };
 }
 
@@ -53,7 +53,7 @@ export function previewStore(pool: pg.Pool, now = () => Date.now()) {
     },
     async touch(r: PreviewRow): Promise<Date> {
       const next = keepAwake(now(), r.awake_since, r.awake_until);
-      await pool.query('UPDATE previews SET awake_since=$3, awake_until=$4 WHERE thread_id=$1 AND port=$2', [r.thread_id, r.port, next.since, next.until]);
+      await pool.query('UPDATE previews SET awake_since=$3, awake_until=$4 WHERE thread_id=$1 AND port=$2 AND awake_since IS NOT DISTINCT FROM $5 AND awake_until IS NOT DISTINCT FROM $6', [r.thread_id, r.port, next.since, next.until, r.awake_since, r.awake_until]);
       return next.until;
     }
   };

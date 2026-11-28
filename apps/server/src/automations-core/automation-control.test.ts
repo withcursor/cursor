@@ -26,8 +26,8 @@ it('CAPY-169/170/171/172/173/175/501: automation control, caps, state, rotation,
  const rotated=await call('POST',`/automations/${made.json.id}/rotate-webhook`);expect(rotated.json.webhookToken).toBeTruthy();expect(rotated.json.webhookToken).not.toBe(made.json.webhookToken);
  expect((await pool.query('SELECT webhook_hash FROM automations WHERE id=$1',[made.json.id])).rows[0].webhook_hash).not.toBe(rotated.json.webhookToken);
  const got=await call('GET',`/automations/${made.json.id}`);expect(got.status).toBe(200);expect(got.json.id).toBe(made.json.id);
- const updated=await call('PUT',`/automations/${made.json.id}`,{name:'Ops renamed',prompt:'updated stored prompt',machineSize:'xlarge',maxRunsPerDay:null,driveScope:{drive:'automation',path:'/new-state'},conditions:{repo:'acme/api'}});
- expect(updated.status).toBe(200);expect(updated.json).toMatchObject({name:'Ops renamed',prompt:'updated stored prompt',machineSize:'xlarge',maxRunsPerDay:null,driveScope:{drive:'automation',path:'/new-state'},conditions:{repo:'acme/api'}});
+ const updated=await call('PUT',`/automations/${made.json.id}`,{name:'Ops renamed',prompt:'updated stored prompt',machineSize:'medium',maxRunsPerDay:null,driveScope:{drive:'automation',path:'/new-state'},conditions:{repo:'acme/api'}});
+ expect(updated.status).toBe(200);expect(updated.json).toMatchObject({name:'Ops renamed',prompt:'updated stored prompt',machineSize:'medium',maxRunsPerDay:null,driveScope:{drive:'automation',path:'/new-state'},conditions:{repo:'acme/api'}});
  expect((await call('PUT',`/automations/${made.json.id}`,{triggers:[]})).status).toBe(400);
  expect((await call('PUT',`/automations/${made.json.id}`,{prompt:null})).status).toBe(400);expect((await call('PUT',`/automations/${made.json.id}`,{name:null})).status).toBe(400);
  const withoutWebhook=await call('PUT',`/automations/${made.json.id}`,{triggers:[{type:'manual'}]});expect(withoutWebhook.status).toBe(200);expect((await pool.query('SELECT webhook_hash FROM automations WHERE id=$1',[made.json.id])).rows[0].webhook_hash).toBeNull();

@@ -44,7 +44,7 @@ export function nextStep(l: LeaseView, cap: MachineCap, now: number, held: boole
 
 type Row = Record<string, any>;
 export type MachineDriver = { transport(id: string): ProcessTransport; stop(id: string): Promise<void>; remove?(id: string): Promise<void>; deleteWorkspace?(threadId: string): Promise<void>; findContainer?(threadId: string): Promise<string | null>; removeThreadNetwork?(threadId: string): Promise<void> };
-type Hooks = { driver?: MachineDriver; emit?(threadId: string, payload: Record<string, unknown>): Promise<void>; beforeDelete?(threadId: string): Promise<void> };
+type Hooks = { driver?: MachineDriver; emit?(threadId: string, payload: Record<string, unknown>): Promise<void>; beforeDelete?(threadId: string): Promise<void>; heldAwake?(threadId: string): Promise<boolean> };
 const ms = (d: Date | null) => (d ? d.getTime() : null);
 const view = (r: Row): LeaseView => ({ state: r.state, busy: r.holds > 0, idleSince: ms(r.idle_since), keepAwakeUntil: ms(r.keep_awake_until), sleptAt: ms(r.slept_at), warnedAt: ms(r.warned_at) });
 const REPO = '/workspace/repo';
@@ -118,8 +118,10 @@ export class MachineCore {
 
   /** Holds the thread's machine awake, booting/waking it (RAM-capped, waits up to 1 min) when it is not. Pair with release(). */
   async boot(threadId: string, projectId: string | null, start: (memMb: number, cpus: number) => Promise<{ containerId: string }>, driver: MachineDriver, seed?: (containerId: string, fresh: boolean) => Promise<void>, policy = ''): Promise<{ containerId: string; fresh: boolean; woke: boolean }> {
-    const size = await this.size(projectId);
-    const [o] = await this.q('SELECT u.role FROM threads t JOIN users u ON u.id=t.owner_id WHERE t.id=$1', [threadId]);
+    const [o] = await this.q('SELECT u.role, t.machine_size FROM threads t JOIN users u ON u.id=t.owner_id WHERE t.id=$1', [threadId]);
+    const override = SIZES.includes(o?.machine_size as MachineSize) ? o.machine_size as MachineSize : null;
+    if (override && SIZES.indexOf(override) > SIZES.indexOf(this.cap.maxSize)) throw new ApiFailure('PaidFeatureUnavailable', `${override} machines need a bigger plan (this plan allows up to ${this.cap.maxSize})`);
+    const size = override ?? await this.size(projectId);
     const service = o?.role === 'service';
     const deadline = Date.now() + this.cap.startWaitSec * this.secondMs;
     let prev: string | undefined;
@@ -220,10 +222,11 @@ export class MachineCore {
 
   async tick(): Promise<void> {
     const now = this.now();
-    const rows = await this.q(`SELECT l.*, EXISTS (SELECT 1 FROM previews p WHERE p.thread_id=l.thread_id AND p.awake_until > $1) held FROM machine_leases l WHERE l.state IN ('awake','sleeping')`, [this.at(now)]);
+    const rows = await this.q(`SELECT l.*, EXISTS (SELECT 1 FROM previews p WHERE p.thread_id=l.thread_id AND p.awake_until > $1) held, (SELECT max(p.awake_until) FROM previews p WHERE p.thread_id=l.thread_id) preview_awake_until FROM machine_leases l WHERE l.state IN ('awake','sleeping')`, [this.at(now)]);
     for (const r of rows) {
-      const v = view(r); const step = nextStep(v, this.cap, now, r.held);
-      if (step === 'sleep') await this.sleep(r, Math.min(now, Math.max(v.idleSince!, v.keepAwakeUntil ?? 0) + this.cap.windDownMs));
+      const v = view(r); const previewUntil = ms(r.preview_awake_until); const jobHeld = await this.hooks.heldAwake?.(r.thread_id).catch(() => false) ?? false;
+      const step = nextStep(v, this.cap, now, Boolean(r.held) || jobHeld);
+      if (step === 'sleep') await this.sleep(r, Math.min(now, Math.max(Math.max(v.idleSince!, v.keepAwakeUntil ?? 0) + this.cap.windDownMs, previewUntil ?? 0)));
       else if (step === 'warn') {
         await this.q('UPDATE machine_leases SET warned_at=$2 WHERE thread_id=$1', [r.thread_id, this.at(now)]);
         await this.hooks.emit?.(r.thread_id, { state: 'sleeping', warning: `machine will be deleted at ${new Date(v.sleptAt! + this.cap.deleteAfterMs).toISOString()}; wake it to keep it` }).catch(() => undefined);
@@ -242,6 +245,7 @@ export class MachineCore {
   private async sleep(r: Row, at: number): Promise<boolean> {
     const [won] = await this.q(`UPDATE machine_leases SET state='sleeping',container_id=NULL,holds=0,slept_at=$2,idle_since=NULL,keep_awake_until=NULL,warned_at=NULL,updated_at=$2 WHERE thread_id=$1 AND state='awake' AND holds=0 AND container_id=$3 AND idle_since IS NOT DISTINCT FROM $4 RETURNING thread_id`, [r.thread_id, this.at(at), r.container_id, r.idle_since]);
     if (!won) return false;
+    await this.q('UPDATE previews SET awake_since=NULL,awake_until=NULL WHERE thread_id=$1', [r.thread_id]);
     await this.dispose(r);
     const charge = machineCharge(r.size, Math.max(0, Math.round((at - r.awake_since.getTime()) / 1000)));
     await this.q(`UPDATE threads SET spent = spent || jsonb_build_object('usd', (spent->>'usd')::numeric + $2::numeric, 'machineSec', (spent->>'machineSec')::numeric + $3::numeric) WHERE id=$1`, [r.thread_id, charge.usd, charge.machineSec]);
