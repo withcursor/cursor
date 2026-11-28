@@ -6,10 +6,14 @@ const userId = (c: Context) => c.get('userId') as string;
 async function body(c: Context): Promise<Record<string, unknown>> {
   const max = 128 * 1024;
   if (Number(c.req.header('content-length') ?? 0) > max) throw new ApiFailure('PayloadTooLarge', 'background-model body exceeds 128 KB');
-  const raw = await c.req.text();
-  if (Buffer.byteLength(raw, 'utf8') > max) throw new ApiFailure('PayloadTooLarge', 'background-model body exceeds 128 KB');
+  const reader = c.req.raw.body?.getReader(); const chunks: Uint8Array[] = []; let size = 0;
+  for (;;) {
+    const next = await reader?.read(); if (!next || next.done) break;
+    size += next.value.length; if (size > max) { void reader?.cancel(); throw new ApiFailure('PayloadTooLarge', 'background-model body exceeds 128 KB'); }
+    chunks.push(next.value);
+  }
   try {
-    const parsed = JSON.parse(raw || '{}') as unknown;
+    const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not object');
     return parsed as Record<string, unknown>;
   } catch { throw new ApiFailure('ValidationFailed', 'body must be a JSON object'); }

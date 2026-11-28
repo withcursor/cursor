@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { Context, Next } from 'hono';
 import { masterKey } from '../secrets/vault.js';
 import { apiPlatformStore } from './store.js';
-import { ApiFailure, apiError, type ApiPrincipal } from './types.js';
+import { apiError, type ApiPrincipal } from './types.js';
 
 const canonical = (v: unknown): string => Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(',')}}` : JSON.stringify(v ?? null);
 let processKey: Buffer | undefined;
@@ -29,31 +29,11 @@ function redactedBody(body: string, contentType: string, header: string | null):
   try { return JSON.stringify(redactKeys(JSON.parse(body), keys)); } catch { return body; }
 }
 
-async function boundedJson(c: Context): Promise<Record<string, unknown> | null> {
-  const max = 4 * 1024 * 1024;
-  if (Number(c.req.header('content-length') ?? 0) > max) throw new ApiFailure('PayloadTooLarge', 'request body exceeds 4 MiB');
-  const reader = c.req.raw.body?.getReader(); if (!reader) return null;
-  const chunks: Uint8Array[] = []; let size = 0;
-  for (;;) {
-    const next = await reader.read(); if (next.done) break;
-    size += next.value.length;
-    if (size > max) { void reader.cancel(); throw new ApiFailure('PayloadTooLarge', 'request body exceeds 4 MiB'); }
-    chunks.push(next.value);
-  }
-  const bytes = Buffer.concat(chunks);
-  c.req.raw = new Request(c.req.raw.url, { method: c.req.raw.method, headers: c.req.raw.headers, body: bytes.length ? bytes : null });
-  if (!bytes.length) return null;
-  try {
-    const parsed = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, '')) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
-  } catch { return null; }
-}
-
 /** Replays a create with the same requestId (body) or Idempotency-Key (header) for the same principal. */
 export async function withIdempotency(c: Context, next: Next): Promise<Response | void> {
   // Mint responses carry a raw token; never store or replay them.
-  if (c.req.method !== 'POST' || c.req.path === '/api/v1/api-keys') return next();
-  const body = (await boundedJson(c)) as { requestId?: unknown } | null;
+  if (c.req.method !== 'POST' || c.req.path === '/api/v1/api-keys' || c.req.path === '/api/v1/background-model/pr-summary') return next();
+  const body = (await c.req.json().catch(() => null)) as { requestId?: unknown } | null;
   const requestId = typeof body?.requestId === 'string' && body.requestId ? body.requestId : c.req.header('idempotency-key');
   if (!requestId) return next();
   if (requestId.length > 200) return apiError(c, 'ValidationFailed', 'requestId too long');
