@@ -1,4 +1,29 @@
 ALTER TABLE captains ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE captains ADD COLUMN IF NOT EXISTS created_event_pos bigint;
+
+INSERT INTO event_order (id, next_pos)
+SELECT true, COALESCE((SELECT max(pos) FROM events), 0) + 1
+ON CONFLICT (id) DO NOTHING;
+
+UPDATE captains
+SET created_event_pos=(SELECT next_pos - 1 FROM event_order WHERE id=true)
+WHERE created_event_pos IS NULL;
+
+CREATE OR REPLACE FUNCTION flotilla_captain_created_event_pos() RETURNS trigger AS $$
+DECLARE
+  current_pos bigint;
+BEGIN
+  INSERT INTO event_order (id,next_pos) VALUES (true,1) ON CONFLICT (id) DO NOTHING;
+  SELECT next_pos - 1 INTO current_pos FROM event_order WHERE id=true;
+  NEW.created_event_pos := COALESCE(NEW.created_event_pos, current_pos);
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS captains_created_event_pos ON captains;
+CREATE TRIGGER captains_created_event_pos
+BEFORE INSERT ON captains
+FOR EACH ROW EXECUTE FUNCTION flotilla_captain_created_event_pos();
 
 CREATE TABLE IF NOT EXISTS folders (
   id text PRIMARY KEY,

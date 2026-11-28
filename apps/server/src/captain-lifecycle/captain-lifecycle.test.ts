@@ -157,9 +157,10 @@ it('CAPY-099 regression: promoting an existing thread does not rerun pre-promoti
   const before = await events.appendEvents('thr_before_promote' as never, [{ kind: 'user.message', source: 'user', trust: 'trusted', payload: { text: 'please fix the old checkout bug', by: 'usr_l' }, runId: null }] as never);
   expect(before).toHaveLength(1);
   await promoteCaptain(pool, 'usr_l', 'thr_before_promote');
-  await store.scanEvents();
-  expect((await pool.query(`SELECT count(*)::int n FROM threads WHERE crew_of='thr_before_promote'`)).rows[0].n).toBe(0);
   await events.appendEvents('thr_before_promote' as never, [{ kind: 'user.message', source: 'user', trust: 'trusted', payload: { text: 'please fix the new checkout bug', by: 'usr_l' }, runId: null }] as never);
+  await pool.query(`INSERT INTO events (id,thread_id,seq,kind,source,trust,payload,pos,at)
+    SELECT 'evt_stale_order','thr_before_promote',900,'thread.status','kernel','trusted','{}',(SELECT max(pos)+1 FROM events),(SELECT created_at - interval '1 second' FROM captains WHERE thread_id='thr_before_promote')`);
+  await pool.query(`UPDATE event_order SET next_pos=GREATEST(next_pos,(SELECT max(pos)+1 FROM events)) WHERE id=true`);
   await store.scanEvents();
   expect((await pool.query(`SELECT count(*)::int n FROM threads WHERE crew_of='thr_before_promote'`)).rows[0].n).toBe(1);
 });
