@@ -23,6 +23,10 @@ export type ReviewMachineDeps = {
 const id = (p: string) => `${p}_${randomBytes(8).toString('hex')}`;
 const zero = { usd: 0, inputTokens: 0, outputTokens: 0, cacheTokens: 0, machineSec: 0 };
 const budget = { maxUsd: null, maxTokens: null, maxWallSec: null, scope: 'thread', onHit: 'pause-and-ask', warnAt: 0.8 };
+function urlHost(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try { const u = new URL(value); return u.hostname || null; } catch { const ssh = /^git@([^:]+):/.exec(value); return ssh?.[1] ?? null; }
+}
 
 async function linesText(stream: AsyncIterable<string>): Promise<string> {
   const out: string[] = [];
@@ -60,13 +64,16 @@ export class ReviewMachineRunner {
       await this.q('UPDATE review_runs SET thread_id=$2,agent_run_id=$3,updated_at=now() WHERE id=$1', [runId, threadId, agentRunId]);
       const workDir = this.deps.workDir ?? '/workspace/review';
       if (!workDir.startsWith('/') || workDir === '/') throw new Error('review workDir must be a non-root absolute path');
+      const [conn] = r.connection_id ? await this.q(`SELECT env_var,sealed_key,base_url FROM model_connections WHERE id=$1 AND scope='org' AND adapter=$2`, [r.connection_id, r.adapter]) : [];
+      const url = (this.deps.repoUrl ?? ((repo) => `https://github.com/${repo}.git`))(String(r.repo));
+      const egress = new Set<string>(adapter.manifest.egressHosts ?? []);
+      for (const host of [urlHost(url), urlHost(conn?.base_url)]) if (host) egress.add(host);
       const booted = await this.deps.machines.boot(threadId, null, async (memMb, cpus) => this.deps.driver.startThreadContainer({
         threadId, code: `REV-${threadId.slice(-6)}`, image: process.env.FLOTILLA_THREAD_IMAGE ?? 'flotilla-thread:dev', memMb, cpus,
-        env: { GIT_TERMINAL_PROMPT: '0' }, roMounts: [], egressAllow: []
+        env: { GIT_TERMINAL_PROMPT: '0' }, roMounts: [], egressAllow: [...egress].sort()
       }), this.deps.driver as never);
       containerId = booted.containerId;
       const transport = this.deps.driver.transport(containerId);
-      const url = (this.deps.repoUrl ?? ((repo) => `https://github.com/${repo}.git`))(String(r.repo));
       const parent = workDir.split('/').slice(0, -1).join('/') || '/';
       await must(transport, ['mkdir', '-p', parent], '/');
       await must(transport, ['git', '-c', 'credential.helper=', 'clone', '--no-checkout', url, workDir], '/');
@@ -74,7 +81,6 @@ export class ReviewMachineRunner {
       await must(transport, ['git', '-c', 'credential.helper=', 'checkout', '--detach', String(r.head_sha)], workDir);
       const head = (await must(transport, ['git', 'rev-parse', 'HEAD'], workDir)).trim().split('\n').pop();
       if (head !== String(r.head_sha)) throw new Error(`checkout HEAD ${head} did not match requested PR head ${r.head_sha}`);
-      const [conn] = r.connection_id ? await this.q(`SELECT env_var,sealed_key,base_url FROM model_connections WHERE id=$1 AND scope='org' AND adapter=$2`, [r.connection_id, r.adapter]) : [];
       const keyAuth = adapter.manifest.auth.find((a) => a.kind === 'api-key');
       const keyEnv = conn?.env_var ?? (keyAuth?.kind === 'api-key' ? keyAuth.envVar : null);
       const env: Record<string, string> = { PATH: process.env.PATH ?? '' };
