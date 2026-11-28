@@ -13,6 +13,17 @@ fn fake_state() -> AppState {
     for approval in script.approvals {
         state.approvals.insert(approval.id.clone(), approval);
     }
+    state.input_requests.insert(
+        "thr_1".into(),
+        flotilla_protocol::Input::Key {
+            key: "password".into(),
+        },
+    );
+    let budget: flotilla_protocol::Thread = serde_json::from_str(
+        r#"{"id":"thr_budget","title":"Audit log export","status":"stopped","budget":{"maxUsd":10000000.0},"spent":{"usd":10000000.0}}"#,
+    )
+    .unwrap();
+    state.threads.insert(budget.id.clone(), budget);
     state
 }
 
@@ -67,6 +78,7 @@ fn bench() {
 fn route_from_env() -> Option<flotilla_screens::Route> {
     match std::env::var("FLOTILLA_ROUTE").ok().as_deref() {
         Some("connect") => Some(flotilla_screens::Route::Connect),
+        Some("inbox") | Some("needs") => Some(flotilla_screens::Route::Inbox),
         Some("expired") | Some("session-expired") => Some(flotilla_screens::Route::SessionExpired),
         Some("captain") => Some(flotilla_screens::Route::Captain),
         Some("thread") | Some("transcript") => Some(flotilla_screens::Route::Thread),

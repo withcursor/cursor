@@ -461,4 +461,17 @@ mod tests {
         assert_eq!(client.approvals().unwrap()[0].id, "apr_1");
         assert_eq!(client.digest("cap_1").unwrap().captain_id, "cap_1");
     }
+    #[test]
+    fn answer_approval_posts_inline_action() {
+        let server =
+            flotilla_fake::FakeServer::start(flotilla_fake::FakeScript::default()).unwrap();
+        let mut client = FlotillaClient::new(server.url.clone());
+        client.session = Some(Session {
+            user_id: "u".into(),
+            cookie: flotilla_fake::FakeScript::default().cookie,
+            csrf_token: flotilla_fake::FakeScript::default().csrf,
+        });
+        let value = client.answer_approval("apr_1", "approve").unwrap();
+        assert_eq!(value["state"], "answered");
+    }
 }

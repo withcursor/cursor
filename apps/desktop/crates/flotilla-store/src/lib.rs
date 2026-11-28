@@ -66,7 +66,13 @@ pub enum NeedKind {
 pub struct Need {
     pub kind: NeedKind,
     pub thread_id: String,
+    pub target_id: String,
     pub title: String,
+    pub detail: String,
+    pub meta: String,
+    pub actions: Vec<String>,
+    pub option_ids: Vec<String>,
+    pub primary_option_id: Option<String>,
 }
 
 pub fn needs_you(state: &AppState) -> Vec<Need> {
@@ -75,14 +81,30 @@ pub fn needs_you(state: &AppState) -> Vec<Need> {
         out.push(Need {
             kind: NeedKind::Approval,
             thread_id: approval.thread_id.clone(),
+            target_id: approval.id.clone(),
             title: approval.question.clone(),
+            detail: approval
+                .detail
+                .as_ref()
+                .and_then(|x| x.as_str().map(str::to_owned))
+                .unwrap_or_else(|| "The Captain is waiting for an answer".into()),
+            meta: approval.thread_id.clone(),
+            actions: approval.options.iter().map(|x| x.label.clone()).collect(),
+            option_ids: approval.options.iter().map(|x| x.id.clone()).collect(),
+            primary_option_id: approval.options.first().map(|x| x.id.clone()),
         });
     }
     for thread_id in state.input_requests.keys() {
         out.push(Need {
             kind: NeedKind::Takeover,
             thread_id: thread_id.clone(),
+            target_id: thread_id.clone(),
             title: "Computer needs input".into(),
+            detail: "The Captain stopped at a screen only you can use".into(),
+            meta: thread_id.clone(),
+            actions: vec!["Take over".into()],
+            option_ids: vec![],
+            primary_option_id: None,
         });
     }
     for thread in state.threads.values() {
@@ -90,7 +112,13 @@ pub fn needs_you(state: &AppState) -> Vec<Need> {
             out.push(Need {
                 kind: NeedKind::Budget,
                 thread_id: thread.id.clone(),
+                target_id: thread.id.clone(),
                 title: format!("Budget cap reached: {}", thread.title),
+                detail: "Spending stopped at the configured cap".into(),
+                meta: thread.id.clone(),
+                actions: vec!["Raise cap…".into(), "Stop thread".into()],
+                option_ids: vec![],
+                primary_option_id: None,
             });
         }
     }
@@ -126,6 +154,10 @@ pub fn crew_for<'a>(state: &'a AppState, captain_id: &str) -> Vec<&'a Thread> {
         .collect();
     rows.sort_by(|a, b| a.title.cmp(&b.title).then(a.id.cmp(&b.id)));
     rows
+}
+
+pub fn micro_usd_to_usd(value: f64) -> f64 {
+    value / 1_000_000.0
 }
 
 pub fn budget_fraction(thread: &Thread) -> Option<f64> {
@@ -249,5 +281,9 @@ mod tests {
             vec!["a", "b"]
         );
         assert_eq!(budget_fraction(&state.threads["a"]), Some(0.5));
+    }
+    #[test]
+    fn cost_totals_are_microdollars() {
+        assert_eq!(micro_usd_to_usd(10_000_000.0), 10.0);
     }
 }
