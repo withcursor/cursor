@@ -59,10 +59,18 @@ it('CAPY-130/137/151: review agent runs read-only at the exact fixture head on a
   await exec('git', ['config', 'user.name', 'Test'], { cwd: fixture });
   writeFileSync(join(fixture, 'file.txt'), 'review me\n');
   await exec('git', ['add', '.'], { cwd: fixture });
-  await exec('git', ['commit', '-qm', 'head'], { cwd: fixture });
-  const head = (await exec('git', ['rev-parse', 'HEAD'], { cwd: fixture })).stdout.trim();
+  await exec('git', ['commit', '-qm', 'base'], { cwd: fixture });
+  const fork = mkdtempSync(join(tmpdir(), 'flt-review-fork-'));
+  await exec('git', ['clone', '-q', fixture, fork]);
+  await exec('git', ['config', 'user.email', 'test@x'], { cwd: fork });
+  await exec('git', ['config', 'user.name', 'Test'], { cwd: fork });
+  writeFileSync(join(fork, 'fork.txt'), 'fork head\n');
+  await exec('git', ['add', '.'], { cwd: fork });
+  await exec('git', ['commit', '-qm', 'pr head'], { cwd: fork });
+  const head = (await exec('git', ['rev-parse', 'HEAD'], { cwd: fork })).stdout.trim();
+  await exec('git', ['push', '-q', 'origin', 'HEAD:refs/pull/1/head'], { cwd: fork });
   const workDir = join(mkdtempSync(join(tmpdir(), 'flt-review-work-')), 'review');
-  const runner = new ReviewMachineRunner(pool, { machines: core, driver: driver as never, adapters: new Map([['fake', captureFake]]), repoUrl: () => fixture, workDir });
+  const runner = new ReviewMachineRunner(pool, { machines: core, driver: driver as never, adapters: new Map([['fake', captureFake]]), repoUrl: () => 'https://github.com/acme/app.git', rewriteUrl: () => `file://${fixture}`, workDir });
   const store = new ReviewCoreStore(pool, runner);
 
   await expect(store.start('usr_r', { repo: 'acme/app', prNumber: 1, headSha: head, adapter: 'fake', connectionId: 'con_owner' })).rejects.toThrow('org review connection');
@@ -77,7 +85,7 @@ it('CAPY-130/137/151: review agent runs read-only at the exact fixture head on a
   expect(done.checkout_head).toBe(head);
   expect(done.thread_id).toMatch(/^thr_/);
   expect(done.agent_output.length).toBeGreaterThan(0);
-  expect(starts[0]).toMatchObject({ memMb: 4096, cpus: 2 });
+  expect(starts[0]).toMatchObject({ memMb: 4096, cpus: 2, egressAllow: ['github.com'] });
   expect(Object.keys(starts[0].env ?? {}).filter((k) => /token|key|secret/i.test(k))).toEqual([]);
   expect(agentInputs[0].env.FAKE_REVIEW_KEY).toBe('org-test-key');
   expect(agentInputs[0].auth).toBe('api-key');

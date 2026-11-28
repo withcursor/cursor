@@ -18,6 +18,7 @@ export type ReviewMachineDeps = {
   adapters: Map<string, AgentAdapter>;
   repoUrl?: (repo: string) => string;
   workDir?: string;
+  rewriteUrl?: (url: string) => string | undefined;
   kms?: Kms;
 };
 const id = (p: string) => `${p}_${randomBytes(8).toString('hex')}`;
@@ -76,8 +77,14 @@ export class ReviewMachineRunner {
       const transport = this.deps.driver.transport(containerId);
       const parent = workDir.split('/').slice(0, -1).join('/') || '/';
       await must(transport, ['mkdir', '-p', parent], '/');
-      await must(transport, ['git', '-c', 'credential.helper=', 'clone', '--no-checkout', url, workDir], '/');
+      const rewrite = this.deps.rewriteUrl?.(url);
+      const cloneConfig = rewrite ? ['-c', `url.${rewrite}.insteadOf=${url}`] : [];
+      await must(transport, ['git', '-c', 'credential.helper=', ...cloneConfig, 'clone', '--no-checkout', url, workDir], '/');
       await must(transport, ['git', 'config', 'remote.origin.pushurl', 'readonly:'], workDir);
+      const prRef = `refs/pull/${r.pr_number}/head`;
+      if ((await must(transport, ['git', '-c', 'credential.helper=', ...cloneConfig, 'ls-remote', 'origin', prRef], workDir)).trim()) {
+        await must(transport, ['git', '-c', 'credential.helper=', ...cloneConfig, 'fetch', 'origin', `+${prRef}:${prRef}`], workDir);
+      }
       await must(transport, ['git', '-c', 'credential.helper=', 'checkout', '--detach', String(r.head_sha)], workDir);
       const head = (await must(transport, ['git', 'rev-parse', 'HEAD'], workDir)).trim().split('\n').pop();
       if (head !== String(r.head_sha)) throw new Error(`checkout HEAD ${head} did not match requested PR head ${r.head_sha}`);
