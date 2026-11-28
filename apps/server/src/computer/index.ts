@@ -22,14 +22,14 @@ export class DockerComputerDriver implements ComputerDriver {
   async stop(name: string) { await this.docker.getContainer(name).stop(); }
   async remove(name: string) { await this.docker.getContainer(name).remove({ force: true }); }
   async ensureVolume(name: string) { await this.docker.createVolume({ Name: name }).catch(() => undefined); }
-  async ensureNetwork(name: string) { await this.docker.createNetwork({ Name: name, Internal: false }).catch(() => undefined); }
+  async ensureNetwork(name: string) { await this.docker.createNetwork({ Name: name, Internal: true }).catch(() => undefined); }
 }
 
 const rowToComputer = (r: Record<string, unknown>): ComputerRow => ({ id: String(r.id), ownerId: String(r.owner_id), state: r.state as ComputerRow['state'], containerName: String(r.container_name), profileVolume: String(r.profile_volume), networkName: String(r.network_name) });
 
 export class ComputerService {
   constructor(private deps: { pool: Queryable; driver: ComputerDriver; image?: string; idleMin?: number; maxScreens?: number; now?: () => number }) {}
-  private image() { return this.deps.image ?? 'flotilla-computer:local'; }
+  private image() { return this.deps.image ?? 'flotilla-computer:dev'; }
   private idleMs() { return (this.deps.idleMin ?? 15) * 60_000; }
   private maxScreens() { return this.deps.maxScreens ?? 4; }
   async ensure(ownerId: string): Promise<ComputerRow> {
