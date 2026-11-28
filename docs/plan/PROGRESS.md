@@ -88,7 +88,7 @@ Counted in `docs/plan/PARITY.md`: done 441, blocked 152, needs-human-login 24, n
 | unblock-09-pr-review-mentions | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/106 | PR-page review start, mention ingestion/reactions, commit-author fixtures/overrides; see `docs/runlog/unblock-09.md` |
 | unblock-10-agent-tools | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/114 | run-token sibling/captain/environment/MCP proposal tools; see `docs/runlog/unblock-10.md` |
 | unblock-11-captain-lifecycle | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/121 | folder promotion, Captain lifecycle, crew/direct-answer mirroring, Captain automation targets, passing-mention observer; see `docs/runlog/unblock-11.md` |
-| unblock-12-background-model | in PR | 1 | TBD | free-model `run_when` gate, background thread titles, PR-summary endpoint; see `docs/runlog/unblock-12.md` |
+| unblock-12-background-model | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/128 | free-model `run_when` gate, background thread titles, PR-summary endpoint; see `docs/runlog/unblock-12.md` |
 
 ## Next action
 
