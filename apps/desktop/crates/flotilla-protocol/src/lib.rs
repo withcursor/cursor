@@ -126,6 +126,18 @@ pub struct Event {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct ModelPickerItem {
+    pub key: String,
+    pub adapter: String,
+    pub model: String,
+    pub display_name: String,
+    #[serde(default)]
+    pub efforts: Vec<String>,
+    pub connection_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Digest {
     pub captain_id: String,
     pub digest_md: String,

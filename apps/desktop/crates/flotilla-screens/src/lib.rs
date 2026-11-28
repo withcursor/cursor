@@ -11,8 +11,9 @@ use gpui::{
 };
 
 use logic::{
-    Notifier, approval_actions, default_session_file, insecure_remote_http,
-    load_connection_credentials, parse_composer, save_connection_credentials, window_title,
+    Notifier, PaletteCommand, approval_actions, default_session_file, insecure_remote_http,
+    load_connection_credentials, palette_match, parse_composer, save_connection_credentials,
+    window_title,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,8 +116,11 @@ fn nav_row(
     cx: &mut Context<ShellView>,
 ) -> Stateful<Div> {
     let id: SharedString = id.into();
-    row(label, active)
+    let label: SharedString = label.into();
+    row(label.clone(), active)
         .id(id)
+        .role(gpui::accesskit::Role::Button)
+        .aria_label(label)
         .on_click(cx.listener(move |this, _, _, cx| {
             if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
                 return;
@@ -571,44 +575,6 @@ pub fn connect_screen(expired: bool) -> Div {
         .child(button("Connect"))
 }
 
-pub fn palette_screen(cx: &mut Context<ShellView>) -> Div {
-    let row = |id: &'static str, label: &'static str, route: Route, cx: &mut Context<ShellView>| {
-        div()
-            .id(id)
-            .px_2()
-            .py_1()
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.model.route = route;
-                cx.notify();
-            }))
-            .child(text(label, tokens::TEXT_1))
-    };
-    card()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .m_4()
-        .w(px(520.0))
-        .child(title("Command palette"))
-        .child(muted(
-            "⌘K opens this palette · type-to-search is not yet implemented",
-        ))
-        .child(row("palette-new", "New thread", Route::NewThread, cx))
-        .child(row("palette-inbox", "Open inbox", Route::Inbox, cx))
-        .child(row(
-            "palette-computer",
-            "Take computer",
-            Route::Computer,
-            cx,
-        ))
-        .child(row(
-            "palette-settings",
-            "Open settings",
-            Route::Settings,
-            cx,
-        ))
-}
-
 pub fn settings_screen() -> Div {
     card()
         .flex()
@@ -617,7 +583,7 @@ pub fn settings_screen() -> Div {
         .m_4()
         .child(title("Settings"))
         .child(muted(
-            "Appearance: dark · density: comfortable/compact planned · shortcuts: ⌘N new, ⌘K palette, j/k move, Enter open, a act, x dismiss",
+            "Appearance: dark · density: comfortable/compact planned · shortcuts: ⌘N new, ⌘K palette, ⌘M model, j/k move, Enter open, a act, x dismiss",
         ))
 }
 
@@ -665,6 +631,8 @@ pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<Sh
             options = options.child(
                 div()
                     .id(format!("approval-option-{position}"))
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label(option.label.clone())
                     .px_2()
                     .py_1()
                     .rounded(px(4.0))
@@ -828,8 +796,12 @@ pub struct ShellView {
     composer_plan: bool,
     composer_access: usize,
     composer_effort: usize,
+    composer_model: usize,
     composer_images: usize,
     composer_error: Option<String>,
+    palette_focus: FocusHandle,
+    palette_input: String,
+    context_visible: bool,
     last_needs_count: usize,
     notifier: Notifier,
     server_focus: FocusHandle,
@@ -863,8 +835,12 @@ impl ShellView {
             composer_plan: false,
             composer_access: 0,
             composer_effort: 1,
+            composer_model: 0,
             composer_images: 0,
             composer_error: None,
+            palette_focus: cx.focus_handle(),
+            palette_input: String::new(),
+            context_visible: true,
             last_needs_count: 0,
             notifier: Notifier::default(),
             server_focus: cx.focus_handle(),
@@ -1076,12 +1052,114 @@ impl ShellView {
         }
     }
 
+    fn run_palette_command(&mut self, command: PaletteCommand, cx: &mut Context<Self>) {
+        match command {
+            PaletteCommand::NewThread => self.model.route = Route::NewThread,
+            PaletteCommand::OpenInbox => self.model.route = Route::Inbox,
+            PaletteCommand::ToggleContextPane => self.context_visible = !self.context_visible,
+            PaletteCommand::OpenSettings => self.model.route = Route::Settings,
+            PaletteCommand::TakeComputer => self.model.route = Route::Computer,
+        }
+        if command != PaletteCommand::ToggleContextPane {
+            self.palette_input.clear();
+        }
+        cx.notify();
+    }
+
+    fn palette_view(&self, cx: &mut Context<Self>) -> Div {
+        let commands = palette_match(&self.palette_input);
+        let input = div()
+            .id("palette-input")
+            .role(gpui::accesskit::Role::TextInput)
+            .aria_label("Command palette search")
+            .track_focus(&self.palette_focus)
+            .px_2()
+            .py_2()
+            .rounded(px(8.0))
+            .bg(rgb(tokens::BG_APP))
+            .on_click(cx.listener(|this, _, window, cx| {
+                let focus = this.palette_focus.clone();
+                window.focus(&focus, cx);
+                cx.notify();
+            }))
+            .on_key_down(
+                cx.listener(|this, event: &gpui::KeyDownEvent, _window, cx| {
+                    let key = event.keystroke.key.as_str();
+                    if key == "backspace" {
+                        this.palette_input.pop();
+                    } else if key == "enter" {
+                        if let Some(command) = palette_match(&this.palette_input).first().cloned() {
+                            this.run_palette_command(command, cx);
+                        }
+                    } else if let Some(text) = event.keystroke.key_char.as_ref()
+                        && !event.keystroke.modifiers.control
+                        && !event.keystroke.modifiers.platform
+                    {
+                        this.palette_input.push_str(text);
+                    }
+                    cx.notify();
+                }),
+            )
+            .text_color(rgb(if self.palette_input.is_empty() {
+                tokens::TEXT_3
+            } else {
+                tokens::TEXT_1
+            }))
+            .child(if self.palette_input.is_empty() {
+                SharedString::from("Type a command…")
+            } else {
+                SharedString::from(self.palette_input.clone())
+            });
+        let mut rows = div().flex().flex_col().gap_1();
+        for (index, command) in commands.iter().enumerate() {
+            let label = match command {
+                PaletteCommand::NewThread => "New thread",
+                PaletteCommand::OpenInbox => "Open inbox",
+                PaletteCommand::ToggleContextPane => "Toggle context pane",
+                PaletteCommand::OpenSettings => "Open settings",
+                PaletteCommand::TakeComputer => "Take computer",
+            };
+            let command = command.clone();
+            rows = rows.child(
+                div()
+                    .id(format!("palette-command-{index}"))
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label(label)
+                    .px_2()
+                    .py_1()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.run_palette_command(command.clone(), cx);
+                    }))
+                    .child(text(label, tokens::TEXT_1)),
+            );
+        }
+        card()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .m_4()
+            .w(px(520.0))
+            .child(title("Command palette"))
+            .child(input)
+            .child(rows)
+    }
+
     fn interactive_composer(&self, cx: &mut Context<Self>) -> Div {
         let draft = parse_composer(&self.composer_input);
         let access = ["cloud", "local", "isolated"][self.composer_access];
         let effort = ["low", "medium", "high"][self.composer_effort];
+        let model_choice = if self.state.model_options.is_empty() {
+            None
+        } else {
+            Some(&self.state.model_options[self.composer_model % self.state.model_options.len()])
+        };
+        let model_label = model_choice
+            .map(|x| x.display_name.as_str())
+            .unwrap_or(draft.model.as_str());
         let input = div()
             .id("composer-input")
+            .role(gpui::accesskit::Role::TextInput)
+            .aria_label("Composer message")
             .track_focus(&self.composer_focus)
             .px_2()
             .py_2()
@@ -1186,6 +1264,26 @@ impl ShellView {
                             }))
                             .child(muted(format!("{access} ▾"))),
                     )
+                    .when(
+                        self.model.route == Route::NewThread
+                            || (self.model.route == Route::Thread && self.state.threads.is_empty()),
+                        |x| {
+                            x.child(
+                                div()
+                                    .id("composer-model")
+                                    .role(gpui::accesskit::Role::Button)
+                                    .aria_label("Choose model")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if !this.state.model_options.is_empty() {
+                                            this.composer_model = (this.composer_model + 1)
+                                                % this.state.model_options.len();
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(muted(format!("{model_label} ▾"))),
+                            )
+                        },
+                    )
                     .child(
                         div()
                             .id("composer-effort")
@@ -1193,7 +1291,7 @@ impl ShellView {
                                 this.composer_effort = (this.composer_effort + 1) % 3;
                                 cx.notify();
                             }))
-                            .child(muted(format!("{} · {effort} ▾ ↑", draft.model))),
+                            .child(muted(format!("{effort} ▾ ↑"))),
                     ),
             );
         let mut out = div()
@@ -1220,6 +1318,17 @@ impl ShellView {
         }
         draft.effort = ["low", "medium", "high"][self.composer_effort].into();
         draft.access = ["cloud", "local", "isolated"][self.composer_access].into();
+        let selected_model = if self.state.model_options.is_empty() {
+            None
+        } else {
+            Some(
+                self.state.model_options[self.composer_model % self.state.model_options.len()]
+                    .clone(),
+            )
+        };
+        if let Some(model) = &selected_model {
+            draft.model = model.model.clone();
+        }
         if draft.text.trim().is_empty() && draft.command.is_none() {
             return;
         }
@@ -1268,8 +1377,16 @@ impl ShellView {
                                 .create_thread(
                                     &prompt,
                                     &input,
-                                    &draft.model,
-                                    &draft.effort,
+                                    selected_model.as_ref(),
+                                    selected_model.as_ref().and_then(|model| {
+                                        if model.efforts.is_empty() {
+                                            None
+                                        } else if model.efforts.iter().any(|x| x == &draft.effort) {
+                                            Some(draft.effort.as_str())
+                                        } else {
+                                            model.efforts.first().map(String::as_str)
+                                        }
+                                    }),
                                     &draft.access,
                                 )
                                 .map(Some)
@@ -1350,11 +1467,13 @@ impl ShellView {
                     ))
                     .child(div().p_4().child(self.interactive_composer(cx))),
             )
-            .child(context_pane(
-                &self.state,
-                self.model.selected_captain_id.as_deref(),
-                cx,
-            ))
+            .when(self.context_visible, |x| {
+                x.child(context_pane(
+                    &self.state,
+                    self.model.selected_captain_id.as_deref(),
+                    cx,
+                ))
+            })
     }
 
     fn focus_for(&self, field: ConnectField) -> &FocusHandle {
@@ -1579,6 +1698,9 @@ pub fn load_snapshot(client: &mut FlotillaClient) -> Result<AppState, ClientErro
         }
         state.captains.insert(captain.id.clone(), captain);
     }
+    if let Ok(models) = client.model_picker() {
+        state.model_options = models;
+    }
     for approval in client.approvals()? {
         state.approvals.insert(approval.id.clone(), approval);
     }
@@ -1612,6 +1734,8 @@ impl Render for ShellView {
         if !matches!(self.model.route, Route::Connect | Route::SessionExpired) {
             let focus = if matches!(self.model.route, Route::NewThread | Route::Thread) {
                 self.composer_focus.clone()
+            } else if self.model.route == Route::Palette {
+                self.palette_focus.clone()
             } else {
                 self.shell_focus.clone()
             };
@@ -1633,7 +1757,7 @@ impl Render for ShellView {
             Route::Thread => self.thread_workspace_view(cx),
             Route::Computer => computer_screen(&self.state, false, cx),
             Route::Settings => settings_screen(),
-            Route::Palette => palette_screen(cx),
+            Route::Palette => self.palette_view(cx),
             Route::NewThread => self.start_view(cx),
             Route::Approval => approval_screen(&self.state, &self.model, cx),
             Route::Diffs => diffs_screen(),
@@ -1648,7 +1772,9 @@ impl Render for ShellView {
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 let shortcut =
                     event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
-                if this.composer_focus.is_focused(window) && !shortcut {
+                if (this.composer_focus.is_focused(window) || this.palette_focus.is_focused(window))
+                    && !shortcut
+                {
                     return;
                 }
                 if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
@@ -1682,6 +1808,7 @@ impl Render for ShellView {
                 let command = match (command_key, key) {
                     (true, "n") => "cmd+n",
                     (true, "k") => "cmd+k",
+                    (true, "m") => "cmd+m",
                     (false, "j") | (false, "down") => "j",
                     (false, "k") | (false, "up") => "k",
                     (false, "g") => "g",
@@ -1693,6 +1820,11 @@ impl Render for ShellView {
                 };
                 if !command.is_empty() {
                     if matches!(command, "enter" | "a" | "x") && this.inbox_key(command, cx) {
+                    } else if command == "cmd+m" {
+                        if !this.state.model_options.is_empty() {
+                            this.composer_model =
+                                (this.composer_model + 1) % this.state.model_options.len();
+                        }
                     } else {
                         this.model = keypress(this.model.clone(), command);
                     }

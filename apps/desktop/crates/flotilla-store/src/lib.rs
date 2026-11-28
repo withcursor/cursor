@@ -1,4 +1,4 @@
-use flotilla_protocol::{Approval, Captain, Digest, Event, Input, Spent, Thread};
+use flotilla_protocol::{Approval, Captain, Digest, Event, Input, ModelPickerItem, Spent, Thread};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -10,6 +10,7 @@ pub struct AppState {
     pub digests: BTreeMap<String, Digest>,
     pub events: BTreeMap<String, Vec<Event>>,
     pub input_requests: BTreeMap<String, Input>,
+    pub model_options: Vec<ModelPickerItem>,
     pub offline: bool,
 }
 
