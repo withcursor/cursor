@@ -209,6 +209,7 @@ export class WakeRouter {
       clearTimeout(timeout); clearInterval(cap); this.aborts.delete(w.id);
       const reason = ac.signal.aborted ? String(ac.signal.reason) : 'exit';
       const done = await this.q(`UPDATE wake_watches SET state=CASE WHEN state='active' THEN 'fired' ELSE state END, payload=payload||$2 WHERE id=$1 RETURNING state`, [w.id, JSON.stringify({ keepAwake: false, reason, code: res.code })]);
+      await this.q(`UPDATE machine_leases SET idle_since=now(),updated_at=now() WHERE thread_id=$1 AND state='awake' AND holds=0 AND NOT EXISTS (SELECT 1 FROM wake_watches w2 WHERE w2.thread_id=$1 AND w2.kind='job' AND w2.state='active' AND (w2.payload->>'keepAwake')::boolean)`, [threadId]).catch(() => undefined);
       if (done[0]?.state === 'fired') await this.deliver(threadId, 'job', `Background ${spec.kind} ended (${reason === 'exit' ? `exit ${res.code}` : reason}):\n${res.output.slice(-2000)}`, { userId: null });
     }).finally(() => this.jobs.delete(w.id));
     this.jobs.set(w.id, job);

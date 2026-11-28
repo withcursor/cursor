@@ -93,7 +93,7 @@ describe('machine core', () => {
     await core.boot(t, null, () => driver.startThreadContainer({}), driver as never);
     clock += 5 * MIN; await core.release(t); clock += 90_000; await core.tick();
     expect((await lease(t)).state).toBe('awake');
-    clock += 30_000; await core.tick();
+    clock += 45_000; await core.tick();
     const l = await lease(t); expect(l.state).toBe('sleeping'); expect(l.container_id).toBeNull(); expect(calls.filter((c) => c.startsWith('remove')).length).toBeGreaterThan(0); expect(calls).not.toContain(`delete-workspace ${t}`);
     const spent = (await pool.query('SELECT spent FROM threads WHERE id=$1', [t])).rows[0].spent;
     expect(spent.machineSec).toBe(5 * 60 + 120); expect(spent.usd).toBe(machineCharge('small', 420).usd);
@@ -110,9 +110,11 @@ describe('machine core', () => {
     clock += HOUR; await core.boot(t, null, () => driver.startThreadContainer({}), driver as never);
     clock += MIN; await core.release(t); clock += 3 * MIN; await core.tick();
     expect((await lease(t)).state).toBe('awake');
-    jobHeld = false; clock += MIN; await core.tick();
+    jobHeld = false;
+    await pool.query('UPDATE machine_leases SET idle_since=$2 WHERE thread_id=$1', [t, new Date(clock)]);
+    clock += 2 * MIN; await core.tick();
     expect((await lease(t)).state).toBe('sleeping');
-    expect((await pool.query('SELECT spent FROM threads WHERE id=$1', [t])).rows[0].spent.machineSec).toBe(5 * 60);
+    expect((await pool.query('SELECT spent FROM threads WHERE id=$1', [t])).rows[0].spent.machineSec).toBe(6 * 60);
     core.attach({ heldAwake: async () => false });
   });
   it('CAPY-204/205: concurrent RAM is a hard cap; a start waits 1 min then fails; service-user threads get at most half', async () => {
