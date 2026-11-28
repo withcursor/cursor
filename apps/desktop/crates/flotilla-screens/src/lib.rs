@@ -295,7 +295,8 @@ fn need_matches_captain(state: &AppState, need: &Need, captain_id: &str) -> bool
         return approval.captain_id.as_deref() == Some(captain_id);
     }
     state.threads.get(&need.thread_id).is_some_and(|thread| {
-        thread.crew_of.as_deref() == Some(captain_id)
+        thread.id == captain_id
+            || thread.crew_of.as_deref() == Some(captain_id)
             || thread.captain_id.as_deref() == Some(captain_id)
     })
 }
@@ -321,6 +322,8 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Div {
         .flex_col()
         .gap_3()
         .m_4()
+        .h_full()
+        .overflow_y_scroll()
         .child(title("Overview"))
         .child(
             div()
