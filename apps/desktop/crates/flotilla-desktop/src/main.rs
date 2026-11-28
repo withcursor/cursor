@@ -64,10 +64,27 @@ fn bench() {
     );
 }
 
+fn route_from_env() -> flotilla_screens::Route {
+    match std::env::var("FLOTILLA_ROUTE").as_deref() {
+        Ok("captain") => flotilla_screens::Route::Captain,
+        Ok("thread") | Ok("transcript") => flotilla_screens::Route::Thread,
+        Ok("computer") => flotilla_screens::Route::Computer,
+        Ok("takeover") => flotilla_screens::Route::Takeover,
+        Ok("settings") => flotilla_screens::Route::Settings,
+        Ok("start") | Ok("new") => flotilla_screens::Route::NewThread,
+        Ok("approval") => flotilla_screens::Route::Approval,
+        Ok("diffs") => flotilla_screens::Route::Diffs,
+        Ok("files") => flotilla_screens::Route::Files,
+        Ok("prs") => flotilla_screens::Route::Prs,
+        Ok("budget") => flotilla_screens::Route::Budget,
+        _ => flotilla_screens::Route::Inbox,
+    }
+}
+
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("doctor") => doctor(),
         Some("bench") => bench(),
-        _ => flotilla_screens::run_shell(fake_state()),
+        _ => flotilla_screens::run_shell_with_route(fake_state(), route_from_env()),
     }
 }

@@ -12,6 +12,12 @@ pub enum Route {
     Computer,
     Settings,
     NewThread,
+    Approval,
+    Diffs,
+    Files,
+    Prs,
+    Budget,
+    Takeover,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -139,7 +145,7 @@ fn need_card(need: &Need) -> Div {
         .flex()
         .flex_col()
         .gap_2()
-        .child(needs_bar(&need.title))
+        .child(needs_bar(need.title.clone()))
         .child(muted(action))
 }
 
@@ -333,6 +339,41 @@ pub fn settings_screen() -> Div {
         ))
 }
 
+pub fn files_screen() -> Div {
+    card()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .m_4()
+        .child(title("Files"))
+        .child(muted("src/signup/form.tsx"))
+        .child(muted("src/signup/form.test.tsx"))
+        .child(muted("Read-only workspace files"))
+}
+
+pub fn prs_screen() -> Div {
+    card()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .m_4()
+        .child(title("Pull requests"))
+        .child(muted("web#8357  +17 −35"))
+        .child(muted("Owned by the thread; read-only summary"))
+}
+
+pub fn budget_screen() -> Div {
+    card()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .m_4()
+        .child(title("Budget"))
+        .child(muted("$9.80 of $10.00 spent; stopped at the cap"))
+        .child(meter(9.8, 10.0))
+        .child(muted("[Raise cap…] [Stop thread]"))
+}
+
 pub struct ShellView {
     pub state: AppState,
     pub model: ShellModel,
@@ -347,6 +388,12 @@ impl Render for ShellView {
             Route::Computer => computer_screen(false),
             Route::Settings => settings_screen(),
             Route::NewThread => start_screen(),
+            Route::Approval => div().p_4().child(composer(true)),
+            Route::Diffs => diffs_screen(),
+            Route::Files => files_screen(),
+            Route::Prs => prs_screen(),
+            Route::Budget => budget_screen(),
+            Route::Takeover => computer_screen(true),
         };
         div()
             .flex()
@@ -365,7 +412,7 @@ impl Render for ShellView {
     }
 }
 
-pub fn run_shell(state: AppState) {
+pub fn run_shell_with_route(state: AppState, route: Route) {
     gpui_platform::application().run(move |cx| {
         let mut options = WindowOptions::default();
         if let Some(titlebar) = options.titlebar.as_mut() {
@@ -374,11 +421,18 @@ pub fn run_shell(state: AppState) {
         cx.open_window(options, |_, cx| {
             cx.new(|_| ShellView {
                 state: state.clone(),
-                model: ShellModel::default(),
+                model: ShellModel {
+                    route,
+                    ..Default::default()
+                },
             })
         })
         .unwrap_or_else(|err| panic!("failed to open Flotilla window: {err:#}"));
     });
+}
+
+pub fn run_shell(state: AppState) {
+    run_shell_with_route(state, Route::Inbox);
 }
 
 pub fn accessibility_walkthrough() -> Vec<&'static str> {
