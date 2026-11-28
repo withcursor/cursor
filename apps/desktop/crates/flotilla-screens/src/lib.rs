@@ -628,7 +628,7 @@ impl ShellView {
                 window.focus(&focus, cx);
             }))
             .on_key_down(
-                cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
+                cx.listener(move |this, event: &gpui::KeyDownEvent, _window, cx| {
                     let key = event.keystroke.key.as_str();
                     let command =
                         event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
@@ -822,27 +822,29 @@ impl Render for ShellView {
         };
         div()
             .id("shell-root")
-            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
-                if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
-                    return;
-                }
-                let key = event.keystroke.key.as_str();
-                let command_key =
-                    event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
-                let command = match (command_key, key) {
-                    (true, "n") => "cmd+n",
-                    (true, "k") => "cmd+k",
-                    (false, "j") | (false, "down") => "j",
-                    (false, "k") | (false, "up") => "k",
-                    (false, "g") => "g",
-                    (false, "i") => "i",
-                    _ => "",
-                };
-                if !command.is_empty() {
-                    this.model = keypress(this.model.clone(), command);
-                    cx.notify();
-                }
-            }))
+            .on_key_down(
+                cx.listener(|this, event: &gpui::KeyDownEvent, _window, cx| {
+                    if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
+                        return;
+                    }
+                    let key = event.keystroke.key.as_str();
+                    let command_key =
+                        event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                    let command = match (command_key, key) {
+                        (true, "n") => "cmd+n",
+                        (true, "k") => "cmd+k",
+                        (false, "j") | (false, "down") => "j",
+                        (false, "k") | (false, "up") => "k",
+                        (false, "g") => "g",
+                        (false, "i") => "i",
+                        _ => "",
+                    };
+                    if !command.is_empty() {
+                        this.model = keypress(this.model.clone(), command);
+                        cx.notify();
+                    }
+                }),
+            )
             .flex()
             .size_full()
             .bg(rgb(tokens::BG_APP))
