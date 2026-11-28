@@ -225,7 +225,7 @@ export class MachineCore {
     const rows = await this.q(`SELECT l.*, EXISTS (SELECT 1 FROM previews p WHERE p.thread_id=l.thread_id AND p.awake_until > $1) held FROM machine_leases l WHERE l.state IN ('awake','sleeping')`, [this.at(now)]);
     for (const r of rows) {
       const v = view(r); const jobHeld = await this.hooks.heldAwake?.(r.thread_id).catch(() => false) ?? false; const step = nextStep(v, this.cap, now, Boolean(r.held) || jobHeld);
-      if (step === 'sleep') await this.sleep(r, Math.min(now, Math.max(v.idleSince!, v.keepAwakeUntil ?? 0) + this.cap.windDownMs));
+      if (step === 'sleep') await this.sleep(r, now);
       else if (step === 'warn') {
         await this.q('UPDATE machine_leases SET warned_at=$2 WHERE thread_id=$1', [r.thread_id, this.at(now)]);
         await this.hooks.emit?.(r.thread_id, { state: 'sleeping', warning: `machine will be deleted at ${new Date(v.sleptAt! + this.cap.deleteAfterMs).toISOString()}; wake it to keep it` }).catch(() => undefined);

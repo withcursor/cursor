@@ -104,6 +104,17 @@ describe('machine core', () => {
     expect((await call(`/threads/${t}/machine/keep-awake`, { method: 'DELETE' })).status).toBe(200);
     clock += 1000; await core.tick(); expect((await lease(t)).state).toBe('sleeping');
   });
+  it('review: a machine held awake by a background job is billed through the actual sleep time', async () => {
+    const t = await thread(null); let jobHeld = true;
+    core.attach({ heldAwake: async (threadId) => threadId === t && jobHeld });
+    clock += HOUR; await core.boot(t, null, () => driver.startThreadContainer({}), driver as never);
+    clock += MIN; await core.release(t); clock += 3 * MIN; await core.tick();
+    expect((await lease(t)).state).toBe('awake');
+    jobHeld = false; clock += MIN; await core.tick();
+    expect((await lease(t)).state).toBe('sleeping');
+    expect((await pool.query('SELECT spent FROM threads WHERE id=$1', [t])).rows[0].spent.machineSec).toBe(5 * 60);
+    core.attach({ heldAwake: async () => false });
+  });
   it('CAPY-204/205: concurrent RAM is a hard cap; a start waits 1 min then fails; service-user threads get at most half', async () => {
     const small = new MachineCore(url, { cap: { ...machineCapFromEnv({}), ramMb: MACHINE_SIZES.small.memMb * 2 }, now: () => clock, secondMs: 1 });
     small.attach({ driver: driver as never, emit: async () => undefined });
