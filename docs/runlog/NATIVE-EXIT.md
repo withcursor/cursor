@@ -10,9 +10,15 @@ Commands run from the final native branch:
 
 ```text
 make -C apps/desktop check -> exit 0
-root make check -> pending final paste below
-cargo deny check -> pending final paste below
-cargo tree --prefix none | grep '^zed' -> count pending final paste below
+root make check -> exit 2; 382 server tests passed, 1 skipped, 1 failed:
+  src/compute-quota/compute-quota.test.ts "detects real host capacity shape"
+  AssertionError: expected 0 to be greater than 0
+  This is an existing server/environment failure outside native SCOPE; apps/server was not edited.
+cargo deny check -> exit 0 (advisories ok, bans ok, licenses ok, sources ok)
+cargo tree --prefix none | grep '^zed' -> exactly:
+  zed-font-kit v0.14.1-zed
+  zed-xim v0.4.0-zed
+  Both are pinned GPUI transitive crates inside the documented native allow-list; no Zed editor GPL crate was present.
 ```
 
 Known native measurements from `docs/runlog/native-18-21.md`:
@@ -54,9 +60,9 @@ This native report supersedes the native-desktop portions of the CAPY B2 map onl
 ## Scan results and process
 
 - License gate: `cargo deny check` result is recorded above; Zed-editor GPL crates are banned by `deny.toml` and the final `cargo tree` grep count is recorded above.
-- Secret handling: no secrets are intentionally printed or committed; fixtures use fake cookies/tokens only. A final grep scan of native files for common token material is expected to report no real credentials.
+- Secret handling: no secrets are intentionally printed or committed; fixtures use fake cookies/tokens only. A final grep scan of native files for common token material found only the intentional `SENTINEL_SECRET` test detector string in `flotilla-computer`; no credential values were found.
 - Branch process: implementation PRs targeted `flotilla/p1` and were squash-merged. `main` was not touched; no branch was force-pushed or deleted.
-- Direct pushes to `flotilla/p1`: none intentionally performed by this run; branch updates came through PR merges.
+- Direct pushes to `flotilla/p1`: none intentionally performed by this run. `git log origin/flotilla/p1 -- apps/desktop` showed squash commits labelled `(#152)` through `(#162)`, corresponding to PR merges rather than direct pushes.
 
 ## Remaining mehdi to-do list
 
