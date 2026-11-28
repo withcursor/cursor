@@ -20,3 +20,6 @@ No copied third-party code is included in this unit.
 
 
 - `tungstenite` — MIT OR Apache-2.0. Blocking WebSocket client/server handshake and framing for computer live-view tests.
+## Native desktop credential storage crates
+- `keyring` — MIT OR Apache-2.0. OS keychain access for desktop sign-in credentials.
+- `secret-service`, `zbus` and async/support transitive crates used by Linux keychain access — MIT/Apache-2.0-family licenses as resolved; exact licenses are enforced by `cargo deny`.

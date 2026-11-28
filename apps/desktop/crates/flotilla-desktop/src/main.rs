@@ -64,27 +64,76 @@ fn bench() {
     );
 }
 
-fn route_from_env() -> flotilla_screens::Route {
-    match std::env::var("FLOTILLA_ROUTE").as_deref() {
-        Ok("captain") => flotilla_screens::Route::Captain,
-        Ok("thread") | Ok("transcript") => flotilla_screens::Route::Thread,
-        Ok("computer") => flotilla_screens::Route::Computer,
-        Ok("takeover") => flotilla_screens::Route::Takeover,
-        Ok("settings") => flotilla_screens::Route::Settings,
-        Ok("start") | Ok("new") => flotilla_screens::Route::NewThread,
-        Ok("approval") => flotilla_screens::Route::Approval,
-        Ok("diffs") => flotilla_screens::Route::Diffs,
-        Ok("files") => flotilla_screens::Route::Files,
-        Ok("prs") => flotilla_screens::Route::Prs,
-        Ok("budget") => flotilla_screens::Route::Budget,
-        _ => flotilla_screens::Route::Inbox,
+fn route_from_env() -> Option<flotilla_screens::Route> {
+    match std::env::var("FLOTILLA_ROUTE").ok().as_deref() {
+        Some("connect") => Some(flotilla_screens::Route::Connect),
+        Some("expired") | Some("session-expired") => Some(flotilla_screens::Route::SessionExpired),
+        Some("captain") => Some(flotilla_screens::Route::Captain),
+        Some("thread") | Some("transcript") => Some(flotilla_screens::Route::Thread),
+        Some("computer") => Some(flotilla_screens::Route::Computer),
+        Some("takeover") => Some(flotilla_screens::Route::Takeover),
+        Some("settings") => Some(flotilla_screens::Route::Settings),
+        Some("start") | Some("new") => Some(flotilla_screens::Route::NewThread),
+        Some("approval") => Some(flotilla_screens::Route::Approval),
+        Some("diffs") => Some(flotilla_screens::Route::Diffs),
+        Some("files") => Some(flotilla_screens::Route::Files),
+        Some("prs") => Some(flotilla_screens::Route::Prs),
+        Some("budget") => Some(flotilla_screens::Route::Budget),
+        _ => None,
     }
+}
+
+fn startup_state_and_route() -> (
+    AppState,
+    flotilla_screens::Route,
+    Option<flotilla_client::FlotillaClient>,
+) {
+    if let Some(route) = route_from_env() {
+        let empty_shell = matches!(
+            route,
+            flotilla_screens::Route::Connect | flotilla_screens::Route::SessionExpired
+        );
+        return (
+            if empty_shell {
+                AppState::default()
+            } else {
+                fake_state()
+            },
+            route,
+            None,
+        );
+    }
+    let file = flotilla_screens::logic::default_session_file();
+    let Some(connection) = flotilla_screens::logic::load_connection_credentials(&file) else {
+        return (AppState::default(), flotilla_screens::Route::Connect, None);
+    };
+    let Some(server) = connection.server_url else {
+        return (AppState::default(), flotilla_screens::Route::Connect, None);
+    };
+    let mut client = flotilla_client::FlotillaClient::new(server);
+    client.session = Some(flotilla_client::Session {
+        user_id: String::new(),
+        cookie: connection.cookie,
+        csrf_token: connection.csrf,
+    });
+    (
+        AppState::default(),
+        flotilla_screens::Route::Inbox,
+        Some(client),
+    )
 }
 
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("doctor") => doctor(),
         Some("bench") => bench(),
-        _ => flotilla_screens::run_shell_with_route(fake_state(), route_from_env()),
+        _ => {
+            let (state, route, startup_client) = startup_state_and_route();
+            if let Some(client) = startup_client {
+                flotilla_screens::run_shell_with_startup_client(state, route, client);
+            } else {
+                flotilla_screens::run_shell_with_route(state, route);
+            }
+        }
     }
 }

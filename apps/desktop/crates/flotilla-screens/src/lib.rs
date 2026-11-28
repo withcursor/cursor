@@ -1,13 +1,22 @@
 pub mod logic;
 
+use flotilla_client::{ClientError, FlotillaClient};
 use flotilla_store::{AppState, Need, NeedKind, crew_for, needs_you, thread_rows};
 use flotilla_ui_kit::{button, divider, input_shell, meter, needs_bar, needs_count, tokens};
 use gpui::{
-    Context, Div, Render, SharedString, Stateful, Window, WindowOptions, div, prelude::*, px, rgb,
+    Context, Div, FocusHandle, Render, SharedString, Stateful, Window, WindowOptions, div,
+    prelude::*, px, rgb,
+};
+
+use logic::{
+    default_session_file, insecure_remote_http, load_connection_credentials,
+    save_connection_credentials,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
+    Connect,
+    SessionExpired,
     Inbox,
     Captain,
     Thread,
@@ -100,6 +109,9 @@ fn nav_row(
     row(label, active)
         .id(id)
         .on_click(cx.listener(move |this, _, _, cx| {
+            if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
+                return;
+            }
             this.model.route = target;
             cx.notify();
         }))
@@ -380,6 +392,29 @@ pub fn start_screen() -> Div {
         .child(div().w(px(720.0)).child(composer(false)))
 }
 
+pub fn connect_screen(expired: bool) -> Div {
+    card()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .m_4()
+        .w(px(520.0))
+        .child(title(if expired {
+            "Session expired"
+        } else {
+            "Connect"
+        }))
+        .child(muted(if expired {
+            "Sign in again to resume threads."
+        } else {
+            "Server URL · email · password"
+        }))
+        .child(input_shell("https://flotilla.local"))
+        .child(input_shell("you@example.com"))
+        .child(input_shell("password never shown or logged"))
+        .child(button("Connect"))
+}
+
 pub fn settings_screen() -> Div {
     card()
         .flex()
@@ -450,14 +485,328 @@ fn thread_workspace(state: &AppState) -> Div {
         .child(context_pane(state))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ConnectField {
+    Server,
+    Email,
+    Password,
+}
+
 pub struct ShellView {
     pub state: AppState,
     pub model: ShellModel,
+    startup_client: Option<FlotillaClient>,
+    connect_server: String,
+    connect_email: String,
+    connect_password: String,
+    connect_error: Option<String>,
+    connecting: bool,
+    server_focus: FocusHandle,
+    email_focus: FocusHandle,
+    password_focus: FocusHandle,
+}
+
+impl ShellView {
+    fn new(state: AppState, route: Route, cx: &mut Context<Self>) -> Self {
+        let file = default_session_file();
+        let stored = load_connection_credentials(&file);
+        Self {
+            state,
+            model: ShellModel {
+                route,
+                ..Default::default()
+            },
+            startup_client: None,
+            connect_server: std::env::var("FLOTILLA_SERVER")
+                .ok()
+                .or_else(|| stored.as_ref().and_then(|x| x.server_url.clone()))
+                .unwrap_or_else(|| "http://localhost:8080".into()),
+            connect_email: String::new(),
+            connect_password: String::new(),
+            connect_error: None,
+            connecting: false,
+            server_focus: cx.focus_handle(),
+            email_focus: cx.focus_handle(),
+            password_focus: cx.focus_handle(),
+        }
+    }
+
+    fn with_startup_client(mut self, client: FlotillaClient) -> Self {
+        self.startup_client = Some(client);
+        self
+    }
+
+    fn load_startup_snapshot(&mut self, cx: &mut Context<Self>) {
+        let Some(mut client) = self.startup_client.take() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { load_snapshot(&mut client) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok(state) => {
+                        this.state = state;
+                        this.model.route = Route::Inbox;
+                    }
+                    Err(ClientError::SessionExpired) => {
+                        this.model.route = Route::SessionExpired;
+                    }
+                    Err(error) => {
+                        this.state.offline = true;
+                        this.model.route = Route::Connect;
+                        this.connect_error = Some(format!("{error}"));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn focus_for(&self, field: ConnectField) -> &FocusHandle {
+        match field {
+            ConnectField::Server => &self.server_focus,
+            ConnectField::Email => &self.email_focus,
+            ConnectField::Password => &self.password_focus,
+        }
+    }
+
+    fn value_mut(&mut self, field: ConnectField) -> &mut String {
+        match field {
+            ConnectField::Server => &mut self.connect_server,
+            ConnectField::Email => &mut self.connect_email,
+            ConnectField::Password => &mut self.connect_password,
+        }
+    }
+
+    fn value(&self, field: ConnectField) -> &str {
+        match field {
+            ConnectField::Server => &self.connect_server,
+            ConnectField::Email => &self.connect_email,
+            ConnectField::Password => &self.connect_password,
+        }
+    }
+
+    fn connect_input(
+        &self,
+        id: &'static str,
+        placeholder: &'static str,
+        field: ConnectField,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let focus = self.focus_for(field).clone();
+        let raw = self.value(field);
+        let shown = if field == ConnectField::Password && !raw.is_empty() {
+            "•".repeat(raw.len())
+        } else {
+            raw.to_string()
+        };
+        div()
+            .px_2()
+            .py_2()
+            .rounded(px(3.0))
+            .bg(rgb(tokens::BG_APP))
+            .border_1()
+            .border_color(rgb(tokens::LINE))
+            .text_color(rgb(if raw.is_empty() {
+                tokens::TEXT_3
+            } else {
+                tokens::TEXT_1
+            }))
+            .child(if shown.is_empty() {
+                SharedString::from(placeholder)
+            } else {
+                SharedString::from(shown)
+            })
+            .id(id)
+            .track_focus(&focus)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let focus = this.focus_for(field).clone();
+                window.focus(&focus, cx);
+            }))
+            .on_key_down(
+                cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
+                    let key = event.keystroke.key.as_str();
+                    let command =
+                        event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                    match key {
+                        "backspace" => {
+                            this.value_mut(field).pop();
+                        }
+                        "tab" => {
+                            let next = match field {
+                                ConnectField::Server => ConnectField::Email,
+                                ConnectField::Email => ConnectField::Password,
+                                ConnectField::Password => ConnectField::Server,
+                            };
+                            let focus = this.focus_for(next).clone();
+                            window.focus(&focus, cx);
+                        }
+                        "enter" => this.submit_connect(cx),
+                        "v" if command => {
+                            if let Some(text) =
+                                cx.read_from_clipboard().and_then(|item| item.text())
+                            {
+                                this.value_mut(field).push_str(&text.replace('\n', " "));
+                            }
+                        }
+                        _ if !command => {
+                            if let Some(text) = &event.keystroke.key_char {
+                                this.value_mut(field).push_str(text);
+                            }
+                        }
+                        _ => {}
+                    }
+                    cx.notify();
+                }),
+            )
+    }
+
+    fn connect_view(&self, expired: bool, cx: &mut Context<Self>) -> Div {
+        let mut body = card()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .m_4()
+            .w(px(520.0))
+            .child(title(if expired {
+                "Session expired"
+            } else {
+                "Connect"
+            }))
+            .child(muted(if expired {
+                "Sign in again to resume threads."
+            } else {
+                "Server URL · email · password"
+            }))
+            .child(self.connect_input(
+                "connect-server",
+                "https://flotilla.local",
+                ConnectField::Server,
+                cx,
+            ))
+            .child(self.connect_input("connect-email", "you@example.com", ConnectField::Email, cx))
+            .child(self.connect_input("connect-password", "password", ConnectField::Password, cx))
+            .child(
+                button(if self.connecting {
+                    "Connecting…"
+                } else {
+                    "Connect"
+                })
+                .id("connect-submit")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.submit_connect(cx);
+                })),
+            );
+        if let Some(error) = &self.connect_error {
+            body = body.child(muted(format!("Sign-in failed: {error}")));
+        }
+        body
+    }
+
+    fn submit_connect(&mut self, cx: &mut Context<Self>) {
+        if self.connecting
+            || self.connect_server.trim().is_empty()
+            || self.connect_email.trim().is_empty()
+        {
+            return;
+        }
+        self.connecting = true;
+        self.connect_error = None;
+        let server = self.connect_server.trim().trim_end_matches('/').to_string();
+        if insecure_remote_http(&server) {
+            self.connecting = false;
+            self.connect_error =
+                Some("use https:// for remote servers; http:// is localhost-only".into());
+            cx.notify();
+            return;
+        }
+        let email = self.connect_email.trim().to_string();
+        let password = std::mem::take(&mut self.connect_password);
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let mut client = FlotillaClient::new(server);
+                    client.login(&email, &password)?;
+                    let snapshot = load_snapshot(&mut client);
+                    Ok::<(FlotillaClient, Result<AppState, ClientError>), ClientError>((
+                        client, snapshot,
+                    ))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.connecting = false;
+                match result {
+                    Ok((client, snapshot)) => {
+                        let Some(session) = client.session.clone() else {
+                            this.connect_error = Some("missing session".into());
+                            cx.notify();
+                            return;
+                        };
+                        save_connection_credentials(
+                            &client.base_url,
+                            &session.cookie,
+                            &session.csrf_token,
+                            &default_session_file(),
+                        );
+                        match snapshot {
+                            Ok(state) => {
+                                this.state = state;
+                                this.model.route = Route::Inbox;
+                            }
+                            Err(ClientError::SessionExpired) => {
+                                this.model.route = Route::SessionExpired
+                            }
+                            Err(error) => this.connect_error = Some(format!("{error}")),
+                        }
+                    }
+                    Err(ClientError::SessionExpired) => {
+                        this.connect_error = Some("invalid credentials".into())
+                    }
+                    Err(error) => this.connect_error = Some(format!("{error}")),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}
+
+pub fn load_snapshot(client: &mut FlotillaClient) -> Result<AppState, ClientError> {
+    let mut state = AppState::default();
+    for thread in client.threads()? {
+        state.threads.insert(thread.id.clone(), thread);
+    }
+    for captain in client.captains()? {
+        if let Ok(digest) = client.digest(&captain.id) {
+            state.digests.insert(captain.id.clone(), digest);
+        }
+        state.captains.insert(captain.id.clone(), captain);
+    }
+    for approval in client.approvals()? {
+        state.approvals.insert(approval.id.clone(), approval);
+    }
+    Ok(state)
 }
 
 impl Render for ShellView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.load_startup_snapshot(cx);
+        if matches!(self.model.route, Route::Connect | Route::SessionExpired)
+            && !self.server_focus.is_focused(window)
+            && !self.email_focus.is_focused(window)
+            && !self.password_focus.is_focused(window)
+        {
+            let focus = self.server_focus.clone();
+            window.focus(&focus, cx);
+        }
         let content = match self.model.route {
+            Route::Connect => self.connect_view(false, cx),
+            Route::SessionExpired => self.connect_view(true, cx),
             Route::Inbox => inbox_screen(&self.state, self.model.focus),
             Route::Captain => thread_workspace(&self.state),
             Route::Thread => thread_workspace(&self.state),
@@ -473,24 +822,29 @@ impl Render for ShellView {
         };
         div()
             .id("shell-root")
-            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
-                let key = event.keystroke.key.as_str();
-                let command_key =
-                    event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
-                let command = match (command_key, key) {
-                    (true, "n") => "cmd+n",
-                    (true, "k") => "cmd+k",
-                    (false, "j") | (false, "down") => "j",
-                    (false, "k") | (false, "up") => "k",
-                    (false, "g") => "g",
-                    (false, "i") => "i",
-                    _ => "",
-                };
-                if !command.is_empty() {
-                    this.model = keypress(this.model.clone(), command);
-                    cx.notify();
-                }
-            }))
+            .on_key_down(
+                cx.listener(|this, event: &gpui::KeyDownEvent, _window, cx| {
+                    if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
+                        return;
+                    }
+                    let key = event.keystroke.key.as_str();
+                    let command_key =
+                        event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                    let command = match (command_key, key) {
+                        (true, "n") => "cmd+n",
+                        (true, "k") => "cmd+k",
+                        (false, "j") | (false, "down") => "j",
+                        (false, "k") | (false, "up") => "k",
+                        (false, "g") => "g",
+                        (false, "i") => "i",
+                        _ => "",
+                    };
+                    if !command.is_empty() {
+                        this.model = keypress(this.model.clone(), command);
+                        cx.notify();
+                    }
+                }),
+            )
             .flex()
             .size_full()
             .bg(rgb(tokens::BG_APP))
@@ -514,13 +868,20 @@ pub fn run_shell_with_route(state: AppState, route: Route) {
             titlebar.title = Some(SharedString::from("Flotilla"));
         }
         cx.open_window(options, |_, cx| {
-            cx.new(|_| ShellView {
-                state: state.clone(),
-                model: ShellModel {
-                    route,
-                    ..Default::default()
-                },
-            })
+            cx.new(|cx| ShellView::new(state.clone(), route, cx))
+        })
+        .unwrap_or_else(|err| panic!("failed to open Flotilla window: {err:#}"));
+    });
+}
+
+pub fn run_shell_with_startup_client(state: AppState, route: Route, client: FlotillaClient) {
+    gpui_platform::application().run(move |cx| {
+        let mut options = WindowOptions::default();
+        if let Some(titlebar) = options.titlebar.as_mut() {
+            titlebar.title = Some(SharedString::from("Flotilla"));
+        }
+        cx.open_window(options, |_, cx| {
+            cx.new(|cx| ShellView::new(state.clone(), route, cx).with_startup_client(client))
         })
         .unwrap_or_else(|err| panic!("failed to open Flotilla window: {err:#}"));
     });

@@ -171,19 +171,46 @@ pub fn palette_match(query: &str) -> Vec<PaletteCommand> {
         .collect()
 }
 
+fn write_owner_only(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)?;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        file.write_all(bytes)
+    }
+    #[cfg(not(unix))]
+    {
+        fs::write(path, bytes)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct SessionFile {
     pub path: PathBuf,
 }
 impl SessionFile {
     pub fn save(&self, cookie: &str, csrf: &str) -> std::io::Result<()> {
-        let body = json!({"cookie":cookie,"csrfToken":csrf}).to_string();
-        fs::write(&self.path, body)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&self.path, fs::Permissions::from_mode(0o600))?;
+        self.save_with_server(None, cookie, csrf)
+    }
+
+    pub fn save_with_server(
+        &self,
+        server_url: Option<&str>,
+        cookie: &str,
+        csrf: &str,
+    ) -> std::io::Result<()> {
+        let body = json!({"serverUrl":server_url,"cookie":cookie,"csrfToken":csrf}).to_string();
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent)?;
         }
+        write_owner_only(&self.path, body.as_bytes())?;
         Ok(())
     }
     pub fn load(&self) -> std::io::Result<(String, String)> {
@@ -194,6 +221,146 @@ impl SessionFile {
             v["csrfToken"].as_str().unwrap_or_default().into(),
         ))
     }
+
+    pub fn load_server_url(&self) -> Option<String> {
+        let v: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&self.path).ok()?).ok()?;
+        v["serverUrl"].as_str().map(str::to_string)
+    }
+}
+
+pub fn insecure_remote_http(server_url: &str) -> bool {
+    let Ok(url) = url::Url::parse(server_url) else {
+        return true;
+    };
+    if url.scheme() != "http" {
+        return false;
+    }
+    match url.host() {
+        Some(url::Host::Ipv4(ip)) => !ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => !ip.is_loopback(),
+        Some(url::Host::Domain(host)) => host != "localhost",
+        None => true,
+    }
+}
+
+pub fn default_session_file() -> SessionFile {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+        .unwrap_or_else(|| PathBuf::from("."));
+    SessionFile {
+        path: base.join("flotilla").join("session.json"),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CredentialBackend {
+    Keychain,
+    File0600,
+}
+
+fn remove_keychain_or_mirror(body: &str) {
+    if std::env::var_os("FLOTILLA_SESSION_FILE_ONLY").is_some() {
+        return;
+    }
+    if let Ok(entry) = keyring::Entry::new("flotilla", "session")
+        && entry.delete_credential().is_err()
+    {
+        let _ = entry.set_password(body);
+    }
+}
+
+fn remove_file_or_mirror(file: &SessionFile, server_url: Option<&str>, cookie: &str, csrf: &str) {
+    if file.path.exists() && fs::remove_file(&file.path).is_err() {
+        let _ = file.save_with_server(server_url, cookie, csrf);
+    }
+}
+
+pub fn save_session_credentials(cookie: &str, csrf: &str, file: &SessionFile) -> CredentialBackend {
+    let body = json!({"cookie":cookie,"csrfToken":csrf}).to_string();
+    if std::env::var_os("FLOTILLA_SESSION_FILE_ONLY").is_none()
+        && let Ok(entry) = keyring::Entry::new("flotilla", "session")
+        && entry.set_password(&body).is_ok()
+    {
+        remove_file_or_mirror(file, None, cookie, csrf);
+        return CredentialBackend::Keychain;
+    }
+    if file.save(cookie, csrf).is_ok() {
+        remove_keychain_or_mirror(&body);
+    }
+    CredentialBackend::File0600
+}
+
+pub fn load_session_credentials(file: &SessionFile) -> Option<(String, String)> {
+    if std::env::var_os("FLOTILLA_SESSION_FILE_ONLY").is_none()
+        && let Ok(entry) = keyring::Entry::new("flotilla", "session")
+        && let Ok(body) = entry.get_password()
+        && let Ok(value) = serde_json::from_str::<serde_json::Value>(&body)
+    {
+        let cookie = value["cookie"].as_str().unwrap_or_default().to_string();
+        let csrf = value["csrfToken"].as_str().unwrap_or_default().to_string();
+        if !cookie.is_empty() && !csrf.is_empty() {
+            return Some((cookie, csrf));
+        }
+    }
+    file.load()
+        .ok()
+        .filter(|(cookie, csrf)| !cookie.is_empty() && !csrf.is_empty())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredConnection {
+    pub server_url: Option<String>,
+    pub cookie: String,
+    pub csrf: String,
+}
+
+pub fn save_connection_credentials(
+    server_url: &str,
+    cookie: &str,
+    csrf: &str,
+    file: &SessionFile,
+) -> CredentialBackend {
+    let body = json!({"serverUrl":server_url,"cookie":cookie,"csrfToken":csrf}).to_string();
+    if std::env::var_os("FLOTILLA_SESSION_FILE_ONLY").is_none()
+        && let Ok(entry) = keyring::Entry::new("flotilla", "session")
+        && entry.set_password(&body).is_ok()
+    {
+        remove_file_or_mirror(file, Some(server_url), cookie, csrf);
+        return CredentialBackend::Keychain;
+    }
+    if file
+        .save_with_server(Some(server_url), cookie, csrf)
+        .is_ok()
+    {
+        remove_keychain_or_mirror(&body);
+    }
+    CredentialBackend::File0600
+}
+
+pub fn load_connection_credentials(file: &SessionFile) -> Option<StoredConnection> {
+    let parse = |body: &str| {
+        let value = serde_json::from_str::<serde_json::Value>(body).ok()?;
+        let cookie = value["cookie"].as_str().unwrap_or_default().to_string();
+        let csrf = value["csrfToken"].as_str().unwrap_or_default().to_string();
+        if cookie.is_empty() || csrf.is_empty() {
+            return None;
+        }
+        Some(StoredConnection {
+            server_url: value["serverUrl"].as_str().map(str::to_string),
+            cookie,
+            csrf,
+        })
+    };
+    if std::env::var_os("FLOTILLA_SESSION_FILE_ONLY").is_none()
+        && let Ok(entry) = keyring::Entry::new("flotilla", "session")
+        && let Ok(body) = entry.get_password()
+        && let Some(connection) = parse(&body)
+    {
+        return Some(connection);
+    }
+    parse(&fs::read_to_string(&file.path).ok()?)
 }
 
 pub fn computer_input_for_key(key: &str) -> Input {
@@ -329,5 +496,31 @@ mod tests {
         );
         assert!(worked_for(4, 3).collapsed);
         assert_eq!(row_height(Density::Dense), 28);
+    }
+
+    #[test]
+    fn session_credentials_fall_back_to_0600_file() {
+        let path =
+            std::env::temp_dir().join(format!("flotilla-session-test-{}.json", std::process::id()));
+        unsafe { std::env::set_var("FLOTILLA_SESSION_FILE_ONLY", "1") };
+        let backend =
+            save_session_credentials("cookie", "csrf", &SessionFile { path: path.clone() });
+        assert_eq!(backend, CredentialBackend::File0600);
+        assert_eq!(
+            load_session_credentials(&SessionFile { path: path.clone() }),
+            Some(("cookie".into(), "csrf".into()))
+        );
+        unsafe { std::env::remove_var("FLOTILLA_SESSION_FILE_ONLY") };
+        let _ = fs::remove_file(path);
+    }
+    #[test]
+    fn remote_http_requires_tls_but_localhost_is_allowed() {
+        assert!(insecure_remote_http("http://flotilla.example.com"));
+        assert!(!insecure_remote_http("http://localhost:8080"));
+        assert!(!insecure_remote_http("http://127.0.0.1:8080"));
+        assert!(!insecure_remote_http("http://[::1]:8080"));
+        assert!(insecure_remote_http("http://[::1"));
+        assert!(insecure_remote_http("http://localhost.example.com"));
+        assert!(!insecure_remote_http("https://flotilla.example.com"));
     }
 }
