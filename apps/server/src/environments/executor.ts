@@ -37,12 +37,23 @@ export class EnvironmentExecutor {
     const h = this.spawn(command, extra); let output = '';
     const collect = async (s: AsyncIterable<string>) => { for await (const l of s) output = (output + l + '\n').slice(-TAIL); };
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; void h.signal('SIGTERM'); setTimeout(() => void h.signal('SIGKILL'), 5 * this.secondMs).unref(); }, timeoutSec * this.secondMs);
-    const [exit] = await Promise.all([h.exit, collect(h.stdout), collect(h.stderr)]);
-    clearTimeout(timer);
-    const r: RunResult = { state: timedOut ? 'timeout' : exit.code === 0 ? 'passed' : 'failed', exitCode: exit.code, output };
-    await this.report({ kind, name, head, ...r });
-    return r;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      void h.signal('SIGTERM').catch(() => undefined);
+      setTimeout(() => void h.signal('SIGKILL').catch(() => undefined), 5 * this.secondMs).unref();
+    }, timeoutSec * this.secondMs);
+    try {
+      const [exit] = await Promise.all([h.exit, collect(h.stdout), collect(h.stderr)]);
+      clearTimeout(timer);
+      const r: RunResult = { state: timedOut ? 'timeout' : exit.code === 0 ? 'passed' : 'failed', exitCode: exit.code, output };
+      await this.report({ kind, name, head, ...r });
+      return r;
+    } catch (err) {
+      clearTimeout(timer);
+      const r: RunResult = { state: 'failed', exitCode: null, output: (err as Error).message.slice(0, TAIL) };
+      await this.report({ kind, name, head, ...r });
+      return r;
+    }
   }
   setup(spec: EnvironmentSpec, phase: SetupPhaseName, head?: string | null): Promise<RunResult> {
     return this.run('setup', phase, spec.setup[phase].script, spec.setup[phase].timeoutSec, { FLOTILLA_SETUP_PHASE: phase }, head);

@@ -85,7 +85,7 @@ export class EnvironmentStore {
   async prepare(threadId: string, machine: EnvironmentMachine, at: { freshClone: boolean; head: string | null }, opts: ExecutorOptions = {}, ex = this.executor(threadId, machine, opts)): Promise<RunResult | null> {
     const [t] = await this.q('SELECT project_id FROM threads WHERE id=$1', [threadId]);
     if (!t?.project_id) return null;
-    const lastHead = (await this.q(`SELECT max(head) h FROM environment_processes WHERE thread_id=$1 AND kind='setup'`, [threadId]))[0]?.h ?? null;
+    const lastHead = (await this.q(`SELECT head h FROM environment_processes WHERE thread_id=$1 AND kind='setup' ORDER BY updated_at DESC LIMIT 1`, [threadId]))[0]?.h ?? null;
     const phase = choosePhase({ ...at, lastHead });
     const { spec } = await this.current(t.project_id);
     const result = phase ? await ex.setup(spec, phase, at.head) : null;

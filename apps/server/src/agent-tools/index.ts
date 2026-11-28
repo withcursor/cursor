@@ -1,6 +1,7 @@
 import { KernelDenied } from '@flotilla/core/types';
 import { ApiFailure } from '../api-platform/types.js';
 import type { Subagent, SubagentDraft } from '../subagent-core/types.js';
+import { environmentMachine } from '../environments/executor.js';
 
 type Row = Record<string, any>;
 export type AgentToolRunner = { createThread(input: Record<string, unknown>): Promise<Record<string, unknown>>; message(threadId: string, text: string, mode?: 'queue' | 'interrupt', userId?: string): Promise<unknown> };
@@ -11,13 +12,14 @@ export type AgentToolDeps = {
   subagents?: { create(parentId: string, userId: string, draft: SubagentDraft): Promise<Subagent>; start(id: string, userId: string): Promise<Subagent> };
   resolveEngine?: (userId: string, engine: Record<string, unknown>) => Promise<Record<string, unknown>>;
 };
-export const agentToolNames = ['sibling.create', 'sibling.message', 'captain.create', 'environment.read', 'environment.replace', 'mcp.propose'] as const;
+export const agentToolNames = ['sibling.create', 'sibling.message', 'captain.create', 'environment.read', 'environment.replace', 'environment.verify', 'mcp.propose'] as const;
 export const agentToolSchemas: Record<string, unknown> = {
   'sibling.create': { type: 'object', properties: { title: { type: 'string' }, prompt: { type: 'string' }, placement: { type: 'string', enum: ['fresh', 'shared'] }, mode: { type: 'string', enum: ['parallel'] }, paths: { type: 'array', items: { type: 'string' } }, maxUsd: { type: 'number', exclusiveMinimum: 0 } }, required: ['title'] },
   'sibling.message': { type: 'object', properties: { threadId: { type: 'string' }, text: { type: 'string' } }, required: ['threadId', 'text'] },
   'captain.create': { type: 'object', properties: { name: { type: 'string' }, prompt: { type: 'string' }, maxUsd: { type: 'number', exclusiveMinimum: 0 }, engine: { type: 'object', properties: { adapter: { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' }, connectionId: { type: 'string' } } } }, required: ['name'] },
   'environment.read': { type: 'object', properties: {} },
   'environment.replace': { type: 'object', properties: { baseVersion: { type: 'integer' }, spec: { type: 'object' } }, required: ['baseVersion', 'spec'] },
+  'environment.verify': { type: 'object', properties: {} },
   'mcp.propose': { type: 'object', properties: { action: { type: 'string' }, server: { type: 'object' }, serverId: { type: 'string' } }, required: ['action'] }
 };
 
@@ -64,10 +66,10 @@ export async function handleAgentTool(self: Row, threadId: string, name: string,
     await deps.runner.message(String(thread.id), prompt, 'queue');
     return { handled: true, result: { captainId: String(thread.id), ownerId: self.owner_id } };
   }
-  if (name === 'environment.read' || name === 'environment.replace') {
+  if (name === 'environment.read' || name === 'environment.replace' || name === 'environment.verify') {
     if (!deps.environments) throw new KernelDenied('scope', 'environment tools are not configured');
     if (!self.project_id || (args.projectId !== undefined && args.projectId !== self.project_id)) throw new KernelDenied('scope', 'environment tools are limited to the calling thread project');
-    return { handled: true, result: await deps.environments.tool(threadId, self.project_id, name, args, () => { throw new KernelDenied('scope', 'machine unavailable') }) };
+    return { handled: true, result: await deps.environments.tool(threadId, self.project_id, name, args, () => environmentMachine(threadId)) };
   }
   if (!deps.mcp) throw new KernelDenied('scope', 'MCP proposals are not configured');
   return { handled: true, result: await deps.mcp.propose(self.owner_id, threadId, args) };

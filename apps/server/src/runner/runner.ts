@@ -230,12 +230,13 @@ export class ThreadRunner {
   /** Starts the run's container: per-run without machine core, else the thread's pool machine (held until release). */
   private async machineFor(thread: Row, project: Row | null, env: Record<string, string>, place: RunPlacement = {}): Promise<{ containerId: string; repairPrompt?: string | null }> {
     const threadId = thread.id as string;
-    let image = process.env.FLOTILLA_THREAD_IMAGE ?? 'flotilla-thread:dev'; let repairPrompt: string | null = null;
+    const baseImage = process.env.FLOTILLA_THREAD_IMAGE ?? 'flotilla-thread:dev';
+    let image = baseImage; let repairPrompt: string | null = null;
     if (project?.id && this.deps.snapshots) {
       const plan = await this.deps.snapshots.bootPlan(project.id as string, image).catch(() => null);
       if (plan) { image = plan.image; repairPrompt = plan.repair?.prompt ?? null; }
     }
-    const start = (memMb = 512, cpus = 1) => this.deps.driver.startThreadContainer({ threadId, code: thread.code, image, cpus, memMb, env, roMounts: [], egressAllow: project?.egress_allow as string[] ?? [], ...(place.workspaceFrom ? { workspaceFrom: place.workspaceFrom } : {}) });
+    const start = (memMb = 512, cpus = 1, rebuild = false) => this.deps.driver.startThreadContainer({ threadId, code: thread.code, image: rebuild ? baseImage : image, cpus, memMb, env, roMounts: [], egressAllow: project?.egress_allow as string[] ?? [], ...(place.workspaceFrom ? { workspaceFrom: place.workspaceFrom } : {}) });
     const seed = async (containerId: string, fresh: boolean) => {
       if (!project?.repo || place.workspaceFrom || (thread.branch && !fresh)) return;
       const settings = await this.pool.query('SELECT branch_prefix FROM pull_request_settings WHERE user_id=$1', [thread.owner_id]).then((r) => r.rows[0]).catch(() => null);
