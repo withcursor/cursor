@@ -288,11 +288,32 @@ pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>)
     body
 }
 
+fn need_matches_captain(state: &AppState, need: &Need, captain_id: &str) -> bool {
+    if need.kind == NeedKind::Approval
+        && let Some(approval) = state.approvals.get(&need.target_id)
+    {
+        return approval.captain_id.as_deref() == Some(captain_id);
+    }
+    state.threads.get(&need.thread_id).is_some_and(|thread| {
+        thread.crew_of.as_deref() == Some(captain_id)
+            || thread.captain_id.as_deref() == Some(captain_id)
+    })
+}
+
 pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Div {
     let needs = needs_you(state);
     let captain = selected_id
         .and_then(|id| state.captains.get(id))
         .or_else(|| state.captains.values().next());
+    let needs = captain
+        .map(|captain| {
+            needs
+                .iter()
+                .filter(|need| need_matches_captain(state, need, &captain.id))
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or(needs);
     let crew = captain.map(|x| crew_for(state, &x.id)).unwrap_or_default();
     let active = crew.iter().filter(|x| x.status == "running").count();
     let mut body = card()
@@ -693,8 +714,7 @@ impl ShellView {
             .state
             .threads
             .get(&need.thread_id)
-            .and_then(|thread| thread.captain_id.clone())
-            .or_else(|| self.state.captains.keys().next().cloned());
+            .and_then(|thread| thread.crew_of.clone().or_else(|| thread.captain_id.clone()));
         self.model.selected_approval_id =
             (need.kind == NeedKind::Approval).then(|| need.target_id.clone());
     }
