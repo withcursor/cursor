@@ -50,6 +50,8 @@ describe('research search/fetch', () => {
     expect(readableText('<a>Docs</a><a>Contact</a>')).toBe('Docs Contact');
     expect(readableText('$<a>19</a>.99')).toBe('$19.99');
     expect(readableText('<a>Docs</a><span>Contact</span>')).toBe('Docs Contact');
+    expect(readableText('$19<sup>.99</sup>')).toBe('$19.99');
+    expect(readableText('$19<span><sup>.99</sup></span>')).toBe('$19.99');
     await expect(createHttpGate().assertAllowed('https://[::ffff:127.0.0.1]/')).rejects.toThrow('private');
     await expect(createHttpGate().assertAllowed('https://[::ffff:7f00:1]/')).rejects.toThrow('private');
   });

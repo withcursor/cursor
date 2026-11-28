@@ -35,7 +35,7 @@ export class MemoryFetchStore {
 }
 
 export function readableText(html: string): string {
-  let out = ''; let i = 0; let mode: 'text' | 'comment' | 'script' | 'style' = 'text';
+  let out = ''; let i = 0; let mode: 'text' | 'comment' | 'script' | 'style' = 'text'; let inlineDepth = 0; let closedInline = false;
   const starts = (x: string, at: number) => html.slice(at, at + x.length).toLowerCase() === x;
   const endTag = (name: string, at: number) => { const gt = html.indexOf('>', at + name.length + 2); return gt < 0 ? html.length : gt + 1; };
   while (i < html.length) {
@@ -68,8 +68,11 @@ export function readableText(html: string): string {
     const name = (/^([a-zA-Z][\w.-]*)/.exec(tagText)?.[1] ?? '').toLowerCase();
     if (!inside.startsWith('/') && (name === 'script' || name === 'style')) mode = name;
     const inline = new Set(['a','abbr','b','bdi','bdo','cite','code','data','em','i','kbd','mark','q','s','samp','small','span','strong','sub','sup','time','u','var']).has(name);
-    const adjacentInline = inline && !inside.startsWith('/') && html[i - 1] === '>';
+    const closing = inside.startsWith('/');
+    const adjacentInline = inline && !closing && inlineDepth === 0 && closedInline;
     if (!inline || adjacentInline) out += ' ';
+    if (inline) { inlineDepth = Math.max(0, inlineDepth + (closing ? -1 : 1)); closedInline = closing; }
+    else closedInline = false;
     i = j + 1;
   }
   return out.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
