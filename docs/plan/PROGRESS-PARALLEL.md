@@ -14,7 +14,7 @@ Status: planned; handoffs merged in PR #105. BEYOND-001/005/006/008/010/011 are 
 
 ## T3 Devin CLI adapter
 
-Status: planned, not started. It starts only when no active unblock PR/branch touches `apps/server/src/routes/threads.route.ts` or `apps/server/src/models-catalog/store.ts`; it remains off by default.
+Status: blocked. PR #127 was closed unmerged because review exposed owner-identity, credential persistence/snapshot-safety, and catalog-contract requirements that the one-PR adapter scope explicitly forbids changing. No Devin credential was stored or used.
 
 ## T4 own-computer VMs
 
@@ -28,6 +28,24 @@ Status: planned; handoffs merged in PR #107. VM-002 is `done`; VM-001/003..011 r
 | planC | setup | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/105 | Captain handoffs; BEYOND rows covered once |
 | planV | setup | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/107 | VM handoffs; VM rows covered once |
 | parallel-01-seams | setup | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/109 | migrations, MCP names, fence helper, image/eval seams |
+| captain-02 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/111 | local fixtures |
+| captain-04 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/112 | kernel action gate |
+| captain-05 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/115 | research search/fetch |
+| captain-06 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/116 | scoped memory |
+| captain-03 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/117 | computer lifecycle |
+| captain-08 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/118 | untrusted fencing |
+| captain-09 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/119 | citation checker |
+| captain-10 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/120 | audit page |
+| captain-07 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/123 | computer MCP proxy |
+| captain-11 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/124 | approved skill capture |
+| captain-12 | T2 | open | 1 | https://github.com/flotilla-ai/flotilla/pull/132 | live takeover seam; websocket transport incomplete |
+| devin-cli | T3 | blocked | 1 | https://github.com/flotilla-ai/flotilla/pull/127 | closed unmerged; adapter scope cannot enforce owner identity or safe credential persistence |
+| vms-02 | T4 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/113 | compute quota guard |
+| vms-03 | T4 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/125 | hostd |
+| vms-04 | T4 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/126 | compute driver seam |
+| vms-05 | T4 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/129 | docker isolated backend |
+| vms-06 | T4 | open | 1 | https://github.com/flotilla-ai/flotilla/pull/130 | lima backend |
+| vms-08 | T4 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/131 | network isolation |
 | captain-02-fixtures | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/111 | local Captain fixtures |
 | captain-04-action-gate | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/112 | kernel action gate |
 | vms-02-quota-guard | T4 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/113 | compute quota guard |

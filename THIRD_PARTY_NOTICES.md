@@ -7,3 +7,5 @@ Runtime and development dependencies are licensed MIT, Apache-2.0, BSD, or ISC. 
 - chromium — BSD-3-Clause; Xvfb/xserver — MIT/X11; installed unmodified as Debian external binaries in the optional computer image
 
 No copied third-party code is included in this unit.
+
+- Lima/QEMU — external user-installed programs for the optional Lima backend; Flotilla invokes them unmodified and does not bundle or link QEMU (GPL-2.0) or Lima.
