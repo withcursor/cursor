@@ -2,7 +2,7 @@ import type pg from 'pg';
 import { ApiFailure } from '../api-platform/types.js';
 import { ThreadLifecycleStore } from '../thread-lifecycle/store.js';
 import type { ThreadLifecycle } from '../thread-lifecycle/types.js';
-import { ReviewCoreStore, type ReviewFinding, type ReviewRun, type ReviewSettings } from '../review-core/index.js';
+import { ReviewCoreStore, type ReviewFinding, type ReviewRun, type ReviewRunExecutor, type ReviewSettings } from '../review-core/index.js';
 
 type Row = Record<string, any>;
 export interface TaskAlias { id: string; code: string; title: string; status: string; ownerId: string; archivedAt: string | null; updatedFromThread: true }
@@ -18,8 +18,8 @@ const msg = (r: Row): TaskMessage => ({ id: r.id, seq: r.seq, kind: r.kind, at: 
 export class ApiTasksReviewsStore {
   readonly reviews: ReviewCoreStore;
   private readonly lifecycleStore: ThreadLifecycleStore;
-  constructor(readonly pool: pg.Pool, readonly databaseUrl: string) {
-    this.reviews = new ReviewCoreStore(pool);
+  constructor(readonly pool: pg.Pool, readonly databaseUrl: string, executor?: ReviewRunExecutor) {
+    this.reviews = new ReviewCoreStore(pool, executor);
     this.lifecycleStore = new ThreadLifecycleStore(databaseUrl);
   }
   private lifecycle() { return this.lifecycleStore; }

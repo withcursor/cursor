@@ -19,6 +19,7 @@ export class GitHubClient {
   createPr(repo: string, input: { title: string; head: string; base: string; body: string; draft: boolean }): Promise<GithubPr> { return this.req<GithubPr>(`/repos/${repo}/pulls`, { method: 'POST', body: JSON.stringify(input) }); }
   updatePrBody(repo: string, number: number, body: string): Promise<GithubPr> { return this.req<GithubPr>(`/repos/${repo}/pulls/${number}`, { method: 'PATCH', body: JSON.stringify({ body }) }); }
   reactToComment(repo: string, commentId: string, reaction: 'eyes'): Promise<unknown> { return this.req(`/repos/${repo}/issues/comments/${commentId}/reactions`, { method: 'POST', body: JSON.stringify({ content: reaction }) }); }
+  collaboratorPermission(repo: string, login: string): Promise<string | null> { return this.req<{ permission?: string }>(`/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`).then((x) => x.permission ?? null).catch(() => null); }
   async listPrs(repo: string): Promise<GithubPr[]> { const out: GithubPr[] = []; for (let page = 1; page <= 100; page++) { const batch = await this.req<GithubPr[]>(`/repos/${repo}/pulls?state=all&per_page=100&page=${page}`); out.push(...batch); if (batch.length < 100) break; } return out; }
   getPr(repo: string, number: number): Promise<GithubPr> { return this.req<GithubPr>(`/repos/${repo}/pulls/${number}`); }
   checkRuns(repo: string, sha: string): Promise<CheckRun[]> { return this.req<{ check_runs: CheckRun[] }>(`/repos/${repo}/commits/${sha}/check-runs`).then((x) => x.check_runs); }

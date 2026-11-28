@@ -1,11 +1,20 @@
 import { Hono, type Context } from 'hono';
 import pg from 'pg';
 import { ApiTasksReviewsStore } from '../api-tasks-reviews/index.js';
+import { ReviewMachineRunner } from '../review-machine/index.js';
+import { machineCore } from '../machines/machine-core.js';
+import { defaultRunner } from './threads.route.js';
 
 const user = (c: Context) => c.get('userId') as string;
 const body = async (c: Context) => ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
 let one: ApiTasksReviewsStore | null = null;
-export function apiTasksReviewsStore(databaseUrl = process.env.DATABASE_URL ?? 'postgres://postgres@postgres:5432/flotilla') { one ??= new ApiTasksReviewsStore(new pg.Pool({ connectionString: databaseUrl, max: 3 }), databaseUrl); return one; }
+export function apiTasksReviewsStore(databaseUrl = process.env.DATABASE_URL ?? 'postgres://postgres@postgres:5432/flotilla') {
+  if (!one) {
+    const pool = new pg.Pool({ connectionString: databaseUrl, max: 3 }); const runner = defaultRunner();
+    one = new ApiTasksReviewsStore(pool, databaseUrl, new ReviewMachineRunner(pool, { machines: machineCore(databaseUrl), driver: runner.deps.driver as never, adapters: runner.deps.adapters }));
+  }
+  return one;
+}
 export function createApiTasksReviewsRoute(getStore = () => apiTasksReviewsStore()) {
   const app = new Hono();
   app.get('/tasks', async (c) => c.json(await getStore().listTasks(user(c))));
