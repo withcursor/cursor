@@ -17,9 +17,17 @@ import { MachineCore, machineCapFromEnv } from '../machines/machine-core.js';
 import { modelsCatalogStore } from '../models-catalog/store.js';
 import { createEnvironmentsRoute } from '../routes/environments.route.js';
 import { snapshotStore } from '../snapshots/store.js';
-import { captureWipDocker, captureWipInRepo, pushWipTar, wipBranch } from './index.js';
+import { captureWipDocker, captureWipInRepo, captureWorkspaceDocker, pushWipTar, storeWorkspaceArchive, wipBranch } from './index.js';
 
 const exec = promisify(execFile);
+const docker = new Docker();
+const captureImage = 'flotilla-envpool-capture-test';
+async function ensureCaptureImage(): Promise<void> {
+  try { await docker.getImage(captureImage).inspect(); return; } catch { /* build below */ }
+  const context = mkdtempSync(join(tmpdir(), 'flt-capture-image-'));
+  writeFileSync(join(context, 'Dockerfile'), 'FROM node:22-bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends git bash && rm -rf /var/lib/apt/lists/*\nUSER node\n');
+  await exec('docker', ['build', '-q', '-t', captureImage, context], { maxBuffer: 1024 * 1024 });
+}
 let db = ''; let pool: pg.Pool; let url = ''; let core: MachineCore;
 const owner = 'usr_envpool';
 const repoDir = realpathSync(mkdtempSync(join(tmpdir(), 'flt-envpool-repo-')));
@@ -70,6 +78,7 @@ beforeAll(async () => {
   url = `postgres://postgres@127.0.0.1:${port}/postgres`;
   for (let i = 0; i < 40; i++) { try { const c = new pg.Client({ connectionString: url }); await c.connect(); await c.end(); break; } catch { await new Promise((r) => setTimeout(r, 250)); } }
   await migrate(url); pool = new pg.Pool({ connectionString: url });
+  await ensureCaptureImage();
   await pool.query(`INSERT INTO users (id,email,role) VALUES ($1,'envpool@x','member')`, [owner]);
   core = new MachineCore(url, { cap: { ...machineCapFromEnv({}), ramMb: 16384 }, secondMs: 1 });
   core.attach({ driver: driver as never, emit: async () => undefined });
@@ -79,7 +88,7 @@ beforeAll(async () => {
   writeFileSync(join(repoDir, 'app.txt'), 'one\n');
   await exec('git', ['add', '.'], { cwd: repoDir });
   await exec('git', ['commit', '-qm', 'one'], { cwd: repoDir });
-}, 30_000);
+}, 120_000);
 afterAll(async () => { await core?.pool.end(); await pool?.end(); if (db) spawn('sh', ['-c', `sleep 3; docker rm -f ${db}`], { detached: true, stdio: 'ignore' }).unref(); });
 
 it('CAPY-185/187/188: pool boot runs initialize/refresh in bash from the repo dir with thread env, and named commands record exit state', async () => {
@@ -175,18 +184,23 @@ it('CAPY-183/212: snapshot history feeds the next boot plan, WIP pushes before d
   } finally { delete process.env.FLOTILLA_ALLOW_LOCAL_GIT_REMOTES; }
   expect((await exec('git', ['--git-dir', remote, 'show', 'refs/heads/flotilla/wip/thr_wip_host:wip.txt'])).stdout).toBe('unfinished\n');
 
-  const docker = new Docker(); const captureThread = 'thr_dockerwip'; const volume = `flt-workspace-${captureThread}`;
+  const captureThread = 'thr_dockerwip'; const volume = `flt-workspace-${captureThread}`;
   await docker.getVolume(volume).remove({ force: true }).catch(() => undefined);
   const captureParent = mkdtempSync(join(tmpdir(), 'flt-wip-volume-src-'));
   await exec('cp', ['-a', work, join(captureParent, 'repo')]);
-  await exec('docker', ['run', '--rm', '--user', 'root', '-v', `${volume}:/workspace`, '-v', `${captureParent}:/src:ro`, 'flotilla-thread:dev', 'bash', '-c', 'cp -a /src/repo /workspace/repo && chown -R node:node /workspace/repo']);
-  const capturedTar = await captureWipDocker(docker, captureThread);
+  await exec('docker', ['run', '--rm', '--user', 'root', '-v', `${volume}:/workspace`, '-v', `${captureParent}:/src:ro`, captureImage, 'bash', '-c', 'cp -a /src/repo /workspace/repo && chown -R node:node /workspace/repo']);
+  const capturedTar = await captureWipDocker(docker, captureThread, captureImage);
   expect(capturedTar).not.toBeNull();
   process.env.FLOTILLA_ALLOW_LOCAL_GIT_REMOTES = '1';
   try {
     await pushWipTar(capturedTar!, { project: { id: 'prj_wipdocker', repo: { fullName: remote, baseBranch: 'main' }, trust: 'untrusted' } as never, threadId: captureThread, root: mkdtempSync(join(tmpdir(), 'flt-wip-mirrors-')) });
   } finally { delete process.env.FLOTILLA_ALLOW_LOCAL_GIT_REMOTES; }
   expect((await exec('git', ['--git-dir', remote, 'show', `refs/heads/flotilla/wip/${captureThread}:wip.txt`])).stdout).toBe('unfinished\n');
+  const workspaceArchive = await captureWorkspaceDocker(docker, captureThread, captureImage);
+  expect(workspaceArchive).not.toBeNull();
+  const archiveRoot = mkdtempSync(join(tmpdir(), 'flt-wip-archives-'));
+  const archivePath = await storeWorkspaceArchive(workspaceArchive!, captureThread, archiveRoot);
+  expect((await exec('tar', ['-tf', archivePath])).stdout).toMatch(/(^|\n)\.\/repo\/wip\.txt\n/);
   await docker.getVolume(volume).remove({ force: true }).catch(() => undefined);
 
   const t = await thread('thr_envrebuild', null);
