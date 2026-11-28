@@ -49,6 +49,7 @@ describe('research search/fetch', () => {
     expect(readableText('<style.theme-card>visible custom</style.theme-card>')).toBe('visible custom');
     expect(readableText('<a>Docs</a><a>Contact</a>')).toBe('Docs Contact');
     expect(readableText('$<a>19</a>.99')).toBe('$19.99');
+    expect(readableText('<a>Docs</a><span>Contact</span>')).toBe('Docs Contact');
     await expect(createHttpGate().assertAllowed('https://[::ffff:127.0.0.1]/')).rejects.toThrow('private');
     await expect(createHttpGate().assertAllowed('https://[::ffff:7f00:1]/')).rejects.toThrow('private');
   });
