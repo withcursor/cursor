@@ -100,7 +100,7 @@ pub fn needs_you(state: &AppState) -> Vec<Need> {
 
 fn budget_exceeded(budget: Option<&flotilla_protocol::Budget>, spent: Option<&Spent>) -> bool {
     match (budget.and_then(|x| x.max_usd), spent.map(|x| x.usd)) {
-        (Some(max), Some(used)) => max > 0.0 && used >= max,
+        (Some(max), Some(used)) => max >= 0.0 && used >= max,
         _ => false,
     }
 }
@@ -154,6 +154,9 @@ mod tests {
         state
             .threads
             .insert("t1".into(), thread("t1", "a", 1.0, 5.0));
+        state
+            .threads
+            .insert("t0".into(), thread("t0", "zero", 0.0, 0.0));
         let approval: Approval = serde_json::from_value(json!({"id":"a1","threadId":"t1","kind":"decision","question":"Approve?","state":"open","options":[]})).unwrap();
         state = reduce(state, Action::UpsertApproval(approval));
         state = reduce(
@@ -168,7 +171,12 @@ mod tests {
         let needs = needs_you(&state);
         assert_eq!(
             needs.iter().map(|x| &x.kind).collect::<Vec<_>>(),
-            vec![&NeedKind::Approval, &NeedKind::Takeover, &NeedKind::Budget]
+            vec![
+                &NeedKind::Approval,
+                &NeedKind::Takeover,
+                &NeedKind::Budget,
+                &NeedKind::Budget
+            ]
         );
     }
 

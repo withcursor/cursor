@@ -58,8 +58,7 @@ fn bench() {
         })
         .unwrap_or_else(|| "VmRSS: unverified".into());
     println!(
-        "cold_start_ms={} event_insert_10k_ms={} {} platform=VM-software-GPU",
-        started.elapsed().as_millis(),
+        "cold_start_ms=unverified-ui event_insert_10k_ms={} {} platform=VM-software-GPU",
         elapsed.as_millis(),
         rss
     );

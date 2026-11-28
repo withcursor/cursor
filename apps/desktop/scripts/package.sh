@@ -4,8 +4,13 @@ cd "$(dirname "$0")/.."
 out=${1:-dist}
 rm -rf "$out"
 mkdir -p "$out/flotilla"
-cargo build --release -p flotilla-desktop >/dev/null
-cp target/release/flotilla-desktop "$out/flotilla/flotilla"
+if [ "${FLOTILLA_PACKAGE_DEBUG:-0}" = 1 ]; then
+  cargo build -p flotilla-desktop >/dev/null
+  cp target/debug/flotilla-desktop "$out/flotilla/flotilla"
+else
+  cargo build --release -p flotilla-desktop >/dev/null
+  cp target/release/flotilla-desktop "$out/flotilla/flotilla"
+fi
 cat > "$out/flotilla/flotilla.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application

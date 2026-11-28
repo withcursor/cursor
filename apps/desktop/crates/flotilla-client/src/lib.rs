@@ -2,9 +2,6 @@ use flotilla_protocol::Event;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
-use std::io::{Read, Write};
-use std::net::TcpStream;
-use std::time::Duration;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClientError {
@@ -42,16 +39,6 @@ pub struct HttpResponse {
     pub body: String,
 }
 
-fn parse_base(base: &str) -> Result<(String, String), ClientError> {
-    let rest = base.strip_prefix("http://").ok_or_else(|| {
-        ClientError::Unsupported(
-            "only direct http:// URLs are implemented in the blocking client".into(),
-        )
-    })?;
-    let hostport = rest.split('/').next().unwrap_or(rest);
-    Ok((hostport.to_string(), format!("http://{hostport}")))
-}
-
 pub fn raw_http(
     base: &str,
     method: &str,
@@ -59,46 +46,38 @@ pub fn raw_http(
     headers: &[(String, String)],
     body: Option<&str>,
 ) -> Result<HttpResponse, ClientError> {
-    let (hostport, _) = parse_base(base)?;
-    let mut stream = TcpStream::connect(&hostport).map_err(|e| ClientError::Io(e.to_string()))?;
-    stream.set_read_timeout(Some(Duration::from_secs(2))).ok();
-    let mut req = format!("{method} {path} HTTP/1.1\r\nHost: {hostport}\r\nConnection: close\r\n");
-    for (k, v) in headers {
-        req.push_str(&format!("{k}: {v}\r\n"));
-    }
-    if let Some(body) = body {
-        req.push_str(&format!(
-            "content-type: application/json\r\ncontent-length: {}\r\n",
-            body.len()
+    if !(base.starts_with("https://") || base.starts_with("http://")) {
+        return Err(ClientError::Unsupported(
+            "base URL must use http:// or https://".into(),
         ));
     }
-    req.push_str("\r\n");
-    if let Some(body) = body {
-        req.push_str(body);
+    let url = format!("{}{}", base.trim_end_matches('/'), path);
+    let mut request = ureq::request(method, &url);
+    for (k, v) in headers {
+        request = request.set(k, v);
     }
-    stream
-        .write_all(req.as_bytes())
+    let result = if let Some(body) = body {
+        request
+            .set("content-type", "application/json")
+            .send_string(body)
+    } else {
+        request.call()
+    };
+    let response = match result {
+        Ok(x) => x,
+        Err(ureq::Error::Status(_, x)) => x,
+        Err(e) => return Err(ClientError::Io(e.to_string())),
+    };
+    let status = response.status();
+    let mut headers = BTreeMap::new();
+    for name in response.headers_names() {
+        if let Some(value) = response.header(&name) {
+            headers.insert(name.to_ascii_lowercase(), value.to_string());
+        }
+    }
+    let body = response
+        .into_string()
         .map_err(|e| ClientError::Io(e.to_string()))?;
-    let mut raw = Vec::new();
-    stream
-        .read_to_end(&mut raw)
-        .map_err(|e| ClientError::Io(e.to_string()))?;
-    let text = String::from_utf8_lossy(&raw).replace("\r\n", "\n");
-    let mut parts = text.splitn(2, "\n\n");
-    let head = parts.next().unwrap_or_default();
-    let body = parts.next().unwrap_or_default().to_string();
-    let mut lines = head.lines();
-    let status = lines
-        .next()
-        .and_then(|x| x.split_whitespace().nth(1))
-        .and_then(|x| x.parse().ok())
-        .unwrap_or(0);
-    let headers = lines
-        .filter_map(|x| {
-            x.split_once(':')
-                .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
-        })
-        .collect();
     Ok(HttpResponse {
         status,
         headers,
@@ -201,6 +180,7 @@ impl FlotillaClient {
         match res.status {
             401 => Err(ClientError::SessionExpired),
             403 => Err(ClientError::Forbidden),
+            x if x / 100 == 2 && res.body.trim().is_empty() => Ok(serde_json::Value::Null),
             x if x / 100 == 2 => {
                 serde_json::from_str(&res.body).map_err(|e| ClientError::Json(e.to_string()))
             }
