@@ -3,7 +3,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends chromium xvfb x
   && rm -rf /var/lib/apt/lists/* \
   && npm install -g @playwright/mcp@0.0.67 \
   && npm cache clean --force \
-  && useradd --create-home --uid 1000 --shell /bin/sh agent \
+  && useradd --create-home --uid 1001 --shell /bin/sh agent \
   && mkdir -p /home/agent/.flotilla-profile /home/agent/workspaces \
   && chown -R agent:agent /home/agent
 USER agent
