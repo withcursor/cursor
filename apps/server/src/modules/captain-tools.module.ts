@@ -20,7 +20,7 @@ export default { name:'captain-tools', async start(){
  const offPrompt=onBeforePrompt(async (input)=>{
   if(input.thread.role!=='captain')return input.prompt;
   const captain=await memory.list({scope:'captain',subjectId:String(input.thread.id),captainId:String(input.thread.id),query:input.text});
-  const shared=await memory.list({scope:'user',subjectId:String(input.thread.owner_id),query:input.text});
+  const shared=input.thread.visibility==='shared'?{items:[]}:await memory.list({scope:'user',subjectId:String(input.thread.owner_id),query:input.text});
   const items=[...captain.items,...shared.items];
   if(!items.length)return input.prompt;
   return `${input.prompt}\n\nCaptain memory (${captain.warning}):\n${items.map((x)=>`- [${x.kind}] ${x.text}`).join('\n')}`;

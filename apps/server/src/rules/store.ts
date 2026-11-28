@@ -64,7 +64,7 @@ export class RulesStore {
   }
 
   async memory(userId: string): Promise<MemoryEntry[]> {
-    return (await this.q(`SELECT * FROM rules_memory WHERE (scope='user' AND subject_id=$1) OR (scope='org' AND subject_id=$2) ORDER BY created_at DESC LIMIT ${MAX_MEMORY}`, [userId, ORG])).map(toMemory);
+    return (await this.q(`SELECT * FROM rules_memory WHERE ((scope='user' AND subject_id=$1) OR (scope='org' AND subject_id=$2)) AND captain_id IS NULL ORDER BY created_at DESC LIMIT ${MAX_MEMORY}`, [userId, ORG])).map(toMemory);
   }
   async teach(userId: string, b: Row): Promise<MemoryEntry> {
     if (!(await this.experiments(userId)).effective.memory) throw new ApiFailure('Conflict', 'the Memory experiment is off');
