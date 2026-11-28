@@ -53,7 +53,7 @@ export function previewStore(pool: pg.Pool, now = () => Date.now()) {
     },
     async touch(r: PreviewRow): Promise<Date> {
       const next = keepAwake(now(), r.awake_since, r.awake_until);
-      await pool.query('UPDATE previews SET awake_since=$3, awake_until=$4 WHERE thread_id=$1 AND port=$2', [r.thread_id, r.port, next.since, next.until]);
+      await pool.query('UPDATE previews SET awake_since=$3, awake_until=$4 WHERE thread_id=$1 AND port=$2 AND awake_since IS NOT DISTINCT FROM $5 AND awake_until IS NOT DISTINCT FROM $6', [r.thread_id, r.port, next.since, next.until, r.awake_since, r.awake_until]);
       return next.until;
     }
   };

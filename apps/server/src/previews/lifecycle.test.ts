@@ -105,6 +105,13 @@ describe('preview lifecycle', () => {
     machine.asleep = false;
   });
 
+  it('review: a stale in-flight touch cannot restore a preview window cleared by sleep', async () => {
+    const row = await store.byCode('FLO-9', 3000);
+    await pool.query(`UPDATE previews SET awake_since=NULL,awake_until=NULL WHERE thread_id='thr_pv' AND port=3000`);
+    await store.touch(row!);
+    expect((await pool.query(`SELECT awake_until FROM previews WHERE thread_id='thr_pv' AND port=3000`)).rows[0].awake_until).toBeNull();
+  });
+
   it('CAPY-224: the URL is stable across sleeps and the start command reruns when nothing is listening', async () => {
     const urlBefore = ((await (await call('/threads/thr_pv/previews')).json()) as { previews: { url: string }[] }).previews[0].url;
     machine.asleep = true;
