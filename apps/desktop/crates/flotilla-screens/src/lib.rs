@@ -295,12 +295,13 @@ fn need_matches_captain(state: &AppState, need: &Need, captain_id: &str) -> bool
         return approval.captain_id.as_deref() == Some(captain_id);
     }
     state.threads.get(&need.thread_id).is_some_and(|thread| {
-        thread.crew_of.as_deref() == Some(captain_id)
+        thread.id == captain_id
+            || thread.crew_of.as_deref() == Some(captain_id)
             || thread.captain_id.as_deref() == Some(captain_id)
     })
 }
 
-pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Div {
+pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<Div> {
     let needs = needs_you(state);
     let captain = selected_id
         .and_then(|id| state.captains.get(id))
@@ -317,10 +318,13 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Div {
     let crew = captain.map(|x| crew_for(state, &x.id)).unwrap_or_default();
     let active = crew.iter().filter(|x| x.status == "running").count();
     let mut body = card()
+        .id("captain-overview")
         .flex()
         .flex_col()
         .gap_3()
         .m_4()
+        .h_full()
+        .overflow_y_scroll()
         .child(title("Overview"))
         .child(
             div()
