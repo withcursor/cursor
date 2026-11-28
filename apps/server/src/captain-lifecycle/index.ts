@@ -228,7 +228,8 @@ export class CaptainLifecycleStore {
       const active = Number((await this.q(`SELECT count(*)::int n FROM threads WHERE crew_of=$1 AND status IN ('queued','working','paused')`, [input.threadId]))[0]?.n ?? 0);
       const meta = (await this.q('SELECT max_concurrent_crew FROM captains WHERE thread_id=$1', [input.threadId]))[0] ?? {};
       const policy = cap.budget ?? {}; const spent = cap.spent ?? zero;
-      const remaining = policy.maxUsd == null ? 0 : Math.max(0, Number(policy.maxUsd) - Number(spent.usd ?? 0));
+      const crewSpent = Number((await this.q(`SELECT COALESCE(sum((spent->>'usd')::numeric),0)::float8 AS usd FROM threads WHERE crew_of=$1`, [input.threadId]))[0]?.usd ?? 0);
+      const remaining = policy.maxUsd == null ? 0 : Math.max(0, Number(policy.maxUsd) - Number(spent.usd ?? 0) - crewSpent);
       crewLimitCheck({ active, max: meta.max_concurrent_crew ?? 5, subtreeRemaining: remaining, requested: policy.maxUsd == null ? 0 : remaining, sameProject: true, alreadyCrew: false });
       if (policy.maxUsd != null && remaining <= 0) {
         await this.pool.query(`INSERT INTO approvals (id,thread_id,kind,question,options,blocking,state) VALUES ($1,$2,'budget','Captain subtree budget exhausted; raise the cap or stop',$3,true,'open')`, [id('apr'), input.threadId, JSON.stringify([{ id: 'raise', label: 'Raise budget' }, { id: 'stop', label: 'Stop' }])]);

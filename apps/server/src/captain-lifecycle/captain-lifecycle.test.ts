@@ -122,6 +122,7 @@ it('CAPY-076/077: crew turn end, need, and direct answers appear beside the Capt
 
 it('CAPY-099: a passing Captain chat mention starts one budget-checked crew thread; ordinary chat starts none', async () => {
   await insertCaptain('cap_change', { budget: { maxUsd: 10 }, spent: { usd: 2 }, engine: { adapter: 'fake', model: 'captain-model' } });
+  await insertThread('thr_prior_budget', { crewOf: 'cap_change', spent: { usd: 5 } });
   const before = created.length;
   const none = await store.observeCaptainMessage({ id: 'evt_no_change', threadId: 'cap_change', by: 'usr_l', text: 'I was only thinking out loud about the weather.' });
   expect(none).toBeNull(); expect(created.length).toBe(before);
@@ -130,7 +131,7 @@ it('CAPY-099: a passing Captain chat mention starts one budget-checked crew thre
   const second = await store.observeCaptainMessage({ id: 'evt_change', threadId: 'cap_change', by: 'usr_l', text: 'can you fix the flaky login redirect soon' });
   expect(second).toBeNull();
   const input = JSON.parse(created.at(-1)!);
-  expect(input).toMatchObject({ ownerId: 'usr_l', projectId: 'prj_l', title: 'Passing change', maxUsd: 8, draft: true });
+  expect(input).toMatchObject({ ownerId: 'usr_l', projectId: 'prj_l', title: 'Passing change', maxUsd: 3, draft: true });
   expect(input.engine).toMatchObject({ model: 'captain-model' });
   expect((await pool.query(`SELECT crew_of,parent_id FROM threads WHERE id=$1`, [first!.crewThreadId])).rows[0]).toMatchObject({ crew_of: 'cap_change', parent_id: 'cap_change' });
   expect(messages.at(-1)).toBe(`${first!.crewThreadId}:Work item: can you fix the flaky login redirect soon`);
