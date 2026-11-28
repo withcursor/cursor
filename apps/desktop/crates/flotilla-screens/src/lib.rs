@@ -83,12 +83,13 @@ fn card() -> Div {
 }
 
 fn nav_row(
-    id: &'static str,
+    id: impl Into<SharedString>,
     label: impl Into<SharedString>,
     active: bool,
     target: Route,
     cx: &mut Context<ShellView>,
 ) -> Stateful<Div> {
+    let id: SharedString = id.into();
     row(label, active)
         .id(id)
         .on_click(cx.listener(move |this, _, _, cx| {

@@ -30,3 +30,9 @@ exit 0
 tar entries: flotilla/flotilla, flotilla/flotilla.png, flotilla/flotilla.desktop
 SHA256SUMS present
 ```
+
+## Merge-batch fixes (measured, this VM)
+- Added authenticated blocking computer WebSocket support using the `flotilla-csrf-<token>` subprotocol, with a fake-WebSocket round trip proving input is sent and frame JSON is received.
+- `make -C apps/desktop check` after WebSocket/navigation/package fixes: exit 0.
+- Packaging now refuses a non-empty output directory. Measured: `FLOTILLA_PACKAGE_DEBUG=1 scripts/package.sh /tmp/flotilla-existing` exits 1 with `output directory is not empty`.
+- Portable packaging now contains a self-locating `flotilla` wrapper, `flotilla-bin`, and `install-desktop.sh`; tar listing measured: `flotilla/flotilla`, `flotilla/flotilla-bin`, `flotilla/flotilla.desktop`, `flotilla/install-desktop.sh`.

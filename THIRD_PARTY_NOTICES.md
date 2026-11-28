@@ -18,3 +18,5 @@ No copied third-party code is included in this unit.
 - `ureq`, MIT OR Apache-2.0.
 - `native-tls`/platform TLS binding crates, MIT OR Apache-2.0/OpenSSL as applicable; exact resolved crate licenses are enforced by `cargo deny`.
 
+
+- `tungstenite` — MIT OR Apache-2.0. Blocking WebSocket client/server handshake and framing for computer live-view tests.
