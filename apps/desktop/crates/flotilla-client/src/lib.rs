@@ -2,6 +2,7 @@ use flotilla_protocol::Event;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClientError {
@@ -52,7 +53,12 @@ pub fn raw_http(
         ));
     }
     let url = format!("{}{}", base.trim_end_matches('/'), path);
-    let mut request = ureq::request(method, &url);
+    let connector =
+        ureq::native_tls::TlsConnector::new().map_err(|e| ClientError::Io(e.to_string()))?;
+    let agent = ureq::AgentBuilder::new()
+        .tls_connector(Arc::new(connector))
+        .build();
+    let mut request = agent.request(method, &url);
     for (k, v) in headers {
         request = request.set(k, v);
     }
