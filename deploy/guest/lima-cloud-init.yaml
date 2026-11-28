@@ -1,0 +1,17 @@
+# generated golden fixture: no private keys, passwords, sudo, or host mounts
+#cloud-config
+users:
+  - name: agent
+    shell: /bin/sh
+    sudo: false
+    lock_passwd: true
+package_update: true
+packages: [chromium-browser, xvfb, x11-utils, nodejs, npm]
+write_files:
+  - path: /home/agent/.flotilla-provisioned
+    permissions: '0644'
+    content: flotilla guest provision marker
+runcmd:
+  - mkdir -p /home/agent/.flotilla-profile /home/agent/workspaces
+  - chown -R agent:agent /home/agent
+  - npm install -g @playwright/mcp@0.0.67
