@@ -76,10 +76,14 @@ it('CAPY-072: archive sleeps crew machines, unarchive restores, delete releases 
   expect(stopped).toContain('thr_c1');
   expect((await pool.query(`SELECT status,archived_from FROM threads WHERE id='cap_life'`)).rows[0]).toMatchObject({ status: 'archived', archived_from: 'idle' });
   expect((await call('POST', '/captains/cap_life/unarchive')).json.status).toBe('idle');
+  await insertThread('thr_side_life', { parentId: 'cap_life' });
+  await pool.query(`INSERT INTO approvals (id,thread_id,captain_id,kind,question,options,blocking,state) VALUES ('apr_life_delete','thr_c1','cap_life','decision','approve plan','[]',true,'open')`);
   const deleted = await call('DELETE', '/captains/cap_life', { confirm: true });
   expect(deleted.status).toBe(200); expect(deleted.json.crewThreadIds).toEqual(['thr_c1', 'thr_c2']);
   expect((await pool.query(`SELECT count(*)::int n FROM threads WHERE id='cap_life'`)).rows[0].n).toBe(0);
   expect((await pool.query(`SELECT crew_of FROM threads WHERE id='thr_c1'`)).rows[0].crew_of).toBeNull();
+  expect((await pool.query(`SELECT parent_id FROM threads WHERE id='thr_side_life'`)).rows[0].parent_id).toBeNull();
+  expect((await pool.query(`SELECT captain_id FROM approvals WHERE id='apr_life_delete'`)).rows[0].captain_id).toBeNull();
 
   await insertCaptain('cap_demote'); await insertThread('thr_cd', { crewOf: 'cap_demote' });
   const demoted = await call('POST', '/captains/cap_demote/demote');

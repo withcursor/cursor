@@ -167,7 +167,10 @@ export class CaptainLifecycleStore {
     try {
       await client.query('BEGIN');
       await client.query('UPDATE threads SET crew_of=NULL,parent_id=NULL,updated_at=now() WHERE crew_of=$1', [captainId]);
+      await client.query('UPDATE threads SET parent_id=NULL,updated_at=now() WHERE parent_id=$1', [captainId]);
+      await client.query('UPDATE approvals SET captain_id=NULL WHERE captain_id=$1', [captainId]);
       await client.query('INSERT INTO machine_cleanups (thread_id,container_id) VALUES ($1,(SELECT container_id FROM machine_leases WHERE thread_id=$1)) ON CONFLICT (thread_id) DO NOTHING', [captainId]);
+      await client.query(`DELETE FROM secrets WHERE scope='thread' AND scope_id=$1`, [captainId]);
       await client.query('DELETE FROM threads WHERE id=$1', [captainId]);
       await client.query('COMMIT');
     } catch (err) { await client.query('ROLLBACK').catch(() => undefined); throw err; } finally { client.release(); }
