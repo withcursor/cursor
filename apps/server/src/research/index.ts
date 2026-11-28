@@ -68,7 +68,7 @@ export function readableText(html: string): string {
     const name = (/^([a-zA-Z][\w.-]*)/.exec(tagText)?.[1] ?? '').toLowerCase();
     if (!inside.startsWith('/') && (name === 'script' || name === 'style')) mode = name;
     const inline = new Set(['a','abbr','b','bdi','bdo','cite','code','data','em','i','kbd','mark','q','s','samp','small','span','strong','sub','sup','time','u','var']).has(name);
-    if (!inline) out += ' ';
+    if (!inline || name === 'a') out += ' ';
     i = j + 1;
   }
   return out.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
