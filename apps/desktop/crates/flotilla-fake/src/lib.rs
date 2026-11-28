@@ -147,6 +147,53 @@ impl Drop for FakeServer {
     }
 }
 
+pub struct FakeWsServer {
+    pub url: String,
+    join: Option<thread::JoinHandle<()>>,
+}
+
+impl FakeWsServer {
+    pub fn start() -> std::io::Result<Self> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let addr = listener.local_addr()?;
+        let join = thread::spawn(move || {
+            if let Ok((stream, _)) = listener.accept() {
+                if let Ok(mut ws) = tungstenite::accept_hdr(
+                    stream,
+                    |req: &tungstenite::handshake::server::Request,
+                     mut response: tungstenite::handshake::server::Response| {
+                        if let Some(protocol) = req.headers().get("sec-websocket-protocol") {
+                            response
+                                .headers_mut()
+                                .append("sec-websocket-protocol", protocol.clone());
+                        }
+                        Ok(response)
+                    },
+                ) {
+                    if let Ok(tungstenite::Message::Text(input)) = ws.read() {
+                        assert!(!input.as_str().contains("SENTINEL_SECRET"));
+                    }
+                    let _ = ws.send(tungstenite::Message::Text(
+                        r#"{"type":"frame","width":1280,"height":800}"#.into(),
+                    ));
+                }
+            }
+        });
+        Ok(Self {
+            url: format!("http://{addr}"),
+            join: Some(join),
+        })
+    }
+}
+
+impl Drop for FakeWsServer {
+    fn drop(&mut self) {
+        if let Some(join) = self.join.take() {
+            let _ = join.join();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

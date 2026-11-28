@@ -310,6 +310,62 @@ pub fn computer_ws_protocol(csrf: &str) -> String {
     format!("flotilla-csrf-{}", csrf)
 }
 
+pub struct ComputerConnection {
+    socket: tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
+}
+
+impl ComputerConnection {
+    pub fn connect(
+        base_url: &str,
+        thread_id: &str,
+        session: &Session,
+    ) -> Result<Self, ClientError> {
+        let ws_base = base_url
+            .replacen("https://", "wss://", 1)
+            .replacen("http://", "ws://", 1);
+        let uri: tungstenite::http::Uri = format!(
+            "{}/api/v1/threads/{thread_id}/computer/live",
+            ws_base.trim_end_matches('/')
+        )
+        .parse()
+        .map_err(|_| ClientError::Unsupported("invalid websocket URL".into()))?;
+        let request = tungstenite::ClientRequestBuilder::new(uri)
+            .with_header("cookie", session.cookie.clone())
+            .with_sub_protocol(computer_ws_protocol(&session.csrf_token));
+        let (socket, _) =
+            tungstenite::connect(request).map_err(|e| ClientError::Io(e.to_string()))?;
+        Ok(Self { socket })
+    }
+
+    pub fn send_input(&mut self, input: &flotilla_protocol::Input) -> Result<(), ClientError> {
+        let body = serde_json::json!({"type":"input","input":input}).to_string();
+        self.socket
+            .send(tungstenite::Message::Text(body.into()))
+            .map_err(|e| ClientError::Io(e.to_string()))
+    }
+
+    pub fn read_json(&mut self) -> Result<serde_json::Value, ClientError> {
+        loop {
+            match self
+                .socket
+                .read()
+                .map_err(|e| ClientError::Io(e.to_string()))?
+            {
+                tungstenite::Message::Text(x) => {
+                    return serde_json::from_str(x.as_str())
+                        .map_err(|e| ClientError::Json(e.to_string()));
+                }
+                tungstenite::Message::Ping(x) => self
+                    .socket
+                    .send(tungstenite::Message::Pong(x))
+                    .map_err(|e| ClientError::Io(e.to_string()))?,
+                tungstenite::Message::Close(_) => return Err(ClientError::SessionExpired),
+                _ => {}
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -353,5 +409,23 @@ mod tests {
             "set-cookie: flotilla_session=SENTINEL_SECRET; body {\"csrfToken\":\"x\"}",
         );
         assert!(!log.contains("SENTINEL_SECRET"));
+    }
+    #[test]
+    fn computer_socket_round_trip() {
+        let server = flotilla_fake::FakeWsServer::start().unwrap();
+        let session = Session {
+            user_id: "u".into(),
+            cookie: "flotilla_session=test".into(),
+            csrf_token: "csrf".into(),
+        };
+        let mut socket = ComputerConnection::connect(&server.url, "thr_1", &session).unwrap();
+        socket
+            .send_input(&flotilla_protocol::Input::Key {
+                key: "enter".into(),
+            })
+            .unwrap();
+        let frame = socket.read_json().unwrap();
+        assert_eq!(frame["type"], "frame");
+        assert!(!frame.to_string().contains("enter"));
     }
 }
