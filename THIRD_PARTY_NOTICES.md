@@ -9,3 +9,7 @@ Runtime and development dependencies are licensed MIT, Apache-2.0, BSD, or ISC. 
 No copied third-party code is included in this unit.
 
 - Lima/QEMU — external user-installed programs for the optional Lima backend; Flotilla invokes them unmodified and does not bundle or link QEMU (GPL-2.0) or Lima.
+
+## Native desktop font assets
+- Inter (`apps/desktop/crates/flotilla-ui-kit/assets/fonts/Inter.ttf`), SIL Open Font License 1.1, copyright the Inter project authors.
+- JetBrains Mono (`apps/desktop/crates/flotilla-ui-kit/assets/fonts/JetBrainsMono.ttf`), SIL Open Font License 1.1, copyright JetBrains.

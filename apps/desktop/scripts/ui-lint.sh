@@ -1,19 +1,25 @@
 #!/bin/sh
 set -eu
-python3 - <<'PY'
-import pathlib,re,sys
-allowed={'0b0b0c','101012','151517','1c1c1f','232327','26262b','3a3a40','ececee','a3a3ab','6f6f78','f97316','2a190c','1a1a1d'}
+ROOT=${UI_LINT_ROOT:-crates}
+export UI_LINT_ROOT="$ROOT"
+python3 - <<'PYEOF'
+import os,pathlib,re,sys
 bad=[]
-for f in pathlib.Path('crates').rglob('*.rs'):
-    if str(f).endswith('ui-kit/src/tokens.rs'):
+root=pathlib.Path(os.environ.get('UI_LINT_ROOT','crates'))
+for f in root.rglob('*.rs'):
+    rel=str(f)
+    if rel.endswith('ui-kit/src/tokens.rs'):
         continue
     for n,line in enumerate(f.read_text().splitlines(),1):
         if re.search(r'#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\b',line):
             bad.append(f'{f}:{n}: hex colour literal outside tokens.rs')
-        for m in re.finditer(r'rgb\(\s*0x([0-9A-Fa-f]{6})',line):
-            if m.group(1).lower() not in allowed:
-                bad.append(f'{f}:{n}: off-palette rgb 0x{m.group(1)}')
+        if re.search(r'rgb\(\s*0x[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\b',line):
+            bad.append(f'{f}:{n}: colour literal outside tokens.rs')
+        if 'rounded_full' in line:
+            bad.append(f'{f}:{n}: fully rounded corners are forbidden')
+        if 'tokens::NEEDS' in line and not rel.replace('\\','/').startswith('crates/flotilla-ui-kit/src/'):
+            bad.append(f'{f}:{n}: orange token used outside ui-kit Needs components')
 if bad:
     print('\n'.join(bad))
     sys.exit(1)
-PY
+PYEOF
