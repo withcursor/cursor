@@ -156,6 +156,10 @@ pub fn crew_for<'a>(state: &'a AppState, captain_id: &str) -> Vec<&'a Thread> {
     rows
 }
 
+pub fn micro_usd_to_usd(value: f64) -> f64 {
+    value / 1_000_000.0
+}
+
 pub fn budget_fraction(thread: &Thread) -> Option<f64> {
     let max = thread.budget.as_ref()?.max_usd?;
     if max <= 0.0 {
@@ -277,5 +281,9 @@ mod tests {
             vec!["a", "b"]
         );
         assert_eq!(budget_fraction(&state.threads["a"]), Some(0.5));
+    }
+    #[test]
+    fn cost_totals_are_microdollars() {
+        assert_eq!(micro_usd_to_usd(10_000_000.0), 10.0);
     }
 }
