@@ -182,7 +182,7 @@ export class AutomationStore {
     const token = triggers.some((t) => t.type === 'webhook') ? randomUUID() + randomUUID() : null;
     const aid = id('aut');
     const [r] = await this.q(`INSERT INTO automations (id,project_id,owner_id,name,prompt,triggers,conditions,run_when,gate_model,model,thread_mode,existing_thread_id,webhook_hash,machine_size,max_runs_per_day,drive_scope)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`, [aid, projectId, userId, String(input.name), String(input.prompt), JSON.stringify(triggers), JSON.stringify(input.conditions ?? {}), input.runWhen == null ? null : String(input.runWhen), JSON.stringify(input.gateModel ?? { adapter: 'fake', model: 'free-fast' }), JSON.stringify(model), mode, mode === 'existing' ? String(input.existingThreadId) : null, token ? sha256(token) : null, String(input.machineSize ?? 'small'), maxRunsPerDay, JSON.stringify(driveScope)]);
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`, [aid, projectId, userId, String(input.name), String(input.prompt), JSON.stringify(triggers), JSON.stringify(input.conditions ?? {}), input.runWhen == null ? null : String(input.runWhen), JSON.stringify(input.gateModel ?? { adapter: 'fake', model: 'fake-small' }), JSON.stringify(model), mode, mode === 'existing' ? String(input.existingThreadId) : null, token ? sha256(token) : null, String(input.machineSize ?? 'small'), maxRunsPerDay, JSON.stringify(driveScope)]);
     return toAutomation(r, token ?? undefined);
   }
   async list(userId: string, projectId: string, filter: { state?: unknown; createdBefore?: unknown; createdAfter?: unknown } = {}): Promise<Automation[]> {
@@ -227,7 +227,7 @@ export class AutomationStore {
     if (!trig && !force) return this.recordSkipped(a, type, key, payload, idem, 'no matching trigger');
     if (!force && !conditionsMatch(a.conditions, payload)) return this.recordSkipped(a, type, key, payload, idem, 'conditions did not match');
     if (!force && a.runWhen) {
-      const ok = await (this.deps.gate ?? (async () => false))({ runWhen: a.runWhen, prompt: a.prompt, payload, model: a.gateModel });
+      const ok = await (this.deps.gate ?? (async () => false))({ runWhen: a.runWhen, prompt: a.prompt, payload: { ...payload, ownerId: a.ownerId }, model: a.gateModel });
       if (!ok) return this.recordSkipped(a, type, key, payload, idem, 'run_when gate rejected');
     }
     let threadId: string | null = null;

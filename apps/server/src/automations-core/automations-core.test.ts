@@ -8,11 +8,12 @@ import { migrate } from '../db/migrate.js';
 import { ApiFailure, apiError } from '../api-platform/types.js';
 import { createAutomationsCoreRoute } from '../routes/automations-core.route.js';
 import { createAutomationWebhooksRoute } from '../routes/automation-webhooks.route.js';
+import { runWhenGate } from '../background-model/index.js';
 import { AutomationStore, cronMatches } from './index.js';
 
 const exec = promisify(execFile);
 let container = ''; let pool: pg.Pool; let url = ''; let app: Hono; let store: AutomationStore; let gateAnswer = true;
-const gateCalls: string[] = []; const starts: string[] = [];
+const gateCalls: string[] = []; const gateUsers: string[] = []; const starts: string[] = [];
 async function request(path: string, init: RequestInit & { json?: unknown } = {}) {
   const headers = new Headers(init.headers); headers.set('x-user', 'usr_a'); if (init.json !== undefined) headers.set('content-type', 'application/json');
   return app.request(`http://local/api/v1${path}`, { ...init, headers, body: init.json === undefined ? init.body : JSON.stringify(init.json) });
@@ -30,7 +31,7 @@ beforeAll(async () => {
   await pool.query("INSERT INTO github_accounts (id,user_id,login,kind,token_ref) VALUES ('gha_auto','usr_a','alice','personal','vault:x')");
   await pool.query("INSERT INTO github_installations (id,account_id,installation_id,subject,repositories,permissions,verified_at) VALUES ('ghi_auto','gha_auto','1','acme','[\"acme/api\"]','{}',now())");
   await pool.query("INSERT INTO projects (id,owner_id,name,repo,trust,budget,code) VALUES ('prj_auto','usr_a','Auto','{}','untrusted','{}','AUT')");
-  store = new AutomationStore(url, { gate: async (x) => { gateCalls.push(`${x.runWhen}:${x.model.model}`); return gateAnswer; }, resolveModel: async (name, pinned) => pinned && name === 'missing' ? null : name ?? 'free-default', startRun: async (x) => { starts.push(`${x.threadId}:${x.prompt}`); } });
+  store = new AutomationStore(url, { gate: (() => { const modelGate = runWhenGate(async () => gateAnswer ? 'yes' : 'no', async (userId) => { gateUsers.push(String(userId)); return { adapter: 'fake', model: 'fake-small', connectionId: 'free', badge: 'free' } as never; }); return async (x) => { gateCalls.push(`${x.runWhen}:${x.model.model}`); return modelGate(x); }; })(), resolveModel: async (name, pinned) => pinned && name === 'missing' ? null : name ?? 'free-default', startRun: async (x) => { starts.push(`${x.threadId}:${x.prompt}`); } });
   app = new Hono(); app.onError((err, c) => err instanceof ApiFailure ? apiError(c, err.kind, err.message) : c.json({ error: String(err) }, 500));
   app.use(async (c, next) => { c.set('userId' as never, 'usr_a' as never); await next(); });
   app.route('/api/v1', createAutomationsCoreRoute(() => store).app); app.route('/api/v1', createAutomationWebhooksRoute(() => store).app);
@@ -47,10 +48,10 @@ it('CAPY-152/154/155/159/160/161/162/163/164/165/166/500: automation triggers, c
   expect(cronMatches('30 1 * * *', 'America/New_York', new Date('2026-03-08T06:30:00Z'))).toBe(true);
   expect(cronMatches('30 1 * * *', 'America/New_York', new Date('2026-03-08T07:30:00Z'))).toBe(false);
 
-  const made = await createAutomation({ name: 'Triage', prompt: 'triage the event', triggers: [manual, { type: 'webhook', hmac: true }, { type: 'github', event: 'pr-opened' }, { type: 'schedule', cron: '*/5 * * * *', timezone: 'UTC' }, { type: 'schedule', cron: '10 9 * * 1', timezone: 'America/New_York' }], conditions: { repo: 'acme/api', branch: { regex: '^main' }, labels: 'critical', text: { contains: 'urgent' }, author: ['alice', 'bob'] }, runWhen: 'critical production urgency', gateModel: { adapter: 'fake', model: 'free-fast' }, model: { name: 'missing', pinned: true } });
+  const made = await createAutomation({ name: 'Triage', prompt: 'triage the event', triggers: [manual, { type: 'webhook', hmac: true }, { type: 'github', event: 'pr-opened' }, { type: 'schedule', cron: '*/5 * * * *', timezone: 'UTC' }, { type: 'schedule', cron: '10 9 * * 1', timezone: 'America/New_York' }], conditions: { repo: 'acme/api', branch: { regex: '^main' }, labels: 'critical', text: { contains: 'urgent' }, author: ['alice', 'bob'] }, runWhen: 'critical production urgency', gateModel: { adapter: 'fake', model: 'fake-small' }, model: { name: 'missing', pinned: true } });
   expect(made.status).toBe(409); expect(made.body.error).toContain('pinned model');
 
-  const created = await createAutomation({ name: 'Triage', prompt: 'triage the event', triggers: [manual, { type: 'webhook', hmac: true }, { type: 'github', event: 'pr-opened' }, { type: 'schedule', cron: '*/5 * * * *', timezone: 'UTC' }, { type: 'schedule', cron: '10 9 * * 1', timezone: 'America/New_York' }], conditions: { repo: 'acme/api', branch: { regex: '^main' }, labels: 'critical', text: { contains: 'urgent' }, author: ['alice', 'bob'] }, runWhen: 'critical production urgency', gateModel: { adapter: 'fake', model: 'free-fast' }, model: { pinned: false } });
+  const created = await createAutomation({ name: 'Triage', prompt: 'triage the event', triggers: [manual, { type: 'webhook', hmac: true }, { type: 'github', event: 'pr-opened' }, { type: 'schedule', cron: '*/5 * * * *', timezone: 'UTC' }, { type: 'schedule', cron: '10 9 * * 1', timezone: 'America/New_York' }], conditions: { repo: 'acme/api', branch: { regex: '^main' }, labels: 'critical', text: { contains: 'urgent' }, author: ['alice', 'bob'] }, runWhen: 'critical production urgency', gateModel: { adapter: 'fake', model: 'fake-small' }, model: { pinned: false } });
   expect(created.status).toBe(201); const a = created.body;
   expect(a.triggers).toHaveLength(5); expect(a.model).toEqual({ adapter: 'fake', name: 'free-default', pinned: false }); expect(a.webhookToken).toBeTruthy();
   const secretRows = await pool.query('SELECT webhook_hash FROM automations WHERE id=$1', [a.id]);
@@ -60,7 +61,7 @@ it('CAPY-152/154/155/159/160/161/162/163/164/165/166/500: automation triggers, c
   const mismatch = await store.triggerGithub('usr_a', a.id, 'pr-opened', { repo: 'acme/api', branch: 'dev', labels: ['critical'], text: 'urgent', author: 'alice' });
   expect(mismatch).toMatchObject({ status: 'skipped', skipReason: 'conditions did not match', threadId: null });
   const gated = await store.triggerGithub('usr_a', a.id, 'pr-opened', { repo: 'acme/api', branch: 'main', labels: ['critical'], text: 'urgent', author: 'alice' });
-  expect(gated).toMatchObject({ status: 'skipped', skipReason: 'run_when gate rejected' }); expect(gateCalls.at(-1)).toBe('critical production urgency:free-fast');
+  expect(gated).toMatchObject({ status: 'skipped', skipReason: 'run_when gate rejected' }); expect(gateCalls.at(-1)).toBe('critical production urgency:fake-small'); expect(gateUsers.at(-1)).toBe('usr_a');
   gateAnswer = true;
   const good = await store.triggerGithub('usr_a', a.id, 'pr-opened', { repo: 'acme/api', branch: 'main', labels: ['critical'], text: 'urgent production breakage', author: 'alice' });
   expect(good.status).toBe('queued'); expect(good.threadId).toMatch(/^thr_/);

@@ -68,16 +68,17 @@ describe('thread lifecycle', () => {
     expect((await call('bob', '/thread-settings/org', 'PUT', { titleInstructions: 'x' })).status).toBe(403);
     expect((await call('owner', '/thread-settings/org', 'PUT', { titleInstructions: 'Start with a verb' })).status).toBe(200);
     expect((await call('owner', '/thread-settings/me', 'PUT', { titleInstructions: 'No ticket ids', regenerateWhen: 'each-message' })).body).toMatchObject({ regenerateWhen: 'each-message' });
-    const seen: { messages: string[]; instructions: string[] }[] = [];
+    const originalTitles = store.titles;
+    const seen: { messages: string[]; instructions: string[]; userId?: string }[] = [];
     store.titles = async (input) => { seen.push(input); return `Fix ${input.messages.at(-1)} ${'and more words '.repeat(6)}`; };
     const regen = await act('owner', id, { action: 'regenerate-title' });
-    expect(seen[0]).toEqual({ messages: ['Fix the flaky login test in the auth package please'], instructions: ['Start with a verb', 'No ticket ids'] });
+    expect(seen[0]).toEqual({ messages: ['Fix the flaky login test in the auth package please'], instructions: ['Start with a verb', 'No ticket ids'], userId: users.owner.id });
     expect(regen.body.title.length).toBeLessThanOrEqual(50);
     expect(regen.body).toMatchObject({ titleSource: 'auto' });
     await es.appendEvents(id as never, [{ runId: null, kind: 'user.message', source: 'user', trust: 'trusted', payload: { text: 'now the signup page', by: users.owner.id } }] as never);
     await until(async () => (await row(id)).title.startsWith('Fix now the signup page'));
     const { heuristicTitle } = await import('./store.js');
-    store.titles = heuristicTitle;
+    store.titles = originalTitles;
     const auto = await heuristicTitle({ messages: ['  please   investigate why the nightly deploy pipeline keeps timing out on large repos '], instructions: [] });
     expect(auto).toBe('please investigate why the nightly deploy pipeline');
     await act('owner', id, { action: 'rename', title: 'Pinned name' });
@@ -85,6 +86,17 @@ describe('thread lifecycle', () => {
     await new Promise((r) => setTimeout(r, 500));
     expect((await row(id)).title).toBe('Pinned name');
     await call('owner', '/thread-settings/me', 'PUT', { regenerateWhen: null });
+  });
+
+  it('CAPY-338: configured background model titles use the fake adapter; no configured background uses the offline heuristic', async () => {
+    const { heuristicTitle } = await import('./store.js');
+    const id = await thread();
+    const expected = await heuristicTitle({ messages: ['Fix the flaky login test in the auth package please'], instructions: [] });
+    expect((await act('owner', id, { action: 'regenerate-title' })).body.title).toBe(expected);
+    await pool.query(`INSERT INTO model_policies (user_id,background) VALUES ($1,$2) ON CONFLICT (user_id) DO UPDATE SET background=EXCLUDED.background`, [users.owner.id, JSON.stringify({ adapter: 'fake', model: 'fake-small', effort: null, connectionId: null })]);
+    expect((await act('owner', id, { action: 'regenerate-title' })).body.title).toBe('Hello');
+    await pool.query('DELETE FROM model_policies WHERE user_id=$1', [users.owner.id]);
+    expect((await act('owner', id, { action: 'regenerate-title' })).body.title).toBe(expected);
   });
 
   it('CAPY-018: archive keeps events dormant; unarchive (undo) starts no run; a message unarchives and runs with prior context', async () => {

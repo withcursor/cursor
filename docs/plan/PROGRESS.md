@@ -1,12 +1,12 @@
 # Flotilla progress
 
 Current phase: unblock run (clearing the 199 rows that were `blocked` at `f08de2a`). Units run serially in the parent session (no child sessions: no free/SWE 2.1 child mode can be selected).
-Last unit: unblock-11-captain-lifecycle (in PR). Unblock units merged or blocked: 10 of 52.
+Last unit: unblock-12-background-model (in PR). Unblock units merged or blocked: 11 of 52.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Row counts
 
-Counted in `docs/plan/PARITY.md`: done 439, blocked 154, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
+Counted in `docs/plan/PARITY.md`: done 441, blocked 152, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
 
 ## Unit table
 
@@ -87,13 +87,14 @@ Counted in `docs/plan/PARITY.md`: done 439, blocked 154, needs-human-login 24, n
 | unblock-08-pr-page-wiring | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/103 | PR creation choices/links, PR page, Cmd+K, PR-context threads, sidebar status; see `docs/runlog/unblock-08.md` |
 | unblock-09-pr-review-mentions | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/106 | PR-page review start, mention ingestion/reactions, commit-author fixtures/overrides; see `docs/runlog/unblock-09.md` |
 | unblock-10-agent-tools | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/114 | run-token sibling/captain/environment/MCP proposal tools; see `docs/runlog/unblock-10.md` |
-| unblock-11-captain-lifecycle | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/121 | folder promotion, Captain lifecycle, crew/direct-answer mirroring, Captain automation targets, passing-mention observer; see `docs/runlog/unblock-11.md` |
+| unblock-11-captain-lifecycle | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/121 | folder promotion, Captain lifecycle, crew/direct-answer mirroring, Captain automation targets, passing-mention observer; see `docs/runlog/unblock-11.md` |
+| unblock-12-background-model | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/128 | free-model `run_when` gate, background thread titles, PR-summary endpoint; see `docs/runlog/unblock-12.md` |
 
 ## Next action
 
-1. Merge unblock-11-captain-lifecycle after gates
-2. unblock-12-background-model
-3. unblock-13-github-app
+1. Merge unblock-12-background-model after gates
+2. unblock-13-github-app
+3. unblock-14-machine-jobs
 
 Do not merge `flotilla/p1` into `main`.
 
