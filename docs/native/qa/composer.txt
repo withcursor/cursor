@@ -1,3 +1,0 @@
-screen=composer
-capture=layout-dump
-gpu=no GPU context
