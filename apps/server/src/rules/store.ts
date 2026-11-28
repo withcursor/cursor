@@ -64,7 +64,7 @@ export class RulesStore {
   }
 
   async memory(userId: string): Promise<MemoryEntry[]> {
-    return (await this.q(`SELECT * FROM rules_memory WHERE ((scope='user' AND subject_id=$1) OR (scope='org' AND subject_id=$2)) AND captain_id IS NULL ORDER BY created_at DESC LIMIT ${MAX_MEMORY}`, [userId, ORG])).map(toMemory);
+    return (await this.q(`SELECT * FROM rules_memory WHERE (scope='user' AND subject_id=$1) OR (scope='org' AND subject_id=$2) ORDER BY created_at DESC LIMIT ${MAX_MEMORY}`, [userId, ORG])).map(toMemory);
   }
   async teach(userId: string, b: Row): Promise<MemoryEntry> {
     if (!(await this.experiments(userId)).effective.memory) throw new ApiFailure('Conflict', 'the Memory experiment is off');
@@ -87,7 +87,7 @@ export class RulesStore {
     const owner = thread.owner_id as string;
     const instructions = [{ scope: 'org' as const, text: (await this.instructions('org', ORG)).text }, { scope: 'user' as const, text: (await this.instructions('user', owner)).text }, ...(project ? [{ scope: 'project' as const, text: (await this.instructions('project', project.id)).text }] : [])];
     const touched = (await this.q(`SELECT payload->'input' AS input FROM events WHERE thread_id=$1 AND kind='agent.tool_call'`, [thread.id])).flatMap((r) => paths(r.input));
-    const memory = (await this.experiments(owner)).effective.memory ? (await this.memory(owner)).map((m) => m.text).reverse() : [];
+    const memory = (await this.experiments(owner)).effective.memory ? (await this.q(`SELECT * FROM rules_memory rm WHERE ((scope='user' AND subject_id=$1) OR (scope='org' AND subject_id=$2)) AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id=rm.thread_id AND t.role='captain') ORDER BY created_at DESC LIMIT ${MAX_MEMORY}`, [owner, ORG])).map((m) => m.text).reverse() : [];
     const bundle = buildBundle({ instructions, repo, touched, memory, maxTokens: this.maxTokens });
     const breakdown = { layers: bundle.layers.map(({ text: _t, ...l }) => l), ignored: bundle.ignored, budget: bundle.budget };
     await this.q(`INSERT INTO rules_context (thread_id,run_id,breakdown) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, [thread.id, runId, JSON.stringify(breakdown)]);
