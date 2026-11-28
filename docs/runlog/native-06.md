@@ -36,3 +36,5 @@ SHA256SUMS present
 - `make -C apps/desktop check` after WebSocket/navigation/package fixes: exit 0.
 - Packaging now refuses a non-empty output directory. Measured: `FLOTILLA_PACKAGE_DEBUG=1 scripts/package.sh /tmp/flotilla-existing` exits 1 with `output directory is not empty`.
 - Portable packaging now contains a self-locating `flotilla` wrapper, `flotilla-bin`, and `install-desktop.sh`; tar listing measured: `flotilla/flotilla`, `flotilla/flotilla-bin`, `flotilla/flotilla.desktop`, `flotilla/install-desktop.sh`.
+- Review round 2 measured: `cargo test -p flotilla-screens` exit 0 (11 passed) after command-key and `g`/`i` sequence fixes.
+- Review round 2 packaging measured: fresh package exit 0; `install-desktop.sh` exit 0; installed entry is `Exec="/tmp/flotilla-pkg-review/flotilla/flotilla"` with no literal backslashes.
