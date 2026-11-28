@@ -103,10 +103,10 @@ export class SkillStore {
   }
   /** Applies answered skill-capture cards before any run so regular threads see newly approved skills. */
   async syncSkillCaptureApprovals(userId: string): Promise<void> {
-    const rows = await this.q(`SELECT approvals.id,detail,answer FROM approvals JOIN threads ON threads.id=approvals.thread_id WHERE threads.owner_id=$1 AND approvals.kind='decision' AND approvals.state='answered' AND detail->>'kind'='skill-capture' AND detail->>'mountedAt' IS NULL`, [userId]);
+    const rows = await this.q(`SELECT approvals.id,detail,answer FROM approvals JOIN threads ON threads.id=approvals.thread_id WHERE threads.owner_id=$1 AND detail->>'userId'=$1 AND approvals.kind='decision' AND approvals.state='answered' AND detail->>'kind'='skill-capture' AND detail->>'mountedAt' IS NULL`, [userId]);
     for (const row of rows) {
       const detail = row.detail as { name?: string; content?: string };
-      if ((row.answer as { optionId?: string } | null)?.optionId === 'approve' && detail.name && detail.content) await this.save(userId, { source: 'drive', projectId: null, folder: detail.name, files: { 'SKILL.md': detail.content }, origin: 'skill-capture' });
+      if ((row.answer as { optionId?: string } | null)?.optionId === 'approve' && detail.name && detail.content) { const prior = (await this.q(`SELECT files FROM skills WHERE owner_id=$1 AND project_id IS NULL AND source='drive' AND name=$2`, [userId, detail.name]))[0]; await this.save(userId, { source: 'drive', projectId: null, folder: detail.name, files: { ...((prior?.files as Record<string,string> | undefined) ?? {}), 'SKILL.md': detail.content }, origin: 'skill-capture' }); }
       await this.q(`UPDATE approvals SET detail=jsonb_set(detail,'{mountedAt}',to_jsonb(now()::text)) WHERE id=$1`, [row.id]);
     }
   }

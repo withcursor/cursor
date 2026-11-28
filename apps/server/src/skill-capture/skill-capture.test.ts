@@ -6,7 +6,7 @@ function fixture() {
   const approvals: Array<Record<string, any>> = []; const drive: Record<string, string> = {}; const mounted: Record<string, string>[] = [];
   const pool = { async query(sql: string, p: unknown[] = []) {
     if (sql.startsWith('INSERT INTO approvals')) { approvals.push({ id: p[0], detail: JSON.parse(String(p[4])), answer: null }); return { rows: [] }; }
-    if (sql.startsWith('SELECT id,detail,answer')) return { rows: approvals.filter((x) => x.answer) };
+    if (sql.startsWith('SELECT approvals.id,detail,answer')) return { rows: approvals.filter((x) => x.answer) };
     if (sql.startsWith('UPDATE approvals')) { const x = approvals.find((a) => a.id === p[0]); if (x) x.mounted = true; return { rows: [], rowCount: x ? 1 : 0 }; }
     return { rows: [], rowCount: 0 };
   } };
