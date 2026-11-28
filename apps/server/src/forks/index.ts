@@ -144,7 +144,7 @@ export class ForkStore {
     const root = forkCwd(threadId, !!project?.repo);
     const tmp = `${root}.tmp`;
     const script = project?.repo
-      ? `set -eu\nrm -rf '${tmp}' '${root}'\nmkdir -p '${forkRoot(threadId)}'\ncp -a /workspace/repo '${tmp}'\nmv '${tmp}' '${root}'\nif [ -n \"$FLOTILLA_FORK_BRANCH\" ] && [ -d '${root}/.git' ]; then git -C '${root}' switch -c \"$FLOTILLA_FORK_BRANCH\"; fi`
+      ? `set -eu\nrm -rf '${tmp}' '${root}'\nmkdir -p '${forkRoot(threadId)}'\ncp -a /workspace/repo '${tmp}'\nmv '${tmp}' '${root}'\nif [ -n "$FLOTILLA_FORK_BRANCH" ] && [ -d '${root}/.git' ]; then git -C '${root}' switch -c "$FLOTILLA_FORK_BRANCH"; fi`
       : `set -eu\nrm -rf '${tmp}' '${root}'\nmkdir -p '${tmp}'\ntar -C /workspace --exclude='./.flotilla-forks' -cf - . | tar -C '${tmp}' -xf -\nmv '${tmp}' '${root}'`;
     await shell(transport, script, { FLOTILLA_FORK_BRANCH: String(f.branch ?? '') });
     await this.pool.query('UPDATE thread_forks SET workspace_copied=true WHERE child_id=$1', [threadId]);
