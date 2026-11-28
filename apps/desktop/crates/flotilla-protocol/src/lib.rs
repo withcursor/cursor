@@ -19,13 +19,18 @@ pub struct Budget {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Spent {
     #[serde(default)]
     pub usd: f64,
     #[serde(default)]
-    pub tokens: u64,
+    pub input_tokens: u64,
     #[serde(default)]
-    pub wall_sec: u64,
+    pub output_tokens: u64,
+    #[serde(default)]
+    pub cache_tokens: u64,
+    #[serde(default)]
+    pub machine_sec: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
