@@ -268,7 +268,7 @@ export class ThreadRunner {
     const policy = thread.budget as { maxUsd: number | null; maxWallSec: number | null; maxTokens: number | null; warnAt: number };
     const reserveAmount = Math.min(20_000, Math.max(1, policy.maxUsd ?? 20_000));
     let gate: ({ why: string; shared: boolean } & Partial<SharedBudgetGate>) | null = null; for (const check of runGates) gate ??= await check(thread);
-    if (gate || (policy.maxUsd !== null && (thread.spent as CostTotals).usd >= policy.maxUsd)) { await this.pool.query(`UPDATE runs SET state='paused_budget',ended_at=now() WHERE id=$1`, [runId]); await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: runId as never, kind: 'run.ended', source: 'kernel', trust: 'trusted', payload: { state: 'paused_budget', usage: zero } }] as never); return this.pauseBudget(threadId, runId, gate?.why ?? 'budget', gate?.shared ? { scope: gate.scope ?? 'global', scopeId: gate.scopeId ?? 'global', window: gate.window ?? 'month' } : false); }
+    if (gate || (policy.maxUsd !== null && (thread.spent as CostTotals).usd >= policy.maxUsd)) { await this.pool.query(`UPDATE runs SET state='paused_budget',ended_at=now() WHERE id=$1`, [runId]); await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: runId as never, kind: 'run.ended', source: 'kernel', trust: 'trusted', payload: { state: 'paused_budget', usage: zero } }] as never); await this.notifyAfterRun(threadId, runId, 'paused_budget'); return this.pauseBudget(threadId, runId, gate?.why ?? 'budget', gate?.shared ? { scope: gate.scope ?? 'global', scopeId: gate.scopeId ?? 'global', window: gate.window ?? 'month' } : false); }
     let prepared: PreparedSecrets;
     try { prepared = await this.deps.vault?.prepare(threadId) ?? { env: {}, grants: [] }; } catch (err) { return this.failStart(threadId, runId, err); }
     if (policy.maxUsd !== null) {
@@ -281,7 +281,7 @@ export class ThreadRunner {
     const base = await this.project(thread);
     const project = base && place.baseBranch ? { ...base, repo: { ...(base.repo as Row), baseBranch: place.baseBranch } } : base;
     const tokenService = adapter.manifest.capabilities?.mcp ? getRunTokenService() : null;
-    const runToken = tokenService?.issue(runId, threadId);
+    const runToken = tokenService?.issue(runId, threadId, String(thread.owner_id ?? '') || undefined);
     const pooled = this.pooled(thread, place);
     let machine: { containerId: string; repairPrompt?: string | null } = { containerId: '' };
     try { machine = await this.machineFor(thread, project, runToken ? { FLOTILLA_MCP_TOKEN: runToken.token } : {}, place); } catch (err) { tokenService?.endRun(runId); return this.failStart(threadId, runId, err); }
@@ -392,6 +392,11 @@ export class ThreadRunner {
       SELECT DISTINCT thread_id FROM items`);
     for (const r of rows.rows) this.kick(r.thread_id as string);
   }
+  private async notifyAfterRun(threadId: string, runId: string, state: string): Promise<void> {
+    const thread = await this.thread(threadId); if (!thread) return;
+    const project = await this.project(thread);
+    for (const hook of afterRunHooks) await hook({ thread, project, runId, state, containerId: '', driver: this.deps.driver }).catch(() => undefined);
+  }
   private async failStart(threadId: string, runId: string, err: unknown): Promise<never> {
     // A start failure must not discard user input. Anything this run claimed becomes pending again;
     // unclaimed queued messages stay pending and user-cancelled rows remain cancelled.
@@ -399,6 +404,7 @@ export class ThreadRunner {
     await this.pool.query('DELETE FROM budget_holds WHERE run_id=$1', [runId]);
     await this.pool.query(`UPDATE runs SET state='failed',ended_at=now() WHERE id=$1`, [runId]);
     await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: runId as never, kind: 'run.ended', source: 'kernel', trust: 'trusted', payload: { state: 'failed', usage: zero } }] as never);
+    await this.notifyAfterRun(threadId, runId, 'failed');
     throw err;
   }
   private async pauseBudget(threadId: string, runId: string, why: string, shared: boolean | SharedBudgetGate = false): Promise<void> {

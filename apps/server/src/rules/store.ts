@@ -78,6 +78,7 @@ export class RulesStore {
     const [r] = await this.q('SELECT scope,subject_id FROM rules_memory WHERE id=$1', [id]);
     if (!r || (r.scope === 'user' && r.subject_id !== userId)) throw new ApiFailure('NotFound', 'memory not found');
     if (r.scope === 'org') await this.admin(userId);
+    if (r.scope === 'captain') await this.ownedThread(userId, r.subject_id);
     await this.q('DELETE FROM rules_memory WHERE id=$1', [id]);
   }
 
@@ -86,7 +87,7 @@ export class RulesStore {
     const owner = thread.owner_id as string;
     const instructions = [{ scope: 'org' as const, text: (await this.instructions('org', ORG)).text }, { scope: 'user' as const, text: (await this.instructions('user', owner)).text }, ...(project ? [{ scope: 'project' as const, text: (await this.instructions('project', project.id)).text }] : [])];
     const touched = (await this.q(`SELECT payload->'input' AS input FROM events WHERE thread_id=$1 AND kind='agent.tool_call'`, [thread.id])).flatMap((r) => paths(r.input));
-    const memory = (await this.experiments(owner)).effective.memory ? (await this.memory(owner)).map((m) => m.text).reverse() : [];
+    const memory = (await this.experiments(owner)).effective.memory ? (await this.q(`SELECT * FROM rules_memory rm WHERE ((scope='user' AND subject_id=$1) OR (scope='org' AND subject_id=$2)) AND rm.origin='human' ORDER BY created_at DESC LIMIT ${MAX_MEMORY}`, [owner, ORG])).map((m) => m.text).reverse() : [];
     const bundle = buildBundle({ instructions, repo, touched, memory, maxTokens: this.maxTokens });
     const breakdown = { layers: bundle.layers.map(({ text: _t, ...l }) => l), ignored: bundle.ignored, budget: bundle.budget };
     await this.q(`INSERT INTO rules_context (thread_id,run_id,breakdown) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, [thread.id, runId, JSON.stringify(breakdown)]);
