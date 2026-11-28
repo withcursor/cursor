@@ -253,18 +253,21 @@ impl FlotillaClient {
         &self,
         title: &str,
         prompt: &str,
-        adapter: &str,
-        model: &str,
+        engine: Option<&flotilla_protocol::ModelPickerItem>,
         effort: &str,
         access: &str,
-        connection_id: &str,
     ) -> Result<flotilla_protocol::Thread, ClientError> {
         let value = self.post_json(
             "/api/v1/threads",
             &serde_json::json!({
                 "title":title,
                 "prompt":prompt,
-                "engine":{"adapter":adapter,"model":model,"effort":effort,"connectionId":connection_id},
+                "engine":{
+                    "adapter":engine.map(|x|x.adapter.as_str()).unwrap_or("fake"),
+                    "model":engine.map(|x|x.model.as_str()).unwrap_or("fake-small"),
+                    "effort":effort,
+                    "connectionId":engine.map(|x|x.connection_id.as_str()).unwrap_or("free")
+                },
                 "access":access
             }),
         )?;

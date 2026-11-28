@@ -11,8 +11,9 @@ use gpui::{
 };
 
 use logic::{
-    Notifier, approval_actions, default_session_file, insecure_remote_http,
-    load_connection_credentials, parse_composer, save_connection_credentials, window_title,
+    Notifier, PaletteCommand, approval_actions, default_session_file, insecure_remote_http,
+    load_connection_credentials, palette_match, parse_composer, save_connection_credentials,
+    window_title,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -574,44 +575,6 @@ pub fn connect_screen(expired: bool) -> Div {
         .child(button("Connect"))
 }
 
-pub fn palette_screen(cx: &mut Context<ShellView>) -> Div {
-    let row = |id: &'static str, label: &'static str, route: Route, cx: &mut Context<ShellView>| {
-        div()
-            .id(id)
-            .px_2()
-            .py_1()
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.model.route = route;
-                cx.notify();
-            }))
-            .child(text(label, tokens::TEXT_1))
-    };
-    card()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .m_4()
-        .w(px(520.0))
-        .child(title("Command palette"))
-        .child(muted(
-            "⌘K opens this palette · type-to-search is not yet implemented",
-        ))
-        .child(row("palette-new", "New thread", Route::NewThread, cx))
-        .child(row("palette-inbox", "Open inbox", Route::Inbox, cx))
-        .child(row(
-            "palette-computer",
-            "Take computer",
-            Route::Computer,
-            cx,
-        ))
-        .child(row(
-            "palette-settings",
-            "Open settings",
-            Route::Settings,
-            cx,
-        ))
-}
-
 pub fn settings_screen() -> Div {
     card()
         .flex()
@@ -836,6 +799,9 @@ pub struct ShellView {
     composer_model: usize,
     composer_images: usize,
     composer_error: Option<String>,
+    palette_focus: FocusHandle,
+    palette_input: String,
+    context_visible: bool,
     last_needs_count: usize,
     notifier: Notifier,
     server_focus: FocusHandle,
@@ -872,6 +838,9 @@ impl ShellView {
             composer_model: 0,
             composer_images: 0,
             composer_error: None,
+            palette_focus: cx.focus_handle(),
+            palette_input: String::new(),
+            context_visible: true,
             last_needs_count: 0,
             notifier: Notifier::default(),
             server_focus: cx.focus_handle(),
@@ -1081,6 +1050,98 @@ impl ShellView {
             })
             .detach();
         }
+    }
+
+    fn run_palette_command(&mut self, command: PaletteCommand, cx: &mut Context<Self>) {
+        match command {
+            PaletteCommand::NewThread => self.model.route = Route::NewThread,
+            PaletteCommand::OpenInbox => self.model.route = Route::Inbox,
+            PaletteCommand::ToggleContextPane => self.context_visible = !self.context_visible,
+            PaletteCommand::OpenSettings => self.model.route = Route::Settings,
+            PaletteCommand::TakeComputer => self.model.route = Route::Computer,
+        }
+        if command != PaletteCommand::ToggleContextPane {
+            self.palette_input.clear();
+        }
+        cx.notify();
+    }
+
+    fn palette_view(&self, cx: &mut Context<Self>) -> Div {
+        let commands = palette_match(&self.palette_input);
+        let input = div()
+            .id("palette-input")
+            .role(gpui::accesskit::Role::TextInput)
+            .aria_label("Command palette search")
+            .track_focus(&self.palette_focus)
+            .px_2()
+            .py_2()
+            .rounded(px(8.0))
+            .bg(rgb(tokens::BG_APP))
+            .on_click(cx.listener(|this, _, window, cx| {
+                let focus = this.palette_focus.clone();
+                window.focus(&focus, cx);
+                cx.notify();
+            }))
+            .on_key_down(
+                cx.listener(|this, event: &gpui::KeyDownEvent, _window, cx| {
+                    let key = event.keystroke.key.as_str();
+                    if key == "backspace" {
+                        this.palette_input.pop();
+                    } else if key == "enter" {
+                        if let Some(command) = palette_match(&this.palette_input).first().cloned() {
+                            this.run_palette_command(command, cx);
+                        }
+                    } else if let Some(text) = event.keystroke.key_char.as_ref()
+                        && !event.keystroke.modifiers.control
+                        && !event.keystroke.modifiers.platform
+                    {
+                        this.palette_input.push_str(text);
+                    }
+                    cx.notify();
+                }),
+            )
+            .text_color(rgb(if self.palette_input.is_empty() {
+                tokens::TEXT_3
+            } else {
+                tokens::TEXT_1
+            }))
+            .child(if self.palette_input.is_empty() {
+                SharedString::from("Type a command…")
+            } else {
+                SharedString::from(self.palette_input.clone())
+            });
+        let mut rows = div().flex().flex_col().gap_1();
+        for (index, command) in commands.iter().enumerate() {
+            let label = match command {
+                PaletteCommand::NewThread => "New thread",
+                PaletteCommand::OpenInbox => "Open inbox",
+                PaletteCommand::ToggleContextPane => "Toggle context pane",
+                PaletteCommand::OpenSettings => "Open settings",
+                PaletteCommand::TakeComputer => "Take computer",
+            };
+            let command = command.clone();
+            rows = rows.child(
+                div()
+                    .id(format!("palette-command-{index}"))
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label(label)
+                    .px_2()
+                    .py_1()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.run_palette_command(command.clone(), cx);
+                    }))
+                    .child(text(label, tokens::TEXT_1)),
+            );
+        }
+        card()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .m_4()
+            .w(px(520.0))
+            .child(title("Command palette"))
+            .child(input)
+            .child(rows)
     }
 
     fn interactive_composer(&self, cx: &mut Context<Self>) -> Div {
@@ -1310,17 +1371,9 @@ impl ShellView {
                                 .create_thread(
                                     &prompt,
                                     &input,
-                                    selected_model
-                                        .as_ref()
-                                        .map(|x| x.adapter.as_str())
-                                        .unwrap_or("fake"),
-                                    &draft.model,
+                                    selected_model.as_ref(),
                                     &draft.effort,
                                     &draft.access,
-                                    selected_model
-                                        .as_ref()
-                                        .map(|x| x.connection_id.as_str())
-                                        .unwrap_or("free"),
                                 )
                                 .map(Some)
                         } else {
@@ -1400,11 +1453,13 @@ impl ShellView {
                     ))
                     .child(div().p_4().child(self.interactive_composer(cx))),
             )
-            .child(context_pane(
-                &self.state,
-                self.model.selected_captain_id.as_deref(),
-                cx,
-            ))
+            .when(self.context_visible, |x| {
+                x.child(context_pane(
+                    &self.state,
+                    self.model.selected_captain_id.as_deref(),
+                    cx,
+                ))
+            })
     }
 
     fn focus_for(&self, field: ConnectField) -> &FocusHandle {
@@ -1665,6 +1720,8 @@ impl Render for ShellView {
         if !matches!(self.model.route, Route::Connect | Route::SessionExpired) {
             let focus = if matches!(self.model.route, Route::NewThread | Route::Thread) {
                 self.composer_focus.clone()
+            } else if self.model.route == Route::Palette {
+                self.palette_focus.clone()
             } else {
                 self.shell_focus.clone()
             };
@@ -1686,7 +1743,7 @@ impl Render for ShellView {
             Route::Thread => self.thread_workspace_view(cx),
             Route::Computer => computer_screen(&self.state, false, cx),
             Route::Settings => settings_screen(),
-            Route::Palette => palette_screen(cx),
+            Route::Palette => self.palette_view(cx),
             Route::NewThread => self.start_view(cx),
             Route::Approval => approval_screen(&self.state, &self.model, cx),
             Route::Diffs => diffs_screen(),
@@ -1701,7 +1758,9 @@ impl Render for ShellView {
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 let shortcut =
                     event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
-                if this.composer_focus.is_focused(window) && !shortcut {
+                if (this.composer_focus.is_focused(window) || this.palette_focus.is_focused(window))
+                    && !shortcut
+                {
                     return;
                 }
                 if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
