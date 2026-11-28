@@ -11,8 +11,8 @@ use gpui::{
 };
 
 use logic::{
-    default_session_file, insecure_remote_http, load_connection_credentials, parse_composer,
-    save_connection_credentials,
+    Notifier, approval_actions, default_session_file, insecure_remote_http,
+    load_connection_credentials, parse_composer, save_connection_credentials, window_title,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +24,7 @@ pub enum Route {
     Thread,
     Computer,
     Settings,
+    Palette,
     NewThread,
     Approval,
     Diffs,
@@ -69,7 +70,7 @@ pub fn keypress(mut model: ShellModel, key: &str) -> ShellModel {
         }
         "g i" => model.route = Route::Inbox,
         "cmd+n" => model.route = Route::NewThread,
-        "cmd+k" => model.route = Route::Settings,
+        "cmd+k" => model.route = Route::Palette,
         _ => model.pending_g = false,
     }
     model
@@ -383,9 +384,12 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<D
     ))
 }
 
-pub fn transcript_screen(state: &AppState) -> Div {
+pub fn transcript_screen(state: &AppState, selected_thread_id: Option<&str>) -> Div {
     let mut body = div().flex().flex_col().gap_3().p_4();
-    if let Some(events) = state.events.values().next() {
+    let events = selected_thread_id
+        .and_then(|id| state.events.get(id))
+        .or_else(|| state.events.values().next());
+    if let Some(events) = events {
         body = body
             .child(text("▸ Worked for 4s · 3 tools", tokens::TEXT_2))
             .child(muted(
@@ -462,8 +466,8 @@ pub fn composer(approval: bool) -> Div {
         )
 }
 
-pub fn computer_screen(taken_over: bool) -> Div {
-    div()
+pub fn computer_screen(state: &AppState, taken_over: bool, cx: &mut Context<ShellView>) -> Div {
+    let mut body = div()
         .flex()
         .flex_col()
         .gap_3()
@@ -473,14 +477,30 @@ pub fn computer_screen(taken_over: bool) -> Div {
                 .flex()
                 .justify_between()
                 .child(title("Computer · Web"))
-                .child(button(if taken_over { "I'm done" } else { "Take over" })),
+                .child(
+                    button(if taken_over { "I'm done" } else { "Take over" })
+                        .id("computer-takeover")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.model.route = if taken_over {
+                                Route::Computer
+                            } else {
+                                Route::Takeover
+                            };
+                            cx.notify();
+                        })),
+                ),
         )
         .child(card().h(px(420.0)).child(muted(
             "frame (1280x800 scaled to fit; input mapped in native coordinates)",
-        )))
-        .child(muted(
-            "Native browser dialogs are not shown. Credentials are never shown to the agent.",
-        ))
+        )));
+    if !state.input_requests.is_empty() {
+        body = body.child(needs_bar(
+            "Credential needed — type it locally; it is never shown to the agent",
+        ));
+    }
+    body.child(muted(
+        "Native browser dialogs are not shown. Credentials are never shown to the agent.",
+    ))
 }
 
 pub fn diffs_screen() -> Div {
@@ -551,6 +571,44 @@ pub fn connect_screen(expired: bool) -> Div {
         .child(button("Connect"))
 }
 
+pub fn palette_screen(cx: &mut Context<ShellView>) -> Div {
+    let row = |id: &'static str, label: &'static str, route: Route, cx: &mut Context<ShellView>| {
+        div()
+            .id(id)
+            .px_2()
+            .py_1()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.model.route = route;
+                cx.notify();
+            }))
+            .child(text(label, tokens::TEXT_1))
+    };
+    card()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .m_4()
+        .w(px(520.0))
+        .child(title("Command palette"))
+        .child(muted(
+            "⌘K opens this palette · type-to-search is not yet implemented",
+        ))
+        .child(row("palette-new", "New thread", Route::NewThread, cx))
+        .child(row("palette-inbox", "Open inbox", Route::Inbox, cx))
+        .child(row(
+            "palette-computer",
+            "Take computer",
+            Route::Computer,
+            cx,
+        ))
+        .child(row(
+            "palette-settings",
+            "Open settings",
+            Route::Settings,
+            cx,
+        ))
+}
+
 pub fn settings_screen() -> Div {
     card()
         .flex()
@@ -559,7 +617,7 @@ pub fn settings_screen() -> Div {
         .m_4()
         .child(title("Settings"))
         .child(muted(
-            "Appearance · density · keyboard shortcuts · connection",
+            "Appearance: dark · density: comfortable/compact planned · shortcuts: ⌘N new, ⌘K palette, j/k move, Enter open, a act, x dismiss",
         ))
 }
 
@@ -586,33 +644,51 @@ pub fn prs_screen() -> Div {
         .child(muted("Owned by the thread; read-only summary"))
 }
 
-pub fn approval_screen(state: &AppState, model: &ShellModel) -> Div {
+pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<ShellView>) -> Div {
     let approval = model
         .selected_approval_id
         .as_ref()
         .and_then(|id| state.approvals.get(id))
         .or_else(|| state.approvals.values().next());
     if let Some(approval) = approval {
-        let options = approval
-            .options
-            .iter()
-            .map(|x| format!("[{}]", x.label))
-            .collect::<Vec<_>>()
-            .join(" ");
-        card()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .m_4()
+        let mut options = div().flex().gap_2().flex_wrap();
+        let allowed = approval_actions(approval);
+        for (position, option) in approval.options.iter().enumerate() {
+            let lower = option.label.to_ascii_lowercase();
+            if lower.contains("always")
+                && !allowed.contains(&logic::ApprovalDecision::AlwaysProject)
+            {
+                continue;
+            }
+            let approval_id = approval.id.clone();
+            let option_id = option.id.clone();
+            options = options.child(
+                div()
+                    .id(format!("approval-option-{position}"))
+                    .px_2()
+                    .py_1()
+                    .rounded(px(4.0))
+                    .bg(rgb(tokens::BG_RAISED))
+                    .border_1()
+                    .border_color(rgb(tokens::LINE))
+                    .text_color(rgb(tokens::TEXT_1))
+                    .child(format!("{} {}", position + 1, option.label))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
+                    })),
+            );
+        }
+        card().flex().flex_col().gap_2().m_4()
             .child(needs_bar(approval.question.clone()))
-            .child(muted(format!("in {}", approval.thread_id)))
-            .child(text(options, tokens::TEXT_1))
+            .child(muted(format!("in {} · kind {}", approval.thread_id, approval.kind)))
+            .child(options)
+            .child(muted("Keyboard: press the option number. Sensitive sign-in actions are never offered as saved rules."))
     } else {
         div().p_4().child(composer(true))
     }
 }
 
-pub fn budget_screen(state: &AppState, model: &ShellModel) -> Div {
+pub fn budget_screen(state: &AppState, model: &ShellModel, cx: &mut Context<ShellView>) -> Div {
     let thread = model
         .selected_thread_id
         .as_ref()
@@ -626,6 +702,48 @@ pub fn budget_screen(state: &AppState, model: &ShellModel) -> Div {
             ))
         })
         .unwrap_or((0.0, 0.0));
+    let mut actions = div().flex().gap_2();
+    let budget_approval = thread.and_then(|thread| {
+        state.approvals.values().find(|approval| {
+            approval.thread_id == thread.id && approval.kind == "budget" && approval.state == "open"
+        })
+    });
+    if let Some(approval) = budget_approval {
+        for (position, option) in approval.options.iter().enumerate() {
+            let approval_id = approval.id.clone();
+            let option_id = option.id.clone();
+            actions = actions.child(
+                div()
+                    .id(format!("budget-action-{position}"))
+                    .px_2()
+                    .py_1()
+                    .rounded(px(4.0))
+                    .bg(rgb(tokens::BG_RAISED))
+                    .border_1()
+                    .border_color(rgb(tokens::LINE))
+                    .text_color(rgb(tokens::TEXT_1))
+                    .child(option.label.clone())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if option_id == "raise" {
+                            this.answer_approval_value(
+                                approval_id.clone(),
+                                option_id.clone(),
+                                if cap <= 0.0 {
+                                    1_000_000.0
+                                } else {
+                                    (cap * 2_000_000.0).round()
+                                },
+                                cx,
+                            );
+                        } else {
+                            this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
+                        }
+                    })),
+            );
+        }
+    } else {
+        actions = actions.child(muted("No open budget decision"));
+    }
     card()
         .flex()
         .flex_col()
@@ -634,15 +752,56 @@ pub fn budget_screen(state: &AppState, model: &ShellModel) -> Div {
         .child(title("Budget"))
         .child(muted(format!("${used:.2} of ${cap:.2} spent")))
         .child(meter(used, cap))
-        .child(muted("[Raise cap…] [Stop thread]"))
+        .child(actions)
+        .child(muted(
+            "The cap is a hard stop: the composer refuses further work until it is raised.",
+        ))
 }
 
-fn context_pane(state: &AppState, selected_captain_id: Option<&str>) -> Div {
+fn context_pane(
+    state: &AppState,
+    selected_captain_id: Option<&str>,
+    cx: &mut Context<ShellView>,
+) -> Div {
     div()
         .w(px(360.0))
         .h_full()
         .bg(rgb(tokens::BG_PANEL))
         .border_color(rgb(tokens::LINE))
+        .child(
+            div()
+                .flex()
+                .gap_2()
+                .p_2()
+                .child(div().id("tab-overview").child(muted("Overview")))
+                .child(
+                    div()
+                        .id("tab-diffs")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.model.route = Route::Diffs;
+                            cx.notify();
+                        }))
+                        .child(muted("Diffs")),
+                )
+                .child(
+                    div()
+                        .id("tab-files")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.model.route = Route::Files;
+                            cx.notify();
+                        }))
+                        .child(muted("Files")),
+                )
+                .child(
+                    div()
+                        .id("tab-prs")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.model.route = Route::Prs;
+                            cx.notify();
+                        }))
+                        .child(muted("PRs")),
+                ),
+        )
         .child(captain_screen(state, selected_captain_id))
 }
 
@@ -671,6 +830,8 @@ pub struct ShellView {
     composer_effort: usize,
     composer_images: usize,
     composer_error: Option<String>,
+    last_needs_count: usize,
+    notifier: Notifier,
     server_focus: FocusHandle,
     email_focus: FocusHandle,
     password_focus: FocusHandle,
@@ -704,6 +865,8 @@ impl ShellView {
             composer_effort: 1,
             composer_images: 0,
             composer_error: None,
+            last_needs_count: 0,
+            notifier: Notifier::default(),
             server_focus: cx.focus_handle(),
             email_focus: cx.focus_handle(),
             password_focus: cx.focus_handle(),
@@ -832,10 +995,91 @@ impl ShellView {
         .detach();
     }
 
+    fn answer_approval_direct(
+        &mut self,
+        approval_id: String,
+        option_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(client) = self.client.clone() else {
+            if let Some(approval) = self.state.approvals.get_mut(&approval_id) {
+                approval.state = format!("answered:{option_id}");
+            }
+            cx.notify();
+            return;
+        };
+        let state_approval_id = approval_id.clone();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { client.answer_approval(&approval_id, &option_id) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if result.is_ok()
+                    && let Some(approval) = this.state.approvals.get_mut(&state_approval_id)
+                {
+                    approval.state = "answered".into();
+                    this.model.route = Route::Inbox;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn answer_approval_value(
+        &mut self,
+        approval_id: String,
+        option_id: String,
+        value: f64,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(client) = self.client.clone() {
+            let state_approval_id = approval_id.clone();
+            let thread_id = self
+                .state
+                .approvals
+                .get(&approval_id)
+                .map(|approval| approval.thread_id.clone());
+            cx.spawn(async move |this, cx| {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let answer =
+                            client.answer_approval_with_value(&approval_id, &option_id, value);
+                        let refreshed = if answer.is_ok() {
+                            thread_id.and_then(|id| client.thread(&id).ok())
+                        } else {
+                            None
+                        };
+                        (answer, refreshed)
+                    })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    match result {
+                        (Ok(_), refreshed) => {
+                            if let Some(approval) = this.state.approvals.get_mut(&state_approval_id)
+                            {
+                                approval.state = "answered".into();
+                            }
+                            if let Some(thread) = refreshed {
+                                this.state.threads.insert(thread.id.clone(), thread);
+                            }
+                            this.model.route = Route::Inbox;
+                        }
+                        (Err(error), _) => this.composer_error = Some(error.to_string()),
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+    }
+
     fn interactive_composer(&self, cx: &mut Context<Self>) -> Div {
         let draft = parse_composer(&self.composer_input);
         let access = ["cloud", "local", "isolated"][self.composer_access];
-        let effort = ["low", "med", "high"][self.composer_effort];
+        let effort = ["low", "medium", "high"][self.composer_effort];
         let input = div()
             .id("composer-input")
             .track_focus(&self.composer_focus)
@@ -974,7 +1218,7 @@ impl ShellView {
         if self.composer_plan {
             draft.plan = true;
         }
-        draft.effort = ["low", "med", "high"][self.composer_effort].into();
+        draft.effort = ["low", "medium", "high"][self.composer_effort].into();
         draft.access = ["cloud", "local", "isolated"][self.composer_access].into();
         if draft.text.trim().is_empty() && draft.command.is_none() {
             return;
@@ -993,6 +1237,20 @@ impl ShellView {
         }
         self.composer_images = 0;
         self.composer_error = None;
+        let budget_hit = self
+            .model
+            .selected_thread_id
+            .as_ref()
+            .and_then(|id| self.state.threads.get(id))
+            .and_then(|thread| Some((thread.spent.as_ref()?.usd, thread.budget.as_ref()?.max_usd?)))
+            .is_some_and(|(spent, cap)| spent >= cap);
+        if budget_hit && self.model.route == Route::Thread {
+            self.composer_error =
+                Some("Budget cap reached; raise the cap or stop the thread".into());
+            self.composer_input = raw_input;
+            cx.notify();
+            return;
+        }
         if let Some(client) = self.client.clone() {
             let route = self.model.route;
             let selected = if route == Route::Captain {
@@ -1086,12 +1344,16 @@ impl ShellView {
                     .flex()
                     .flex_col()
                     .flex_1()
-                    .child(transcript_screen(&self.state))
+                    .child(transcript_screen(
+                        &self.state,
+                        self.model.selected_thread_id.as_deref(),
+                    ))
                     .child(div().p_4().child(self.interactive_composer(cx))),
             )
             .child(context_pane(
                 &self.state,
                 self.model.selected_captain_id.as_deref(),
+                cx,
             ))
     }
 
@@ -1326,7 +1588,24 @@ pub fn load_snapshot(client: &mut FlotillaClient) -> Result<AppState, ClientErro
 impl Render for ShellView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.load_startup_snapshot(cx);
-        self.model.focus_count = needs_you(&self.state).len().max(1);
+        let needs_count = needs_you(&self.state).len();
+        window.set_window_title(&window_title(needs_count));
+        if needs_count > self.last_needs_count {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|x| x.as_millis() as u64)
+                .unwrap_or(0);
+            if self.notifier.notify("Flotilla needs you", now) {
+                cx.show_system_notification(gpui::SystemNotification {
+                    tag: "flotilla-needs-you".into(),
+                    title: "Flotilla needs you".into(),
+                    body: format!("{needs_count} item(s) need attention").into(),
+                    actions: vec![],
+                });
+            }
+        }
+        self.last_needs_count = needs_count;
+        self.model.focus_count = needs_count.max(1);
         if self.model.focus >= self.model.focus_count {
             self.model.focus = self.model.focus_count - 1;
         }
@@ -1352,27 +1631,52 @@ impl Render for ShellView {
             Route::Inbox => inbox_screen(&self.state, self.model.focus, cx),
             Route::Captain => self.thread_workspace_view(cx),
             Route::Thread => self.thread_workspace_view(cx),
-            Route::Computer => computer_screen(false),
+            Route::Computer => computer_screen(&self.state, false, cx),
             Route::Settings => settings_screen(),
+            Route::Palette => palette_screen(cx),
             Route::NewThread => self.start_view(cx),
-            Route::Approval => approval_screen(&self.state, &self.model),
+            Route::Approval => approval_screen(&self.state, &self.model, cx),
             Route::Diffs => diffs_screen(),
             Route::Files => files_screen(),
             Route::Prs => prs_screen(),
-            Route::Budget => budget_screen(&self.state, &self.model),
-            Route::Takeover => computer_screen(true),
+            Route::Budget => budget_screen(&self.state, &self.model, cx),
+            Route::Takeover => computer_screen(&self.state, true, cx),
         };
         div()
             .id("shell-root")
             .track_focus(&self.shell_focus)
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
-                if this.composer_focus.is_focused(window) {
+                let shortcut =
+                    event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                if this.composer_focus.is_focused(window) && !shortcut {
                     return;
                 }
                 if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
                     return;
                 }
                 let key = event.keystroke.key.as_str();
+                if this.model.route == Route::Approval
+                    && let Ok(index) = key.parse::<usize>()
+                    && index > 0
+                {
+                    let approval_id = this
+                        .model
+                        .selected_approval_id
+                        .clone()
+                        .or_else(|| this.state.approvals.keys().next().cloned());
+                    if let Some(approval_id) = approval_id
+                        && let Some(option) = this
+                            .state
+                            .approvals
+                            .get(&approval_id)
+                            .and_then(|approval| approval.options.get(index - 1))
+                            .cloned()
+                    {
+                        this.answer_approval_direct(approval_id, option.id, cx);
+                        cx.notify();
+                    }
+                    return;
+                }
                 let command_key =
                     event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
                 let command = match (command_key, key) {

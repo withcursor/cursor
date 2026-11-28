@@ -96,6 +96,7 @@ fn route_from_env() -> Option<flotilla_screens::Route> {
         Some("computer") => Some(flotilla_screens::Route::Computer),
         Some("takeover") => Some(flotilla_screens::Route::Takeover),
         Some("settings") => Some(flotilla_screens::Route::Settings),
+        Some("palette") => Some(flotilla_screens::Route::Palette),
         Some("start") | Some("new") => Some(flotilla_screens::Route::NewThread),
         Some("approval") => Some(flotilla_screens::Route::Approval),
         Some("diffs") => Some(flotilla_screens::Route::Diffs),

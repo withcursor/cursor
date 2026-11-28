@@ -226,6 +226,23 @@ impl FlotillaClient {
         )
     }
 
+    pub fn answer_approval_with_value(
+        &self,
+        approval_id: &str,
+        option_id: &str,
+        value: f64,
+    ) -> Result<serde_json::Value, ClientError> {
+        self.post_json(
+            &format!("/api/v1/approvals/{approval_id}/answer"),
+            &serde_json::json!({"optionId":option_id,"value":value}),
+        )
+    }
+
+    pub fn thread(&self, thread_id: &str) -> Result<flotilla_protocol::Thread, ClientError> {
+        serde_json::from_value(self.get_json(&format!("/api/v1/threads/{thread_id}"))?)
+            .map_err(|e| ClientError::Json(e.to_string()))
+    }
+
     pub fn create_thread(
         &self,
         title: &str,
@@ -239,7 +256,7 @@ impl FlotillaClient {
             &serde_json::json!({
                 "title":title,
                 "prompt":prompt,
-                "engine":{"adapter":"claude-code","model":model,"effort":effort},
+                "engine":{"adapter":"fake","model":model,"effort":effort},
                 "access":access
             }),
         )?;
