@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { lookup as dnsLookup } from 'node:dns';
-import { lookup } from 'node:dns/promises';
+import { lookup as lookupMany } from 'node:dns/promises';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
@@ -106,7 +106,7 @@ export function privateIp(ip: string): boolean {
 }
 
 /** SSRF-safe default gate: public http(s) only, no private/link-local DNS results. Redirects are not followed by the default fetcher. */
-export function createHttpGate(resolve: (host: string) => Promise<string[]> = async (host) => (await lookup(host, { all: true })).map((x) => x.address)): FetchGate {
+export function createHttpGate(resolve: (host: string) => Promise<string[]> = async (host) => (await lookupMany(host, { all: true })).map((x) => x.address)): FetchGate {
   return { async assertAllowed(raw) {
     const u = new URL(raw);
     if (!['http:', 'https:'].includes(u.protocol)) throw new Error('unsupported url scheme');
@@ -125,16 +125,16 @@ export function probePublicUrl(raw: string, method = 'GET'): Promise<{ status: n
     try { u = new URL(raw); } catch { reject(new Error('invalid url')); return; }
     if (!['http:', 'https:'].includes(u.protocol)) { reject(new Error('unsupported url scheme')); return; }
     if (u.username || u.password) { reject(new Error('url credentials refused')); return; }
-    const lookupPinned: typeof dnsLookup = ((hostname: string, options: unknown, callback: (err: NodeJS.ErrnoException | null, address: string, family: number) => void) => {
-      dnsLookup(hostname, { ...(options as object), all: true } as never, (err, addresses) => {
-        if (err) { callback(err, '', 0); return; }
-        const good = (addresses as unknown as Array<{ address: string; family: number }>).find((x) => !privateIp(x.address));
-        if (!good) callback(new Error('private destination refused') as NodeJS.ErrnoException, '', 0);
-        else callback(null, good.address, good.family);
-      });
-    }) as typeof dnsLookup;
-    const req = (u.protocol === 'https:' ? httpsRequest : httpRequest)(u, { method, lookup: lookupPinned }, (res) => {
-      res.resume(); res.on('end', () => resolve({ status: res.statusCode ?? 0 }));
+    const lookupPinned = (hostname: string, options: { all?: boolean }, callback: (err: NodeJS.ErrnoException | null, address?: unknown, family?: number) => void) => {
+      void lookupMany(hostname, { all: true }).then((addresses) => {
+        const good = addresses.filter((x) => !privateIp(x.address));
+        if (!good.length) callback(new Error('private destination refused') as NodeJS.ErrnoException, '', 0);
+        else if (options.all) callback(null, good);
+        else callback(null, good[0].address, good[0].family);
+      }, (err) => callback(err as NodeJS.ErrnoException, '', 0));
+    };
+    const req = (u.protocol === 'https:' ? httpsRequest : httpRequest)(u, { method, lookup: lookupPinned as typeof dnsLookup }, (res) => {
+      const status = res.statusCode ?? 0; res.destroy(); resolve({ status });
     });
     req.on('error', reject); req.end();
   });
