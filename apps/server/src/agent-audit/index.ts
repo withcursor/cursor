@@ -11,8 +11,8 @@ export class AgentAuditService {
     await this.deps.pool.query('INSERT INTO agent_audit (user_id,thread_id,run_id,tool,target,classification,decision,approval_id,detail) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [input.userId ?? null, input.threadId ?? null, input.runId ?? null, input.tool, cleanTarget(input.target), input.classification, input.decision, input.approvalId ?? null, JSON.stringify(scrub(input.detail ?? {}, this.depsSecrets()) as unknown)]);
   }
   private depsSecrets(): Record<string,string> { return {}; }
-  async list(userId: string, opts: { threadId?: string; limit?: number } = {}): Promise<AuditEntry[]> {
-    const rows = await this.deps.pool.query(`SELECT id,at,user_id as "userId",thread_id as "threadId",run_id as "runId",tool,target,classification,decision,approval_id as "approvalId",detail FROM agent_audit WHERE user_id=$1 AND ($2::text IS NULL OR thread_id=$2) ORDER BY at DESC LIMIT $3`, [userId, opts.threadId ?? null, Math.min(opts.limit ?? 100, 500)]);
-    return rows.rows as never as AuditEntry[];
+  async list(userId: string, opts: { threadId?: string; limit?: number; beforeId?: number } = {}): Promise<AuditEntry[]> {
+    const rows = await this.deps.pool.query(`SELECT id,at,user_id as "userId",thread_id as "threadId",run_id as "runId",tool,target,classification,decision,approval_id as "approvalId",detail FROM agent_audit WHERE user_id=$1 AND ($2::text IS NULL OR thread_id=$2) AND ($4::int IS NULL OR id<$4) ORDER BY id DESC LIMIT $3`, [userId, opts.threadId ?? null, Math.min(opts.limit ?? 100, 500), opts.beforeId ?? null]);
+    return (rows.rows as never as AuditEntry[]).map((x) => ({ ...x, target: cleanTarget(x.target), detail: scrub(x.detail ?? {}, {}) as unknown }));
   }
 }
