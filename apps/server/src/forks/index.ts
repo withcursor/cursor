@@ -2,7 +2,9 @@ import Docker from 'dockerode';
 import type { ProcessTransport } from '@flotilla/core/types';
 import { ApiFailure } from '../api-platform/types.js';
 import { defaultRunner } from '../routes/threads.route.js';
+import { scrub, scrubString } from '@flotilla/core/kernel/scrub';
 import { onBeforeRun, onPlacement, onThreadCommand, type RunPlacement, type ThreadRunner } from '../runner/runner.js';
+import { threadLifecycle } from '../thread-lifecycle/store.js';
 
 type Row = Record<string, any>;
 export type ForkKind = 'side' | 'fork' | 'fork-summary';
@@ -12,6 +14,7 @@ type CopyWorkspace = (sourceThreadId: string, childThreadId: string) => Promise<
 const validId = (id: string) => /^[A-Za-z0-9_-]+$/.test(id);
 const quotePassage = (text: string) => text.trim().split('\n').slice(0, 80).map((line) => `> ${line}`).join('\n');
 const clip = (text: string, n = 500) => text.replace(/\s+/g, ' ').trim().slice(0, n);
+const slug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'work';
 const forkRoot = (childId: string) => `/workspace/.flotilla-forks/${childId}`;
 export const forkCwd = (childId: string, hasRepo: boolean) => hasRepo ? `${forkRoot(childId)}/repo` : `${forkRoot(childId)}/workspace`;
 
@@ -22,19 +25,19 @@ export async function copyWorkspaceVolume(sourceThreadId: string, childThreadId:
   await docker.createVolume({ Name: dest, Labels: { 'flotilla.thread': childThreadId, 'flotilla.forked-from': sourceThreadId } }).catch(() => undefined);
   const container = await docker.createContainer({
     Image: process.env.FLOTILLA_THREAD_IMAGE ?? 'flotilla-thread:dev', User: 'node', Tty: false,
-    Cmd: ['sh', '-c', 'cd /source && tar -cf - . | tar -xf - -C /dest'],
+    Cmd: ['sh', '-c', 'cd /source && tar -cf - . | tar -xf - -C /workspace'],
     Labels: { 'flotilla.fork-copy': childThreadId },
     HostConfig: { NetworkMode: 'none', CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], PidsLimit: 64, Memory: 256 * 1024 * 1024, MemorySwap: 256 * 1024 * 1024, Mounts: [
       { Type: 'volume', Source: source, Target: '/source', ReadOnly: true },
-      { Type: 'volume', Source: dest, Target: '/dest', ReadOnly: false }
+      { Type: 'volume', Source: dest, Target: '/workspace', ReadOnly: false }
     ] }
   });
   try { await container.start(); const result = await container.wait(); if (result.StatusCode !== 0) throw new Error(`workspace copy exited ${result.StatusCode}`); }
   finally { await container.remove({ force: true }).catch(() => undefined); }
 }
 
-async function shell(transport: ProcessTransport, script: string): Promise<void> {
-  const h = transport.spawn(['sh', '-c', script], { cwd: '/', env: {} });
+async function shell(transport: ProcessTransport, script: string, env: Record<string, string> = {}): Promise<void> {
+  const h = transport.spawn(['sh', '-c', script], { cwd: '/', env });
   const out: string[] = []; const err: string[] = [];
   const [exit] = await Promise.all([h.exit, (async () => { for await (const x of h.stdout) out.push(x); })(), (async () => { for await (const x of h.stderr) err.push(x); })()]);
   if (exit.code !== 0) throw new Error(err.join('\n') || out.join('\n') || `workspace copy exited ${exit.code}`);
@@ -54,6 +57,11 @@ export class ForkStore {
         return { threadId: fork.id };
       })
     ];
+    threadLifecycle().onDelete(async (threadId) => {
+      const count = (await this.pool.query(`SELECT count(*)::int n FROM thread_forks WHERE parent_id=$1 AND machine='same'`, [threadId])).rows[0].n as number;
+      if (count) throw new ApiFailure('Conflict', 'delete the same-machine side chats before deleting their source thread');
+      return undefined;
+    });
     return () => offs.forEach((off) => off());
   }
 
@@ -61,15 +69,20 @@ export class ForkStore {
     if (!['side', 'fork', 'fork-summary'].includes(input.kind)) throw new ApiFailure('ValidationFailed', 'kind must be side, fork or fork-summary');
     if (input.passage !== undefined && typeof input.passage !== 'string') throw new ApiFailure('ValidationFailed', 'passage must be text');
     if (input.question !== undefined && typeof input.question !== 'string') throw new ApiFailure('ValidationFailed', 'question must be text');
-    const passage = input.passage?.trim() ? input.passage.trim().slice(0, 8000) : null;
-    const question = input.question?.trim() ? input.question.trim().slice(0, 4000) : null;
+    const rawPassage = input.passage?.trim() ? input.passage.trim().slice(0, 8000) : null;
+    const rawQuestion = input.question?.trim() ? input.question.trim().slice(0, 4000) : null;
+    const secrets = this.deps.runner.deps.secrets ?? {};
+    const passage = rawPassage ? scrubString(rawPassage, secrets) : null;
+    const question = rawQuestion ? scrubString(rawQuestion, secrets) : null;
     const parent = await this.deps.runner.assertOwner(parentId, userId);
     const sourceSession = input.kind === 'fork-summary' ? null : (await this.pool.query(`SELECT adapter_session_id FROM runs WHERE thread_id=$1 AND adapter_session_id IS NOT NULL ORDER BY ordinal DESC LIMIT 1`, [parentId])).rows[0]?.adapter_session_id as string | null ?? null;
     const fullCopy = input.kind !== 'fork-summary';
     const title = input.kind === 'side' ? `btw: ${(question ?? passage ?? 'side chat').slice(0, 60)}` : `Fork of ${parent.title}`;
-    const prompt = input.kind === 'fork-summary' ? `${await this.summary(parentId)}\n\nContinue from this summary.` : passage ? `${question ?? 'Continue from this selected passage.'}\n\nSelected passage:\n${quotePassage(passage)}` : question;
+    const prompt = input.kind === 'fork-summary' ? `${await this.summary(parentId)}\n\nContinue from this summary.` : rawPassage ? `${rawQuestion ?? 'Continue from this selected passage.'}\n\nSelected passage:\n${quotePassage(rawPassage)}` : rawQuestion;
     const child = await this.deps.runner.createThread({ ownerId: userId, parentId, projectId: parent.project_id as string | null, title, prompt: prompt ?? 'fork', engine: parent.engine as never, maxUsd: (parent.budget as { maxUsd: number | null } | null)?.maxUsd ?? null, draft: true });
     const childId = child.id as string;
+    const branch = await this.forkBranch(child, userId);
+    if (branch !== child.branch) await this.pool.query('UPDATE threads SET branch=$2 WHERE id=$1', [childId, branch]);
     try {
       await this.pool.query(`INSERT INTO thread_forks (child_id,parent_id,kind,machine,passage,source_session_id) VALUES ($1,$2,$3,$4,$5,$6)`, [childId, parentId, input.kind, input.kind === 'side' ? 'same' : 'fresh', passage, sourceSession]);
       if (fullCopy) await this.copyConversation(parentId, childId);
@@ -98,9 +111,15 @@ export class ForkStore {
     return Promise.all(rows.map((r) => this.get(r.child_id, userId)));
   }
 
+  private async forkBranch(child: Row, userId: string): Promise<string> {
+    const settings = await this.pool.query('SELECT branch_prefix FROM pull_request_settings WHERE user_id=$1', [userId]).then((r) => r.rows[0]).catch(() => null);
+    const prefix = typeof settings?.branch_prefix === 'string' ? settings.branch_prefix : 'flotilla';
+    return (child.branch as string | null) ?? `${prefix}/${child.code}-${slug(child.title as string)}`;
+  }
+
   /** A side chat runs in its source machine, but in a private copied directory. A fresh fork uses its copied volume normally. */
   async placement(threadId: string): Promise<RunPlacement | null> {
-    const f = (await this.pool.query(`SELECT f.*,t.project_id FROM thread_forks f JOIN threads t ON t.id=f.child_id WHERE f.child_id=$1`, [threadId])).rows[0] as Row | undefined;
+    const f = (await this.pool.query(`SELECT f.*,t.project_id,p.repo FROM thread_forks f JOIN threads t ON t.id=f.child_id LEFT JOIN projects p ON p.id=t.project_id WHERE f.child_id=$1`, [threadId])).rows[0] as Row | undefined;
     if (!f) return null;
     let resumeSessionId: string | null = null;
     if (f.source_session_id && !f.session_consumed) {
@@ -115,24 +134,24 @@ export class ForkStore {
       if (!up) break;
       host = up.parent_id;
     }
-    return { ...base, sameMachine: host, cwd: forkCwd(threadId, !!f.project_id) };
+    return { ...base, sameMachine: host, cwd: forkCwd(threadId, !!f.repo) };
   }
 
   /** Copies the visible workspace inside the already-running source machine. `.flotilla-forks` is excluded so the copy cannot recurse. */
   async copyIntoSharedMachine(threadId: string, project: Row | null, transport: ProcessTransport): Promise<void> {
-    const f = (await this.pool.query(`SELECT workspace_copied FROM thread_forks WHERE child_id=$1 AND machine='same'`, [threadId])).rows[0] as Row | undefined;
+    const f = (await this.pool.query(`SELECT f.workspace_copied,t.branch FROM thread_forks f JOIN threads t ON t.id=f.child_id WHERE f.child_id=$1 AND f.machine='same'`, [threadId])).rows[0] as Row | undefined;
     if (!f || f.workspace_copied || !validId(threadId)) return;
     const root = forkCwd(threadId, !!project?.repo);
     const tmp = `${root}.tmp`;
     const script = project?.repo
-      ? `set -eu\nrm -rf '${tmp}' '${root}'\nmkdir -p '${forkRoot(threadId)}'\ncp -a /workspace/repo '${tmp}'\nmv '${tmp}' '${root}'`
+      ? `set -eu\nrm -rf '${tmp}' '${root}'\nmkdir -p '${forkRoot(threadId)}'\ncp -a /workspace/repo '${tmp}'\nmv '${tmp}' '${root}'\nif [ -n \"$FLOTILLA_FORK_BRANCH\" ] && [ -d '${root}/.git' ]; then git -C '${root}' switch -c \"$FLOTILLA_FORK_BRANCH\"; fi`
       : `set -eu\nrm -rf '${tmp}' '${root}'\nmkdir -p '${tmp}'\ntar -C /workspace --exclude='./.flotilla-forks' -cf - . | tar -C '${tmp}' -xf -\nmv '${tmp}' '${root}'`;
-    await shell(transport, script);
+    await shell(transport, script, { FLOTILLA_FORK_BRANCH: String(f.branch ?? '') });
     await this.pool.query('UPDATE thread_forks SET workspace_copied=true WHERE child_id=$1', [threadId]);
   }
 
   private async recordFirstPrompt(childId: string, userId: string, prompt: string): Promise<void> {
-    await this.deps.runner.deps.store.appendEvents(childId as never, [{ runId: null, kind: 'user.message', source: 'user', trust: 'trusted', payload: { text: prompt, by: userId } }] as never);
+    await this.deps.runner.deps.store.appendEvents(childId as never, [{ runId: null, kind: 'user.message', source: 'user', trust: 'trusted', payload: scrub({ text: prompt, by: userId }, this.deps.runner.deps.secrets ?? {}) }] as never);
     await this.deps.runner.inbox.add({ threadId: childId, text: prompt, mode: 'queue', by: userId, ownerId: userId });
   }
 

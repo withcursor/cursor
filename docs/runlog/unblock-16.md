@@ -17,13 +17,13 @@ ROWS: CAPY-063, CAPY-064, CAPY-065.
 - CAPY-064: `/fork` copied conversation/workspace to an idle fresh-machine child titled `Fork of Investigate checkout`; `/fork-summary` copied the workspace but its only user prompt was the deterministic local summary, with no copied session id.
 - CAPY-065: fork and side-chat children created from `select this exact passage` both sent a first agent prompt containing `> select this exact passage`; non-owners received 404.
 
-Related regression proof: `src/runner/runner-queue.test.ts` and `src/subagent-core/subagent-core.test.ts` passed with the fork runner changes (27/27 across the three files).
+Related regression proof: `src/runner/runner-queue.test.ts` and `src/subagent-core/subagent-core.test.ts` passed with the fork runner changes (27/27 across the three files). Review-hardening regression proof: `src/forks/forks.test.ts`, `src/git/mirror.test.ts` and `src/thread-lifecycle/thread-lifecycle.test.ts` passed (21/21), covering copied-checkout branch creation, redacted stored passage transcripts, empty-project cwd selection and ownership transfer of same-machine side chats.
 
 `pnpm --filter @flotilla/web exec vitest run src/features/forks/forks.test.tsx src/features/thread-composer/thread-composer.test.ts`: 11/11 passed. This proves the selection actions, slash-command parser and tab opener model; it is not a browser screenshot proof.
 
 ## Unverified / limits
 
 - Real vendor session state is unverified: the fixture proves the copied fake session id is passed to `adapter.resume`, but vendor CLI session files are outside the workspace copy in some adapters.
-- Real Docker production volume copy is implemented with a bounded networkless helper container, but the focused test uses a local copier mock rather than a live Docker volume copy.
+- Real Docker production volume copy is implemented with a bounded networkless helper container, but the focused test uses a local copier mock rather than a live Docker volume copy. The helper mounts the destination at the image-owned `/workspace` path so the `node` copy user can write it.
 - Browser interaction is static/model-tested only in this unit; no paid APIs, vendor logins, deployment or live external service was used.
-- Side chats intentionally share the source container. `/run/flotilla` run configuration is still machine-global, so simultaneous parent/side runs have the same machine-level config path limitation as the existing runner architecture.
+- Side chats intentionally share the source container. `/run/flotilla` run configuration is still machine-global, so simultaneous parent/side runs have the same machine-level config path limitation as the existing runner architecture. Ownership transfer recursively transfers same-machine side chats with their host; deleting a host with same-machine side chats is rejected rather than silently orphaning their only workspace copies.

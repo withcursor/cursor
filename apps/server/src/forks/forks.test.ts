@@ -80,7 +80,7 @@ beforeAll(async () => {
   store = new ForkStore({ runner, copyWorkspace: async (source, child) => { copies.push([source, child]); } });
   uninstall = store.install();
   await pool.query(`INSERT INTO users (id,email,role) VALUES ('usr_f','f@x','admin')`);
-  await pool.query(`INSERT INTO projects (id,owner_id,name,repo,trust,budget) VALUES ('prj_f','usr_f','app','{"provider":"github","fullName":"/nonexistent/app","baseBranch":"main"}','untrusted','{}')`);
+  await pool.query(`INSERT INTO projects (id,owner_id,name,repo,trust,budget) VALUES ('prj_f','usr_f','app','{"provider":"github","fullName":"/nonexistent/app","baseBranch":"main"}','untrusted','{}'),('prj_empty','usr_f','empty','null'::jsonb,'untrusted','{}')`);
   api = new Hono(); api.use('*', async (c, next) => { c.set('userId' as never, c.req.header('x-user') as never); await next(); });
   api.onError((err, c) => (err instanceof ApiFailure ? apiError(c, err.kind, err.message) : apiError(c, 'Internal', String(err)))); api.route('/api/v1', createForksRoute(() => store).app);
 }, 30_000);
@@ -107,6 +107,12 @@ describe('forks and side chats', () => {
     expect(rows.some((r) => r.kind === 'agent.delta' && String(r.payload.text).includes('answer for parent task'))).toBe(true);
     expect(rows.at(-1)?.kind).toBe('run.ended');
     expect(releases).toContain(parent);
+
+    const emptyParent = await runner.createThread({ ownerId: 'usr_f', projectId: 'prj_empty', title: 'Empty project', prompt: 'empty parent', engine: engine as never });
+    await settled(emptyParent.id as string);
+    const emptySide = (await runner.message(emptyParent.id as string, '/side empty question', 'queue', 'usr_f')).sideThreadId!;
+    await settled(emptySide);
+    expect(inputs.find((x) => x.threadId === emptySide)?.cwd).toBe(forkCwd(emptySide, false));
   }, 20_000);
 
   it('CAPY-064: /fork makes an idle full copy on a fresh machine and /fork-summary starts from a summary prompt', async () => {
@@ -129,15 +135,17 @@ describe('forks and side chats', () => {
 
   it('CAPY-065: a selected passage can start either a fork or a side chat whose first prompt quotes it', async () => {
     const parent = await parentThread();
-    const passage = 'select this exact passage';
+    const secret = 'ghp_abcdefghijklmnopqrstuvwxyz123456'; const passage = `select this exact passage ${secret}`;
     const fork = await call('POST', `/threads/${parent}/forks`, { kind: 'fork', passage });
     expect(fork.status).toBe(201); await settled(fork.json.id);
     const side = await call('POST', `/threads/${parent}/forks`, { kind: 'side', passage });
     expect(side.status).toBe(201); await settled(side.json.id);
     for (const id of [fork.json.id, side.json.id]) {
       const firstPrompt = inputs.find((x) => x.threadId === id)?.prompt;
-      expect(firstPrompt).toContain('> select this exact passage');
-      expect((await pool.query(`SELECT payload->>'text' text FROM events WHERE thread_id=$1 AND kind='user.message' ORDER BY seq`, [id])).rows.at(-1).text).toContain('> select this exact passage');
+      expect(firstPrompt).toContain(`> select this exact passage ${secret}`);
+      const stored=(await pool.query(`SELECT payload->>'text' text FROM events WHERE thread_id=$1 AND kind='user.message' ORDER BY seq`, [id])).rows.at(-1).text;
+      expect(stored).toContain('> select this exact passage'); expect(stored).not.toContain(secret);
+      expect((await call('GET', `/forks/${id}`)).json.passage).not.toContain(secret);
     }
     expect((await call('POST', `/threads/${parent}/forks`, { kind: 'fork', passage }, 'usr_o')).status).toBe(404);
   }, 20_000);

@@ -55,6 +55,17 @@ describe('git mirror', () => {
     expect(sh('git branch --show-current',join(root,'repo')).trim()).toBe(out.branch);
   },20_000);
 
+  it('reuses a copied checkout and puts it on the child thread branch', async () => {
+    const root=mkdtempSync(join(base,'copied-')); const driver=new FakeDriver(root);
+    await seedWorkspace(thread,project,driver,mirrors);
+    writeFileSync(join(root,'repo','wip.txt'),'uncommitted copy\n');
+    const child={...thread,id:'thr_child' as never,code:'FLO-9',title:'fork copy',branch:null};
+    const seeded=await seedWorkspace(child,project,driver,mirrors);
+    expect(seeded.branch).toBe('flotilla/FLO-9-fork-copy');
+    expect(sh('git branch --show-current',join(root,'repo')).trim()).toBe(seeded.branch);
+    expect(readFileSync(join(root,'repo','wip.txt'),'utf8')).toBe('uncommitted copy\n');
+  },20_000);
+
   it('collects and pushes without token in mirror config or agent hooks/config running', async () => {
     const root=mkdtempSync(join(base,'push-')); const driver=new FakeDriver(root);
     await seedWorkspace(thread,project,driver,mirrors);
