@@ -728,7 +728,11 @@ pub fn budget_screen(state: &AppState, model: &ShellModel, cx: &mut Context<Shel
                             this.answer_approval_value(
                                 approval_id.clone(),
                                 option_id.clone(),
-                                cap * 2_000_000.0,
+                                if cap <= 0.0 {
+                                    1_000_000.0
+                                } else {
+                                    (cap * 2_000_000.0).round()
+                                },
                                 cx,
                             );
                         } else {
@@ -1031,6 +1035,7 @@ impl ShellView {
         cx: &mut Context<Self>,
     ) {
         if let Some(client) = self.client.clone() {
+            let state_approval_id = approval_id.clone();
             cx.spawn(async move |this, cx| {
                 let result = cx
                     .background_executor()
@@ -1039,8 +1044,21 @@ impl ShellView {
                     })
                     .await;
                 let _ = this.update(cx, |this, cx| {
-                    if result.is_ok() {
-                        this.model.route = Route::Inbox;
+                    match result {
+                        Ok(_) => {
+                            if let Some(approval) = this.state.approvals.get_mut(&state_approval_id)
+                            {
+                                approval.state = "answered".into();
+                                if let Some(thread) =
+                                    this.state.threads.get_mut(&approval.thread_id)
+                                    && let Some(budget) = thread.budget.as_mut()
+                                {
+                                    budget.max_usd = Some(value);
+                                }
+                            }
+                            this.model.route = Route::Inbox;
+                        }
+                        Err(error) => this.composer_error = Some(error.to_string()),
                     }
                     cx.notify();
                 });
