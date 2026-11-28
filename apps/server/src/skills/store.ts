@@ -110,7 +110,8 @@ export class SkillStore {
       try {
         if ((row.answer as { optionId?: string } | null)?.optionId === 'approve' && detail.name && detail.content) { const prior = (await this.q(`SELECT files FROM skills WHERE owner_id=$1 AND project_id IS NULL AND source='drive' AND name=$2`, [userId, detail.name]))[0]; await this.save(userId, { source: 'drive', projectId: null, folder: detail.name, files: { ...((prior?.files as Record<string,string> | undefined) ?? {}), 'SKILL.md': detail.content }, origin: 'skill-capture' }); }
       } catch (err) { error = err instanceof Error ? err.message.slice(0, 200) : 'skill mount failed'; }
-      await this.q(`UPDATE approvals SET detail=jsonb_set(jsonb_set(detail,'{mountedAt}',to_jsonb(now()::text)),'{mountError}',to_jsonb($2::text)) WHERE id=$1`, [row.id, error]);
+      if (error) await this.q(`UPDATE approvals SET detail=jsonb_set(detail,'{lastMountError}',to_jsonb($2::text)) WHERE id=$1`, [row.id, error]);
+      else await this.q(`UPDATE approvals SET detail=jsonb_set(detail,'{mountedAt}',to_jsonb(now()::text)) WHERE id=$1`, [row.id]);
     }
   }
   /** Before each run: refresh repo skills, mount every loaded skill into the agent-native folders, and point the agent at invoked ones. */
