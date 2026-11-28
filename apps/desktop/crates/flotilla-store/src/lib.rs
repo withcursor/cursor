@@ -66,7 +66,12 @@ pub enum NeedKind {
 pub struct Need {
     pub kind: NeedKind,
     pub thread_id: String,
+    pub target_id: String,
     pub title: String,
+    pub detail: String,
+    pub meta: String,
+    pub actions: Vec<String>,
+    pub primary_option_id: Option<String>,
 }
 
 pub fn needs_you(state: &AppState) -> Vec<Need> {
@@ -75,14 +80,28 @@ pub fn needs_you(state: &AppState) -> Vec<Need> {
         out.push(Need {
             kind: NeedKind::Approval,
             thread_id: approval.thread_id.clone(),
+            target_id: approval.id.clone(),
             title: approval.question.clone(),
+            detail: approval
+                .detail
+                .as_ref()
+                .and_then(|x| x.as_str().map(str::to_owned))
+                .unwrap_or_else(|| "The Captain is waiting for an answer".into()),
+            meta: approval.thread_id.clone(),
+            actions: approval.options.iter().map(|x| x.label.clone()).collect(),
+            primary_option_id: approval.options.first().map(|x| x.id.clone()),
         });
     }
     for thread_id in state.input_requests.keys() {
         out.push(Need {
             kind: NeedKind::Takeover,
             thread_id: thread_id.clone(),
+            target_id: thread_id.clone(),
             title: "Computer needs input".into(),
+            detail: "The Captain stopped at a screen only you can use".into(),
+            meta: thread_id.clone(),
+            actions: vec!["Take over".into()],
+            primary_option_id: None,
         });
     }
     for thread in state.threads.values() {
@@ -90,7 +109,12 @@ pub fn needs_you(state: &AppState) -> Vec<Need> {
             out.push(Need {
                 kind: NeedKind::Budget,
                 thread_id: thread.id.clone(),
+                target_id: thread.id.clone(),
                 title: format!("Budget cap reached: {}", thread.title),
+                detail: "Spending stopped at the configured cap".into(),
+                meta: thread.id.clone(),
+                actions: vec!["Raise cap…".into(), "Stop thread".into()],
+                primary_option_id: None,
             });
         }
     }

@@ -119,6 +119,26 @@ impl FakeServer {
                                 r#"{"captainId":"cap_1","digestMd":"digest"}"#,
                                 "",
                             );
+                        } else if first.starts_with("POST /api/v1/approvals/")
+                            && path.ends_with("/answer")
+                        {
+                            if req.contains(r#""optionId""#) {
+                                response(
+                                    &mut stream,
+                                    "200 OK",
+                                    "application/json",
+                                    r#"{"state":"answered"}"#,
+                                    "",
+                                );
+                            } else {
+                                response(
+                                    &mut stream,
+                                    "400 Bad Request",
+                                    "application/json",
+                                    r#"{"error":"missing optionId"}"#,
+                                    "",
+                                );
+                            }
                         } else if path == "/api/v1/approvals" {
                             response(
                                 &mut stream,

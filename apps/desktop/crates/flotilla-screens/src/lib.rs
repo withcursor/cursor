@@ -201,17 +201,25 @@ fn header(name: &'static str, used: f64, cap: f64, right: &'static str) -> Div {
 }
 
 fn need_card(need: &Need) -> Div {
-    let action = match need.kind {
-        NeedKind::Approval => "[Approve] [Open diff] [Ask why]",
-        NeedKind::Takeover => "[Take over]",
-        NeedKind::Budget => "[Raise cap…] [Stop thread]",
-    };
+    let actions = need
+        .actions
+        .iter()
+        .map(|x| format!("[{x}]"))
+        .collect::<Vec<_>>()
+        .join(" ");
     card()
         .flex()
         .flex_col()
         .gap_2()
-        .child(needs_bar(need.title.clone()))
-        .child(muted(action))
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .child(needs_bar(need.title.clone()))
+                .child(muted(need.meta.clone())),
+        )
+        .child(muted(need.detail.clone()))
+        .child(text(actions, tokens::TEXT_2))
 }
 
 pub fn inbox_screen(state: &AppState, focus: usize) -> Div {
@@ -495,6 +503,7 @@ enum ConnectField {
 pub struct ShellView {
     pub state: AppState,
     pub model: ShellModel,
+    client: Option<FlotillaClient>,
     startup_client: Option<FlotillaClient>,
     connect_server: String,
     connect_email: String,
@@ -516,6 +525,7 @@ impl ShellView {
                 route,
                 ..Default::default()
             },
+            client: None,
             startup_client: None,
             connect_server: std::env::var("FLOTILLA_SERVER")
                 .ok()
@@ -536,10 +546,79 @@ impl ShellView {
         self
     }
 
+    fn inbox_key(&mut self, command: &str, cx: &mut Context<Self>) -> bool {
+        if !matches!(self.model.route, Route::Inbox) {
+            return false;
+        }
+        let needs = needs_you(&self.state);
+        let Some(need) = needs.get(self.model.focus).cloned() else {
+            return true;
+        };
+        match command {
+            "enter" => {
+                self.model.route = match need.kind {
+                    NeedKind::Approval => Route::Approval,
+                    NeedKind::Takeover => Route::Computer,
+                    NeedKind::Budget => Route::Budget,
+                };
+            }
+            "a" => {
+                if need.kind == NeedKind::Approval
+                    && let (Some(client), Some(option_id)) =
+                        (self.client.clone(), need.primary_option_id.clone())
+                {
+                    let target_id = need.target_id.clone();
+                    cx.spawn(async move |this, cx| {
+                        let result = cx
+                            .background_executor()
+                            .spawn(async move { client.answer_approval(&target_id, &option_id) })
+                            .await;
+                        let _ = this.update(cx, |this, cx| {
+                            if result.is_ok()
+                                && let Some(approval) =
+                                    this.state.approvals.get_mut(&need.target_id)
+                            {
+                                approval.state = "answered".into();
+                            }
+                            cx.notify();
+                        });
+                    })
+                    .detach();
+                } else {
+                    self.model.route = match need.kind {
+                        NeedKind::Approval => Route::Approval,
+                        NeedKind::Takeover => Route::Takeover,
+                        NeedKind::Budget => Route::Budget,
+                    };
+                }
+            }
+            "x" => {
+                match need.kind {
+                    NeedKind::Approval => {
+                        if let Some(approval) = self.state.approvals.get_mut(&need.target_id) {
+                            approval.state = "dismissed".into();
+                        }
+                    }
+                    NeedKind::Takeover => {
+                        self.state.input_requests.remove(&need.thread_id);
+                    }
+                    NeedKind::Budget => {}
+                }
+                self.model.focus_count = needs_you(&self.state).len().max(1);
+                if self.model.focus >= self.model.focus_count {
+                    self.model.focus = self.model.focus_count - 1;
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
     fn load_startup_snapshot(&mut self, cx: &mut Context<Self>) {
         let Some(mut client) = self.startup_client.take() else {
             return;
         };
+        self.client = Some(client.clone());
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -742,6 +821,7 @@ impl ShellView {
                 this.connecting = false;
                 match result {
                     Ok((client, snapshot)) => {
+                        this.client = Some(client.clone());
                         let Some(session) = client.session.clone() else {
                             this.connect_error = Some("missing session".into());
                             cx.notify();
@@ -796,6 +876,10 @@ pub fn load_snapshot(client: &mut FlotillaClient) -> Result<AppState, ClientErro
 impl Render for ShellView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.load_startup_snapshot(cx);
+        self.model.focus_count = needs_you(&self.state).len().max(1);
+        if self.model.focus >= self.model.focus_count {
+            self.model.focus = self.model.focus_count - 1;
+        }
         if matches!(self.model.route, Route::Connect | Route::SessionExpired)
             && !self.server_focus.is_focused(window)
             && !self.email_focus.is_focused(window)
@@ -837,10 +921,16 @@ impl Render for ShellView {
                         (false, "k") | (false, "up") => "k",
                         (false, "g") => "g",
                         (false, "i") => "i",
+                        (false, "enter") => "enter",
+                        (false, "a") => "a",
+                        (false, "x") => "x",
                         _ => "",
                     };
                     if !command.is_empty() {
-                        this.model = keypress(this.model.clone(), command);
+                        if matches!(command, "enter" | "a" | "x") && this.inbox_key(command, cx) {
+                        } else {
+                            this.model = keypress(this.model.clone(), command);
+                        }
                         cx.notify();
                     }
                 }),
