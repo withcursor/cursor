@@ -208,6 +208,7 @@ describe('thread lifecycle', () => {
     expect((await act('owner', id, { action: 'transfer', toUserId: users.carol.id })).body).toMatchObject({ ownerId: users.carol.id });
     expect((await pool.query('SELECT crew_of FROM threads WHERE id=$1', [crew])).rows[0].crew_of).toBeNull();
     expect((await row(side)).owner_id).toBe(users.carol.id);
+    expect((await pool.query(`SELECT payload FROM events WHERE thread_id=$1 AND kind='thread.status' ORDER BY seq DESC LIMIT 1`, [side])).rows[0].payload).toMatchObject({ action: 'transfer', to: users.carol.id, inheritedFrom: id });
     const attached = await thread(); await pool.query(`UPDATE threads SET crew_of=$1 WHERE id=$2`, [id, attached]);
     await act('owner', attached, { action: 'visibility', visibility: 'shared' });
     await act('bob', attached, { action: 'takeover' });
