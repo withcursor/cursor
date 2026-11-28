@@ -14,6 +14,7 @@ export type TakeoverInput =
   | { type: 'key'; key: string }
   | { type: 'scroll'; dx: number; dy: number };
 export type TakeoverRow = { id: string; threadId: string; runId: string | null; userId: string; state: 'open' | 'closed' };
+export type LiveEventStore = { appendEvents(threadId: string, events: Array<Record<string, unknown>>, opts: { apply(tx: Queryable): Promise<void> }): Promise<unknown> };
 
 const id = (p: string) => `${p}_${randomBytes(8).toString('hex')}`;
 export function credentialPromptDetected(text: string): boolean {
@@ -22,8 +23,9 @@ export function credentialPromptDetected(text: string): boolean {
 
 /** Human live-view/takeover state. Input payloads are forwarded in memory only; only started/ended markers are persisted. */
 export class ComputerLiveService {
-  constructor(private deps: { pool: Queryable; cdp: LiveCdpDriver }) {}
+  constructor(private deps: { pool: Queryable; cdp: LiveCdpDriver; events: LiveEventStore; computerOwnerId?: string }) {}
   private async ownedThread(userId: string, threadId: string): Promise<void> {
+    if (this.deps.computerOwnerId && userId !== this.deps.computerOwnerId) throw new Error('thread not found');
     const row = (await this.deps.pool.query('SELECT 1 FROM threads WHERE id=$1 AND owner_id=$2', [threadId, userId])).rows[0];
     if (!row) throw new Error('thread not found');
   }
@@ -32,24 +34,26 @@ export class ComputerLiveService {
     return r ? { id: String(r.id), threadId: String(r.thread_id), runId: r.run_id == null ? null : String(r.run_id), userId: String(r.user_id), state: 'open' } : null;
   }
   async isLocked(threadId: string, runId: string): Promise<boolean> { return Boolean(await this.active(threadId, runId)); }
-  private async marker(threadId: string, runId: string | null, kind: 'takeover.started' | 'takeover.ended'): Promise<void> {
-    await this.deps.pool.query(`INSERT INTO events (id,thread_id,seq,run_id,kind,source,trust,payload) SELECT $1,$2,coalesce(max(seq),0)+1,$3,$4,'user','trusted','{}'::jsonb FROM events WHERE thread_id=$2`, [id('evt'), threadId, runId, kind]);
+  private async marker(threadId: string, runId: string | null, kind: 'takeover.started' | 'takeover.ended', apply: (tx: Queryable) => Promise<void>): Promise<void> {
+    await this.deps.events.appendEvents(threadId, [{ runId, kind, source: 'user', trust: 'trusted', payload: {} }], { apply });
   }
   async start(userId: string, threadId: string, runId: string | null = null): Promise<TakeoverRow> {
     await this.ownedThread(userId, threadId);
     const existing = await this.active(threadId, runId);
     if (existing) return existing;
     const row = { id: id('tko'), threadId, runId, userId, state: 'open' as const };
-    await this.deps.pool.query(`INSERT INTO computer_takeovers (id,thread_id,run_id,user_id,state) VALUES ($1,$2,$3,$4,'open')`, [row.id, threadId, runId, userId]);
-    await this.marker(threadId, runId, 'takeover.started');
+    await this.marker(threadId, runId, 'takeover.started', async (tx) => {
+      await tx.query(`INSERT INTO computer_takeovers (id,thread_id,run_id,user_id,state) VALUES ($1,$2,$3,$4,'open')`, [row.id, threadId, runId, userId]);
+    });
     return row;
   }
   async end(userId: string, threadId: string): Promise<{ closed: boolean }> {
     await this.ownedThread(userId, threadId);
     const active = await this.active(threadId);
     if (!active) return { closed: false };
-    await this.deps.pool.query(`UPDATE computer_takeovers SET state='closed',ended_at=now() WHERE id=$1`, [active.id]);
-    await this.marker(threadId, active.runId, 'takeover.ended');
+    await this.marker(threadId, active.runId, 'takeover.ended', async (tx) => {
+      await tx.query(`UPDATE computer_takeovers SET state='closed',ended_at=now() WHERE id=$1`, [active.id]);
+    });
     return { closed: true };
   }
   private async target(threadId: string): Promise<string | null> {
