@@ -117,7 +117,7 @@ export class MachineCore {
   }
 
   /** Holds the thread's machine awake, booting/waking it (RAM-capped, waits up to 1 min) when it is not. Pair with release(). */
-  async boot(threadId: string, projectId: string | null, start: (memMb: number, cpus: number) => Promise<{ containerId: string }>, driver: MachineDriver, seed?: (containerId: string, fresh: boolean) => Promise<void>, policy = ''): Promise<{ containerId: string; fresh: boolean; woke: boolean }> {
+  async boot(threadId: string, projectId: string | null, start: (memMb: number, cpus: number, rebuild?: boolean) => Promise<{ containerId: string }>, driver: MachineDriver, seed?: (containerId: string, fresh: boolean) => Promise<void>, policy = ''): Promise<{ containerId: string; fresh: boolean; woke: boolean }> {
     const [o] = await this.q('SELECT u.role, t.machine_size FROM threads t JOIN users u ON u.id=t.owner_id WHERE t.id=$1', [threadId]);
     const override = SIZES.includes(o?.machine_size as MachineSize) ? o.machine_size as MachineSize : null;
     if (override && SIZES.indexOf(override) > SIZES.indexOf(this.cap.maxSize)) throw new ApiFailure('PaidFeatureUnavailable', `${override} machines need a bigger plan (this plan allows up to ${this.cap.maxSize})`);
@@ -143,13 +143,26 @@ export class MachineCore {
       }
       if (!got.busy) await new Promise((r) => setTimeout(r, Math.min(5 * this.secondMs, Math.max(1, deadline - Date.now()))));
     }
-    let fresh = !prev || prev === 'deleted'; let containerId: string;
+    let fresh = !prev || prev === 'deleted'; let containerId!: string;
     const { memMb, cpus } = MACHINE_SIZES[size];
     try { ({ containerId } = await start(memMb, cpus)); } catch (err) {
-      // Never destroy the workspace volume as a side effect of a failed wake. Until the
-      // pre-delete WIP capture exists, a corrupt or unstartable workspace must fail closed.
-      await this.restore(threadId, prev);
-      throw err;
+      let rebuilt = false; let workspaceDeleted = false; let failure = err;
+      if (prev === 'sleeping' && this.hooks.beforeDelete && driver.deleteWorkspace) {
+        try {
+          await this.hooks.beforeDelete(threadId);
+          await driver.deleteWorkspace(threadId);
+          workspaceDeleted = true;
+          ({ containerId } = await start(memMb, cpus, true));
+          fresh = true; prev = 'deleted'; rebuilt = true;
+        } catch (rebuildErr) { failure = rebuildErr; }
+      }
+      if (!rebuilt) {
+        if (workspaceDeleted) {
+          await this.q(`UPDATE machine_leases SET state='deleted',holds=0,container_id=NULL,updated_at=$2 WHERE thread_id=$1`, [threadId, this.at()]);
+          await this.hooks.emit?.(threadId, { state: 'deleted', reason: 'wake-rebuild-failed-after-wip-capture' }).catch(() => undefined);
+        } else await this.restore(threadId, prev);
+        throw failure;
+      }
     }
     await this.q(`UPDATE machine_leases SET state='awake',container_id=$2,awake_since=$3,idle_since=NULL,slept_at=NULL,warned_at=NULL,updated_at=$3 WHERE thread_id=$1`, [threadId, containerId, this.at()]);
     await seed?.(containerId, fresh);
