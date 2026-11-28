@@ -1,7 +1,9 @@
 pub mod logic;
 
 use flotilla_client::{ClientError, FlotillaClient};
-use flotilla_store::{AppState, Need, NeedKind, crew_for, needs_you, thread_rows};
+use flotilla_store::{
+    AppState, Need, NeedKind, crew_for, micro_usd_to_usd, needs_you, thread_rows,
+};
 use flotilla_ui_kit::{button, divider, input_shell, meter, needs_bar, needs_count, tokens};
 use gpui::{
     Context, Div, FocusHandle, Render, SharedString, Stateful, Window, WindowOptions, div,
@@ -575,7 +577,12 @@ pub fn budget_screen(state: &AppState, model: &ShellModel) -> Div {
         .and_then(|id| state.threads.get(id))
         .or_else(|| state.threads.values().next());
     let (used, cap) = thread
-        .and_then(|x| Some((x.spent.as_ref()?.usd, x.budget.as_ref()?.max_usd?)))
+        .and_then(|x| {
+            Some((
+                micro_usd_to_usd(x.spent.as_ref()?.usd),
+                micro_usd_to_usd(x.budget.as_ref()?.max_usd?),
+            ))
+        })
         .unwrap_or((0.0, 0.0));
     card()
         .flex()

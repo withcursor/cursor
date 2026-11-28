@@ -31,7 +31,7 @@ fn fake_state() -> AppState {
         },
     );
     let budget: flotilla_protocol::Thread = serde_json::from_str(
-        r#"{"id":"thr_budget","title":"Audit log export","status":"stopped","budget":{"maxUsd":10.0},"spent":{"usd":10.0}}"#,
+        r#"{"id":"thr_budget","title":"Audit log export","status":"stopped","budget":{"maxUsd":10000000.0},"spent":{"usd":10000000.0}}"#,
     )
     .unwrap();
     state.threads.insert(budget.id.clone(), budget);
