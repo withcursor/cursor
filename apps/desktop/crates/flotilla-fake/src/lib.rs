@@ -92,6 +92,14 @@ impl FakeServer {
                                 r#"{"error":"unauthorized"}"#,
                                 "",
                             );
+                        } else if path == "/api/v1/models/picker" {
+                            response(
+                                &mut stream,
+                                "200 OK",
+                                "application/json",
+                                r#"{"items":[{"key":"fake:fake-small","adapter":"fake","model":"fake-small","displayName":"Fake small","efforts":["low","medium","high"],"connectionId":"free"}]}"#,
+                                "",
+                            );
                         } else if first.starts_with("POST /api/v1/threads") {
                             response(
                                 &mut stream,

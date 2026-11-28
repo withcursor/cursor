@@ -833,6 +833,7 @@ pub struct ShellView {
     composer_plan: bool,
     composer_access: usize,
     composer_effort: usize,
+    composer_model: usize,
     composer_images: usize,
     composer_error: Option<String>,
     last_needs_count: usize,
@@ -868,6 +869,7 @@ impl ShellView {
             composer_plan: false,
             composer_access: 0,
             composer_effort: 1,
+            composer_model: 0,
             composer_images: 0,
             composer_error: None,
             last_needs_count: 0,
@@ -1076,6 +1078,14 @@ impl ShellView {
         let draft = parse_composer(&self.composer_input);
         let access = ["cloud", "local", "isolated"][self.composer_access];
         let effort = ["low", "medium", "high"][self.composer_effort];
+        let model_choice = if self.state.model_options.is_empty() {
+            None
+        } else {
+            Some(&self.state.model_options[self.composer_model % self.state.model_options.len()])
+        };
+        let model_label = model_choice
+            .map(|x| x.display_name.as_str())
+            .unwrap_or(draft.model.as_str());
         let input = div()
             .id("composer-input")
             .role(gpui::accesskit::Role::TextInput)
@@ -1186,12 +1196,26 @@ impl ShellView {
                     )
                     .child(
                         div()
+                            .id("composer-model")
+                            .role(gpui::accesskit::Role::Button)
+                            .aria_label("Choose model")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if !this.state.model_options.is_empty() {
+                                    this.composer_model =
+                                        (this.composer_model + 1) % this.state.model_options.len();
+                                }
+                                cx.notify();
+                            }))
+                            .child(muted(format!("{model_label} ▾"))),
+                    )
+                    .child(
+                        div()
                             .id("composer-effort")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.composer_effort = (this.composer_effort + 1) % 3;
                                 cx.notify();
                             }))
-                            .child(muted(format!("{} · {effort} ▾ ↑", draft.model))),
+                            .child(muted(format!("{effort} ▾ ↑"))),
                     ),
             );
         let mut out = div()
@@ -1218,6 +1242,17 @@ impl ShellView {
         }
         draft.effort = ["low", "medium", "high"][self.composer_effort].into();
         draft.access = ["cloud", "local", "isolated"][self.composer_access].into();
+        let selected_model = if self.state.model_options.is_empty() {
+            None
+        } else {
+            Some(
+                self.state.model_options[self.composer_model % self.state.model_options.len()]
+                    .clone(),
+            )
+        };
+        if let Some(model) = &selected_model {
+            draft.model = model.model.clone();
+        }
         if draft.text.trim().is_empty() && draft.command.is_none() {
             return;
         }
@@ -1266,9 +1301,17 @@ impl ShellView {
                                 .create_thread(
                                     &prompt,
                                     &input,
+                                    selected_model
+                                        .as_ref()
+                                        .map(|x| x.adapter.as_str())
+                                        .unwrap_or("fake"),
                                     &draft.model,
                                     &draft.effort,
                                     &draft.access,
+                                    selected_model
+                                        .as_ref()
+                                        .map(|x| x.connection_id.as_str())
+                                        .unwrap_or("free"),
                                 )
                                 .map(Some)
                         } else {
@@ -1576,6 +1619,9 @@ pub fn load_snapshot(client: &mut FlotillaClient) -> Result<AppState, ClientErro
             state.digests.insert(captain.id.clone(), digest);
         }
         state.captains.insert(captain.id.clone(), captain);
+    }
+    if let Ok(models) = client.model_picker() {
+        state.model_options = models;
     }
     for approval in client.approvals()? {
         state.approvals.insert(approval.id.clone(), approval);

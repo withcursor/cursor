@@ -210,6 +210,12 @@ impl FlotillaClient {
             .map_err(|e| ClientError::Json(e.to_string()))
     }
 
+    pub fn model_picker(&self) -> Result<Vec<flotilla_protocol::ModelPickerItem>, ClientError> {
+        let value = self.get_json("/api/v1/models/picker")?;
+        serde_json::from_value(value.get("items").cloned().unwrap_or(value))
+            .map_err(|e| ClientError::Json(e.to_string()))
+    }
+
     pub fn digest(&self, captain_id: &str) -> Result<flotilla_protocol::Digest, ClientError> {
         serde_json::from_value(self.get_json(&format!("/api/v1/captains/{captain_id}/digest"))?)
             .map_err(|e| ClientError::Json(e.to_string()))
@@ -242,16 +248,18 @@ impl FlotillaClient {
         &self,
         title: &str,
         prompt: &str,
+        adapter: &str,
         model: &str,
         effort: &str,
         access: &str,
+        connection_id: &str,
     ) -> Result<flotilla_protocol::Thread, ClientError> {
         let value = self.post_json(
             "/api/v1/threads",
             &serde_json::json!({
                 "title":title,
                 "prompt":prompt,
-                "engine":{"adapter":"fake","model":model,"effort":effort},
+                "engine":{"adapter":adapter,"model":model,"effort":effort,"connectionId":connection_id},
                 "access":access
             }),
         )?;
