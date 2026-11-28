@@ -161,8 +161,15 @@ export class ThreadLifecycleStore {
   private async transfer(t: OwnershipTransfer) {
     const ok = await this.q('SELECT 1 FROM threads t LEFT JOIN projects p ON p.id=t.project_id WHERE t.id=$1 AND (t.project_id IS NULL OR p.owner_id=$2)', [t.threadId, t.to]);
     if (!ok[0]) throw new ApiFailure('Conflict', 'the new owner must own the thread project');
+    if ((await this.q(`SELECT 1 FROM thread_forks WHERE child_id=$1 AND machine='same'`, [t.threadId]))[0]) throw new ApiFailure('Conflict', 'same-machine side chats transfer with their source thread');
     await this.emit(t.threadId, { action: t.via, from: t.from, to: t.to, by: t.via === 'takeover' ? t.to : t.from }, async (tx) => {
       await tx.query(`UPDATE threads SET owner_id=$2, engine=engine || '{"connectionId":null}'::jsonb, crew_of=NULL, updated_at=now() WHERE id=$1`, [t.threadId, t.to]);
+      const sides = (await tx.query(`WITH RECURSIVE side AS (
+        SELECT child_id FROM thread_forks WHERE parent_id=$1 AND machine='same'
+        UNION
+        SELECT f.child_id FROM thread_forks f JOIN side s ON f.parent_id=s.child_id WHERE f.machine='same'
+      ) SELECT child_id FROM side`, [t.threadId])).rows as Row[];
+      await tx.query(`UPDATE threads SET owner_id=$1, engine=engine || '{"connectionId":null}'::jsonb, crew_of=NULL, updated_at=now() WHERE id=ANY($2)`, [t.to, sides.map((x) => x.child_id)]);
       await tx.query('UPDATE threads SET crew_of=NULL, updated_at=now() WHERE crew_of=$1', [t.threadId]);
       for (const u of [t.from, t.to]) await this.member(t.threadId, u, 'joined=true, subscribed=true', [], tx);
     });

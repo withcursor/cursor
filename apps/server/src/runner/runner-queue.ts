@@ -16,9 +16,11 @@ export interface ContextMeter { usedTokens: number; compactAt: number; compactSu
 export const PLAN_PROMPT = 'Plan mode: explore and ask questions first. Do not edit files, run mutating commands, push or open pull requests. End with a plan for approval.\n\n';
 export const DELIVERY_MODES: DeliveryMode[] = ['queue', 'steer', 'interrupt'];
 
-export function parseCommand(text: string): { kind: 'plan' | 'side' | null; body: string } {
-  const m = /^\/(plan|btw|side)(?:\s+|$)([\s\S]*)$/.exec(text.trimStart());
-  return m ? { kind: m[1] === 'plan' ? 'plan' : 'side', body: m[2].trim() } : { kind: null, body: text };
+export function parseCommand(text: string): { kind: 'plan' | 'side' | 'fork' | 'fork-summary' | null; body: string } {
+  const m = /^\/(plan|btw|side|fork|fork-summary)(?:\s+|$)([\s\S]*)$/.exec(text.trimStart());
+  if (!m) return { kind: null, body: text };
+  const kind = m[1] === 'plan' ? 'plan' : m[1] === 'fork' ? 'fork' : m[1] === 'fork-summary' ? 'fork-summary' : 'side';
+  return { kind, body: m[2].trim() };
 }
 
 export function adapterError(message = ''): AdapterError {

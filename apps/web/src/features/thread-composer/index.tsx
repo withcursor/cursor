@@ -4,6 +4,7 @@ import {keyEventAction,loadShortcuts} from '../keyboard-shortcuts/model.js';
 import './thread-composer.css';
 import {InlineVisuals} from '../thread-media/index.js';
 import {ContextMeter,QueuePanel,SentMessage} from './queue.js';import {versionGroups} from './queue-model.js';import {resolvePullQuery,type Pull} from '../pr-page/index.js';
+import {forkSlash,openThreadTab,PassageForkActions,type ForkKind} from '../forks/index.js';
 type Ref={id:string;code:string;title:string};type Attachment={fileId:string;name:string};
 type Card={id:string;title:string;kind?:string;options?:{id:string;label:string}[];inline:null|{kind:'env';name:string}|{kind:'desktop';url:string}|{kind:'feedback';title:string;body:string}};
 const text=(e:Ev)=>typeof e.payload==='string'?e.payload:e.payload?.text??e.payload?.delta??JSON.stringify(e.payload);
@@ -64,13 +65,17 @@ function RequestCards({threadId,events=[]}:{threadId:string;events?:Ev[]}){
 function ErrorRetry({threadId,events}:{threadId:string;events:Ev[]}){const[model,setModel]=useState('');const last=[...events].reverse().find(e=>e.kind==='run.ended'&&e.payload?.error);if(!last)return null;const retry=()=>api(`/threads/${threadId}/retry`,{method:'POST',body:JSON.stringify({...(model?{adapter:'fake',model:'fake-small',connectionId:'free'}:{})})});return<article className='needs' aria-label='provider error'><b>Provider error</b><p>{String(last.payload.error.message??last.payload.error)}</p><select aria-label='retry model' value={model} onChange={e=>setModel(e.target.value)}><option value=''>same model</option><option value='fake-small'>Flotilla free</option></select><button onClick={()=>void retry()}>Retry</button></article>}
 
 export function ThreadComposer({threadId,events:raw}:{threadId:string;events:Ev[]}){const events=Array.isArray(raw)?raw:[];
- const[draft,setDraft]=useState('');const[tick,setTick]=useState(0);const[returned,setReturned]=useState<string[]>([]);const bump=()=>setTick(t=>t+1);const restored=useRef(false);const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ const[draft,setDraft]=useState('');const[tick,setTick]=useState(0);const[returned,setReturned]=useState<string[]>([]);const[passage,setPassage]=useState('');const bump=()=>setTick(t=>t+1);const restored=useRef(false);const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  const items=fold(events);const versions=versionGroups(events);const humans=events.filter(e=>e.kind==='user.message').sort((a,b)=>a.seq-b.seq);
  useEffect(()=>{if(restored.current||!events.length)return;restored.current=true;void api(`/threads/${threadId}/reading-place`).then((p:{seq:number|null;offset:number})=>{if(p.seq!==null)document.getElementById(`ev-${p.seq}`)?.scrollIntoView({block:'start'})}).catch(()=>{})},[threadId,events.length]);
  useEffect(()=>{const save=()=>{clearTimeout(timer.current);timer.current=setTimeout(()=>{const el=[...document.querySelectorAll<HTMLElement>('[data-seq]')].find(x=>x.getBoundingClientRect().bottom>0);if(el)void api(`/threads/${threadId}/reading-place`,{method:'PUT',body:JSON.stringify({seq:Number(el.dataset.seq),offset:Math.round(-el.getBoundingClientRect().top)})}).catch(()=>{})},300)};addEventListener('scroll',save,{passive:true});return()=>{removeEventListener('scroll',save);clearTimeout(timer.current)}},[threadId]);
  const reply=(s:ThreadSection)=>setDraft(d=>quote(s)+d);
+ const fork=async(kind:ForkKind,selected=passage,question?:string)=>{try{const f=await api(`/threads/${threadId}/forks`,{method:'POST',body:JSON.stringify({kind,passage:selected||undefined,question})});openThreadTab(f.id);setPassage('')}catch{alert(kind==='side'?'Side chat could not be created. Nested side chats are not supported; use Fork for a fresh copy.':'Fork could not be created.')}};
+ useEffect(()=>{const key=(e:KeyboardEvent)=>{const target=e.target as HTMLElement|null;if(target?.closest('input,textarea,select,[contenteditable=true]'))return;const mac=navigator.platform.toLowerCase().includes('mac');if(keyEventAction(loadShortcuts(localStorage),e.key,{ctrl:e.ctrlKey,alt:e.altKey,shift:e.shiftKey,meta:e.metaKey},mac)==='sideChat'){e.preventDefault();void fork('side')}};addEventListener('keydown',key);return()=>removeEventListener('keydown',key)},[threadId,passage]);
  const send=async(text:string,own:Attachment[],mode:'queue'|'interrupt')=>{
   const files=[...returned.map(fileId=>({fileId,name:fileId})),...own];
+  const slash=forkSlash(text);
+  if(slash&&threadId){await fork(slash.kind,'',slash.question);return}
   const btw=/^\/btw\s+([\s\S]+)$/.exec(text);
   if(btw&&threadId){const s=await api(`/threads/${threadId}/subagents`,{method:'POST',body:JSON.stringify({title:btw[1].slice(0,80),prompt:btw[1],placement:'fresh',engine:{adapter:'fake'}})});await api(`/subagents/${s.id}/start`,{method:'POST'});location.hash=`#/threads/${s.id}`;return}
   const fb=/^\/feedback\s+(.+)\n?([\s\S]*)$/.exec(text);
@@ -81,10 +86,11 @@ export function ThreadComposer({threadId,events:raw}:{threadId:string;events:Ev[
  };
  return <>
   <nav className='ticks' aria-label='ticks'>{humans.map((e,i)=><button key={e.seq} aria-label={`Jump to ask ${i+1}`} onClick={()=>document.getElementById(`ev-${e.seq}`)?.scrollIntoView({block:'start'})}/>)}</nav>
-  <section className='events'>{items.map(x=>x.kind==='work'?<details key={`w${x.seq}`} data-seq={x.seq}><summary>{x.label}</summary>{x.events.map(e=><small key={e.seq}>{e.kind}</small>)}</details>
+  <section className='events' onMouseUp={()=>{const selected=getSelection()?.toString().trim()??'';setPassage(selected.length>2?selected.slice(0,8000):'')}}>{items.map(x=>x.kind==='work'?<details key={`w${x.seq}`} data-seq={x.seq}><summary>{x.label}</summary>{x.events.map(e=><small key={e.seq}>{e.kind}</small>)}</details>
    :(x.event.kind==='agent.message'||x.event.kind==='agent.delta')?<article key={x.event.seq} id={`ev-${x.event.seq}`} data-seq={x.event.seq}>{sections(x.event.seq,text(x.event)).map(s=><section key={s.index}>{s.heading&&<h3>{s.heading}</h3>}<p>{s.text}</p><InlineVisuals markdown={s.text}/><button onClick={()=>reply(s)}>Reply</button></section>)}</article>
    :versions.hidden.has(x.event.seq)?null
    :<article key={x.event.seq} id={`ev-${x.event.seq}`} data-seq={x.event.seq}><small>{x.event.kind}</small>{versions.shown.has(x.event.seq)?<SentMessage threadId={threadId} versions={versions.shown.get(x.event.seq)!} onEdited={bump}/>:<p>{text(x.event)}</p>}</article>)}</section>
+  <PassageForkActions passage={passage} onFork={(kind,text)=>void fork(kind,text)}/>
   <RequestCards threadId={threadId} events={events}/>
   <ErrorRetry threadId={threadId} events={events}/>
   <QueuePanel threadId={threadId} tick={tick+events.length} onReturn={(t,a)=>{setDraft(d=>d?`${d}\n${t}`:t);setReturned(r=>[...r,...a])}}/>

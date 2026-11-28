@@ -25,6 +25,7 @@ export function createStreamRoute(store: EventStore): { basePath: string; app: H
     const keys = apiPlatformStore();
     // A revoked or expired API key ends its open streams at the next recheck.
     const recheck = keyId ? setInterval(() => void keys.keyActive(keyId).then((ok) => { if (!ok) void iterator.return?.(); }).catch(() => undefined), keys.keyRecheckMs) : undefined;
+    const accessRecheck = userId ? setInterval(() => void canViewThread(store.pool, threadId, userId).then((ok) => { if (!ok) void iterator.return?.(); }).catch(() => undefined), 1000) : undefined;
     const body = new ReadableStream<Uint8Array>({
       async start(controller) {
         void (async () => {
@@ -33,7 +34,7 @@ export function createStreamRoute(store: EventStore): { basePath: string; app: H
               const next = await iterator.next();
               if (next.done) break;
               // Access only changes through thread.status events (visibility, leave, takeover); recheck before delivering each one.
-              if (userId && next.value.kind === 'thread.status' && !(await canViewThread(store.pool, threadId, userId))) { await iterator.return?.(); break; }
+              if (userId && !(await canViewThread(store.pool, threadId, userId))) { await iterator.return?.(); break; }
               controller.enqueue(sse(next.value, publicFrames, first));
               first = false;
             }
@@ -41,12 +42,12 @@ export function createStreamRoute(store: EventStore): { basePath: string; app: H
           } catch (err) {
             controller.error(err);
           } finally {
-            clearInterval(recheck);
+            clearInterval(recheck); clearInterval(accessRecheck);
           }
         })();
       },
       async cancel() {
-        clearInterval(recheck);
+        clearInterval(recheck); clearInterval(accessRecheck);
         await iterator.return?.();
       }
     });

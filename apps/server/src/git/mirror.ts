@@ -65,6 +65,11 @@ async function runTransport(transport: ProcessTransport, argv: string[], cwd: st
   const [stdout, stderr, exit] = await Promise.all([collect(h.stdout), collect(h.stderr), h.exit]);
   if (exit.code !== 0) throw new Error(`${argv.join(' ')} failed: ${stderr || stdout}`);
 }
+async function transportOk(transport: ProcessTransport, argv: string[], cwd: string): Promise<boolean> {
+  const h = transport.spawn(argv, { cwd, env: {} });
+  await Promise.all([collect(h.stdout), collect(h.stderr)]).catch(() => undefined);
+  return h.exit.then((x) => x.code === 0, () => false);
+}
 function slug(title: string): string { return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'work'; }
 async function tarOne(file: string, inner: string): Promise<Buffer> { return (await exec('tar', ['-C', join(file, '..'), '-cf', '-', inner], { encoding: 'buffer', maxBuffer: 256 * 1024 * 1024 } as never)).stdout as unknown as Buffer; }
 
@@ -74,12 +79,15 @@ export async function seedWorkspace(thread: GitThread, project: GitProject, driv
   try {
     const bundle = join(tmp, 'seed.bundle');
     await git(['--git-dir', mirror, 'bundle', 'create', bundle, project.repo.baseBranch]);
-    const tar = await tarOne(bundle, 'seed.bundle');
-    await driver.copyIn(thread.containerId, '/tmp', tar);
     const transport = driver.transport(thread.containerId);
-    await runTransport(transport, ['git', 'clone', '--branch', project.repo.baseBranch, '/tmp/seed.bundle', '/workspace/repo'], '/workspace');
+    if (!await transportOk(transport, ['test', '-d', '/workspace/repo/.git'], '/')) {
+      const tar = await tarOne(bundle, 'seed.bundle');
+      await driver.copyIn(thread.containerId, '/tmp', tar);
+      await runTransport(transport, ['git', 'clone', '--branch', project.repo.baseBranch, '/tmp/seed.bundle', '/workspace/repo'], '/workspace');
+    }
     const branch = thread.branch ?? `${branchPrefix}/${thread.code}-${slug(thread.title)}`;
-    await runTransport(transport, ['git', 'switch', '-c', branch], '/workspace/repo');
+    if (await transportOk(transport, ['git', 'rev-parse', '--verify', `refs/heads/${branch}`], '/workspace/repo')) await runTransport(transport, ['git', 'switch', branch], '/workspace/repo');
+    else await runTransport(transport, ['git', 'switch', '-c', branch], '/workspace/repo');
     if (project.repo.baseBranch !== branch && project.repo.baseBranch.startsWith(`${branchPrefix}/`)) await runTransport(transport, ['git', 'branch', '-D', project.repo.baseBranch], '/workspace/repo');
     return { branch };
   } finally { rmSync(tmp, { recursive: true, force: true }); }
