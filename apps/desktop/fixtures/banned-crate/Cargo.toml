@@ -1,0 +1,9 @@
+[package]
+name = "banned-crate-fixture"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+zed = "=0.2.0"
+
+[workspace]
