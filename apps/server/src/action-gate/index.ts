@@ -27,15 +27,15 @@ export class ActionGateService {
   private async isDenied(threadId: string, signature: string): Promise<boolean> {
     const rows = await this.pool.query(
       `SELECT 1 FROM agent_audit a
-       WHERE a.thread_id=$1 AND a.decision='deny' AND a.detail->>'signature'=$2
+       WHERE a.thread_id=$1 AND a.decision='deny' AND a.detail->>'signature' IN ($2,$3)
          AND a.at > COALESCE((SELECT max(e.at) FROM events e WHERE e.thread_id=$1 AND e.kind='user.message' AND e.source='user'), '-infinity'::timestamptz)
        UNION ALL
        SELECT 1 FROM approvals ap
-       WHERE ap.thread_id=$1 AND ap.detail->>'kind'='action' AND ap.detail->>'signature'=$2
+       WHERE ap.thread_id=$1 AND ap.detail->>'kind'='action' AND ap.detail->>'signature' IN ($2,$3)
          AND ap.state='answered' AND ap.answer->>'optionId'='deny'
          AND (ap.answer->>'at')::timestamptz > COALESCE((SELECT max(e2.at) FROM events e2 WHERE e2.thread_id=$1 AND e2.kind='user.message' AND e2.source='user'), '-infinity'::timestamptz)
        LIMIT 1`,
-      [threadId, createHash('sha256').update(signature).digest('hex')]
+      [threadId, signature, createHash('sha256').update(signature).digest('hex')]
     );
     return rows.rows.length > 0;
   }
