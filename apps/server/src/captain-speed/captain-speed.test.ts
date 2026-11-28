@@ -1,0 +1,10 @@
+import { describe, expect, it } from 'vitest';
+import { cacheLookup, planCrewBatch, routineModel, searchCacheTtlMs, snapshotMode, timingMetrics, warmComputerDecision } from './index.js';
+describe('captain speed seams',()=>{
+ it('records wall/tool/model/cold/warm/p50/p95 metrics',()=>{const out=timingMetrics([{wallMs:10,toolCalls:1,modelTurns:1,coldStartMs:8},{wallMs:30,toolCalls:2,modelTurns:2,warmWakeMs:3},{wallMs:20,toolCalls:3,modelTurns:1}]);expect(out).toMatchObject({count:3,wallMs:60,toolCalls:6,modelTurns:4,coldStartMs:8,warmWakeMs:3,p50Ms:20,p95Ms:30})});
+ it('keeps computer warm for active captains and the idle window only',()=>{expect(warmComputerDecision({activeCaptains:1,lastActivityMs:0,nowMs:999999}).warm).toBe(true);expect(warmComputerDecision({activeCaptains:0,lastActivityMs:1000,nowMs:1000+14*60_000}).warm).toBe(true);expect(warmComputerDecision({activeCaptains:0,lastActivityMs:1000,nowMs:1000+16*60_000}).warm).toBe(false)});
+ it('uses text snapshots by default and screenshots only when asked or empty',()=>{expect(snapshotMode({text:'hello'})).toBe('text');expect(snapshotMode({text:'',askedForScreenshot:false})).toBe('screenshot');expect(snapshotMode({text:'hello',askedForScreenshot:true})).toBe('screenshot')});
+ it('measures ten-minute search cache hits and misses',()=>{expect(cacheLookup({value:['x'],atMs:0},searchCacheTtlMs,searchCacheTtlMs)).toEqual({hit:true,value:['x']});expect(cacheLookup({value:['x'],atMs:0},searchCacheTtlMs+1,searchCacheTtlMs).hit).toBe(false)});
+ it('bounds batch crew starts by the kernel crew limit',()=>{const reqs=[1,2,3].map((n)=>({title:`t${n}`,brief:'b'}));expect(planCrewBatch(reqs,{active:1,max:3}).accepted).toHaveLength(2);expect(planCrewBatch(reqs,{active:3,max:3}).rejected).toHaveLength(3)});
+ it('selects routine models deterministically',()=>{expect(routineModel({taskKind:'digest',defaultModel:'strong',routineModel:'cheap'})).toBe('cheap');expect(routineModel({taskKind:'implementation',defaultModel:'strong',routineModel:'cheap'})).toBe('strong')});
+});
