@@ -44,8 +44,10 @@ export class MemoryV2Service {
   async mcpCall(token: string | undefined, name: string, args: Record<string, unknown>): Promise<{ status: number; body: unknown }> {
     try {
       const run = this.auth(token);
-      if (name === 'memory.save') return { status: 200, body: await this.save({ scope: (args.scope ?? 'captain') as MemoryScope, subjectId: args.scope === 'user' ? String(args.userId ?? run.captainId) : run.captainId, captainId: args.scope === 'user' ? null : run.captainId, kind: args.kind as MemoryKind | undefined, text: String(args.text ?? ''), threadId: run.captainId }) };
-      if (name === 'memory.list') return { status: 200, body: await this.list({ scope: (args.scope ?? 'captain') as MemoryScope, subjectId: args.scope === 'user' ? String(args.userId ?? run.captainId) : run.captainId, captainId: args.scope === 'user' ? null : run.captainId, query: String(args.query ?? '') }) };
+      const userSubject = run.userId ?? run.captainId;
+      if (args.scope === 'user' && args.userId !== undefined && args.userId !== userSubject) return { status: 403, body: { error: 'memory owner mismatch' } };
+      if (name === 'memory.save') return { status: 200, body: await this.save({ scope: (args.scope ?? 'captain') as MemoryScope, subjectId: args.scope === 'user' ? userSubject : run.captainId, captainId: args.scope === 'user' ? null : run.captainId, kind: args.kind as MemoryKind | undefined, text: String(args.text ?? ''), threadId: run.captainId }) };
+      if (name === 'memory.list') return { status: 200, body: await this.list({ scope: (args.scope ?? 'captain') as MemoryScope, subjectId: args.scope === 'user' ? userSubject : run.captainId, captainId: args.scope === 'user' ? null : run.captainId, query: String(args.query ?? '') }) };
       if (name === 'memory.forget') return { status: 200, body: { forgotten: await this.forget(String(args.id ?? ''), run.captainId) } };
       return { status: 404, body: { error: 'unknown tool' } };
     } catch (err) { return { status: err instanceof Error && err.message === 'unauthorized' ? 401 : 400, body: { error: err instanceof Error ? err.message : 'error' } }; }

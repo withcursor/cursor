@@ -15,12 +15,14 @@ export default { name:'captain-tools', async start(){
  const server=createCaptainToolsServer(service,{memory});server.listen(8082);
  const offPrompt=onBeforePrompt(async (input)=>{
   if(input.thread.role!=='captain')return input.prompt;
-  const out=await memory.list({scope:'captain',subjectId:String(input.thread.id),captainId:String(input.thread.id),query:input.text});
-  if(!out.items.length)return input.prompt;
-  return `${input.prompt}\n\nCaptain memory (${out.warning}):\n${out.items.map((x)=>`- [${x.kind}] ${x.text}`).join('\n')}`;
+  const captain=await memory.list({scope:'captain',subjectId:String(input.thread.id),captainId:String(input.thread.id),query:input.text});
+  const shared=await memory.list({scope:'user',subjectId:String(input.thread.owner_id),query:input.text});
+  const items=[...captain.items,...shared.items];
+  if(!items.length)return input.prompt;
+  return `${input.prompt}\n\nCaptain memory (${captain.warning}):\n${items.map((x)=>`- [${x.kind}] ${x.text}`).join('\n')}`;
  });
  const offAfter=onAfterRun(async (input)=>{
-  if(input.thread.role!=='captain'||input.state!=='completed')return;
+  if(input.thread.role!=='captain'||!['completed','failed','cancelled','paused_budget','run_out'].includes(input.state))return;
   await memory.worklog({userId:String(input.thread.owner_id),captainId:String(input.thread.id),runId:input.runId,title:String(input.thread.title??'Captain run'),outcome:input.state});
  });
  return async()=>{offPrompt();offAfter();setRunTokenService(null);server.close();await service.deps.pool.end().catch(()=>undefined)};

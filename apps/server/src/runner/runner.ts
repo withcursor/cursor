@@ -281,7 +281,7 @@ export class ThreadRunner {
     const base = await this.project(thread);
     const project = base && place.baseBranch ? { ...base, repo: { ...(base.repo as Row), baseBranch: place.baseBranch } } : base;
     const tokenService = adapter.manifest.capabilities?.mcp ? getRunTokenService() : null;
-    const runToken = tokenService?.issue(runId, threadId);
+    const runToken = tokenService?.issue(runId, threadId, String(thread.owner_id ?? '') || undefined);
     const pooled = this.pooled(thread, place);
     let machine: { containerId: string; repairPrompt?: string | null } = { containerId: '' };
     try { machine = await this.machineFor(thread, project, runToken ? { FLOTILLA_MCP_TOKEN: runToken.token } : {}, place); } catch (err) { tokenService?.endRun(runId); return this.failStart(threadId, runId, err); }
