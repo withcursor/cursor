@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import { lookup } from 'node:dns/promises';
+import { lookup as dnsLookup } from 'node:dns';
+import { lookup as lookupMany } from 'node:dns/promises';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
 import { fenceUntrusted } from '@flotilla/core/kernel/fenceUntrusted';
 
@@ -8,6 +11,7 @@ export type SearchProvider = { name: string; search(query: string): Promise<Sear
 export type FetchResult = { url: string; finalUrl: string; etag?: string; lastModified?: string; text: string; hash: string; fenced: string; cache: 'hit' | 'miss' | 'revalidated' };
 export type FetchedText = { hash: string; text: string; fetchedAt: number; ttlMin: number; finalUrl?: string; etag?: string; lastModified?: string };
 export type FetchGate = { assertAllowed(url: string): Promise<void> };
+export function canonicalUrl(url: string): string { try { return new URL(url).href; } catch { return url; } }
 export type Fetcher = (url: string) => Promise<{ status: number; text: string; etag?: string; lastModified?: string; finalUrl?: string }>;
 
 export class HttpSearchProvider implements SearchProvider {
@@ -29,6 +33,10 @@ export class MemoryFetchStore {
     while (this.items.size > this.maxEntries) this.items.delete(this.items.keys().next().value as string);
   }
   byHash(hash: string): FetchedText | undefined { return [...this.items.values()].find((v) => v.hash === hash); }
+  byHashForUrl(hash: string, url: string): FetchedText | undefined {
+    const wanted = canonicalUrl(url);
+    return [...this.items.values()].find((v) => v.hash === hash && v.finalUrl != null && canonicalUrl(v.finalUrl) === wanted);
+  }
   forUrl(url: string, now: number): FetchedText | undefined {
     return [...this.items.entries()].filter(([key]) => key.startsWith(`${url}\n`)).map(([, value]) => value).filter((v) => now - v.fetchedAt < v.ttlMin * 60_000).sort((a, b) => b.fetchedAt - a.fetchedAt)[0];
   }
@@ -78,7 +86,7 @@ export function readableText(html: string): string {
   return out.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 }
 
-function privateIp(ip: string): boolean {
+export function privateIp(ip: string): boolean {
   if (isIP(ip) === 4) {
     const [a, b] = ip.split('.').map(Number);
     return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
@@ -98,7 +106,7 @@ function privateIp(ip: string): boolean {
 }
 
 /** SSRF-safe default gate: public http(s) only, no private/link-local DNS results. Redirects are not followed by the default fetcher. */
-export function createHttpGate(resolve: (host: string) => Promise<string[]> = async (host) => (await lookup(host, { all: true })).map((x) => x.address)): FetchGate {
+export function createHttpGate(resolve: (host: string) => Promise<string[]> = async (host) => (await lookupMany(host, { all: true })).map((x) => x.address)): FetchGate {
   return { async assertAllowed(raw) {
     const u = new URL(raw);
     if (!['http:', 'https:'].includes(u.protocol)) throw new Error('unsupported url scheme');
@@ -108,6 +116,28 @@ export function createHttpGate(resolve: (host: string) => Promise<string[]> = as
     const ips = await resolve(host).catch(() => []);
     if (!ips.length || ips.some(privateIp)) throw new Error('private destination refused');
   } };
+}
+
+/** Probe a URL with DNS resolution pinned to an address validated as public. */
+export function probePublicUrl(raw: string, method = 'GET'): Promise<{ status: number }> {
+  return new Promise((resolve, reject) => {
+    let u: URL;
+    try { u = new URL(raw); } catch { reject(new Error('invalid url')); return; }
+    if (!['http:', 'https:'].includes(u.protocol)) { reject(new Error('unsupported url scheme')); return; }
+    if (u.username || u.password) { reject(new Error('url credentials refused')); return; }
+    const lookupPinned = (hostname: string, options: { all?: boolean }, callback: (err: NodeJS.ErrnoException | null, address?: unknown, family?: number) => void) => {
+      void lookupMany(hostname, { all: true }).then((addresses) => {
+        const good = addresses.filter((x) => !privateIp(x.address));
+        if (!good.length) callback(new Error('private destination refused') as NodeJS.ErrnoException, '', 0);
+        else if (options.all) callback(null, good);
+        else callback(null, good[0].address, good[0].family);
+      }, (err) => callback(err as NodeJS.ErrnoException, '', 0));
+    };
+    const req = (u.protocol === 'https:' ? httpsRequest : httpRequest)(u, { method, lookup: lookupPinned as typeof dnsLookup }, (res) => {
+      const status = res.statusCode ?? 0; res.destroy(); resolve({ status });
+    });
+    req.on('error', reject); req.end();
+  });
 }
 
 export class ResearchService {
