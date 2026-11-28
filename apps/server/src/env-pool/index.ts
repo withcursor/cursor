@@ -31,6 +31,7 @@ export async function captureWipInRepo(repoDir: string, branch: string): Promise
 export async function captureWipDocker(docker: Docker, threadId: string, image = process.env.FLOTILLA_THREAD_IMAGE ?? 'flotilla-thread:dev'): Promise<Buffer | null> {
   if (!/^[A-Za-z0-9_-]+$/.test(threadId)) throw new Error('invalid thread id');
   const script = `set -e
+ulimit -f 524288
 if [ ! -d /workspace/repo/.git ]; then exit 0; fi
 cd /workspace/repo
 git config user.name Flotilla
@@ -75,7 +76,7 @@ git -c core.hooksPath=/dev/null -c core.fsmonitor=false bundle create /tmp/wip.b
 export async function captureWorkspaceDocker(docker: Docker, threadId: string, image = process.env.FLOTILLA_THREAD_IMAGE ?? 'flotilla-thread:dev'): Promise<Buffer | null> {
   if (!/^[A-Za-z0-9_-]+$/.test(threadId)) throw new Error('invalid thread id');
   const box = await docker.createContainer({
-    Image: image, Cmd: ['bash', '-c', 'cd /workspace && tar -cf /tmp/workspace.tar .'], User: 'node', Tty: false,
+    Image: image, Cmd: ['bash', '-c', 'ulimit -f 524288; cd /workspace && tar -cf /tmp/workspace.tar .'], User: 'node', Tty: false,
     Labels: { 'flotilla.workspace-backup': threadId },
     HostConfig: { NetworkMode: 'none', CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], PidsLimit: 128, Memory: 512 * 1024 * 1024, MemorySwap: 512 * 1024 * 1024, OomKillDisable: false, NanoCpus: 1e9, Mounts: [{ Type: 'volume', Source: `flt-workspace-${threadId}`, Target: '/workspace', ReadOnly: true }] }
   });
