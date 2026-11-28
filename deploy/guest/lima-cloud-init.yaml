@@ -17,7 +17,7 @@ write_files:
       #!/bin/sh
       Xvfb :99 -screen 0 1280x800x24 >/tmp/xvfb.log 2>&1 &
       for i in 1 2 3 4 5 6 7 8 9 10; do xdpyinfo -display :99 >/dev/null 2>&1 && break; sleep 0.1; done
-      browser=$(echo /home/agent/.cache/ms-playwright/chromium-*/chrome-linux/chrome)
+      browser=$(echo /home/agent/.cache/ms-playwright/chromium-*/chrome-linux*/chrome)
       exec "$browser" --headful --no-sandbox --disable-dev-shm-usage --remote-debugging-address=0.0.0.0 --remote-debugging-port=9222 --user-data-dir=/home/agent/.flotilla-profile about:blank
   - path: /etc/systemd/system/flotilla-computer.service
     permissions: '0644'
