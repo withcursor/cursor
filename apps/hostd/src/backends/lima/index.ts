@@ -74,6 +74,7 @@ export class LimaBackend implements ComputeDriver {
     return { snapshot };
   }
   async restore(id: string, snapshot: string): Promise<ComputeState> {
+    await this.exec(['limactl', 'stop', id]).catch(() => undefined);
     if (this.vmType === 'qemu') await this.exec(['limactl', 'snapshot', 'apply', `--tag=${snapshot}`, id]);
     else await copyFile(join(this.deps.dataDir, id, `${snapshot}.qcow2`), await this.vzDisk(id));
     return { id, backend: 'lima', state: 'stopped' };
