@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>Label</key><string>ai.flotilla.hostd</string><key>ProgramArguments</key><array><string>flotilla-hostd</string></array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>EnvironmentVariables</key><dict><key>FLOTILLA_HOSTD_TOKEN_FILE</key><string>~/.config/flotilla/hostd.token</string></dict></dict></plist>
