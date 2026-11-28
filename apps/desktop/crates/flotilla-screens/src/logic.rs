@@ -215,6 +215,55 @@ pub fn keyboard_shortcuts() -> BTreeMap<&'static str, &'static str> {
     ])
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MarkdownSpan {
+    Text(String),
+    Code(String),
+    Heading(String),
+}
+
+pub fn parse_markdown(input: &str) -> Vec<MarkdownSpan> {
+    let mut out = vec![];
+    for line in input.lines() {
+        if let Some(x) = line.strip_prefix("# ") {
+            out.push(MarkdownSpan::Heading(x.into()));
+        } else if line.starts_with('`') && line.ends_with('`') && line.len() > 1 {
+            out.push(MarkdownSpan::Code(line.trim_matches('`').into()));
+        } else if !line.is_empty() {
+            out.push(MarkdownSpan::Text(line.into()));
+        }
+    }
+    out
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToolActivity {
+    pub seconds: u64,
+    pub tools: usize,
+    pub collapsed: bool,
+}
+
+pub fn worked_for(seconds: u64, tools: usize) -> ToolActivity {
+    ToolActivity {
+        seconds,
+        tools,
+        collapsed: tools > 0,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Density {
+    Dense,
+    Comfortable,
+}
+
+pub fn row_height(density: Density) -> u32 {
+    match density {
+        Density::Dense => 28,
+        Density::Comfortable => 36,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,5 +316,18 @@ mod tests {
         let _ = fs::remove_file(path);
         assert!(palette_match("comp").contains(&PaletteCommand::TakeComputer));
         assert!(keyboard_shortcuts().contains_key("⌘K"));
+    }
+    #[test]
+    fn markdown_and_workedfor_contracts() {
+        assert_eq!(
+            parse_markdown("# Title\n`cargo test`\nbody"),
+            vec![
+                MarkdownSpan::Heading("Title".into()),
+                MarkdownSpan::Code("cargo test".into()),
+                MarkdownSpan::Text("body".into())
+            ]
+        );
+        assert!(worked_for(4, 3).collapsed);
+        assert_eq!(row_height(Density::Dense), 28);
     }
 }
