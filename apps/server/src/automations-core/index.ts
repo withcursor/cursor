@@ -23,6 +23,17 @@ export interface AutomationBatch { id: string; automationId: string; state: 'ope
 export type Gate = (input: { runWhen: string; prompt: string; payload: Record<string, unknown>; model: Record<string, unknown> }) => Promise<boolean>;
 export type ModelResolver = (requested: string | null, pinned: boolean) => Promise<string | null>;
 export type StartAutomationRun = (input: { threadId: string; prompt: string; automationId: string; runId: string }) => Promise<string | void>;
+export function automationPrompt(prompt: string, payload: Record<string, unknown>): string {
+  const string = (key: string, max = 1000) => typeof payload[key] === 'string' ? String(payload[key]).slice(0, max) : undefined;
+  const context: Record<string, unknown> = {};
+  for (const key of ['event', 'repo', 'branch', 'author']) { const value = string(key, 300); if (value) context[key] = value; }
+  const text = string('text', 4000); if (text) context.text = text;
+  if (Array.isArray(payload.labels)) context.labels = payload.labels.filter((x) => typeof x === 'string').slice(0, 20);
+  return Object.keys(context).length ? `${prompt}
+
+Trigger context:
+${JSON.stringify(context, null, 2)}` : prompt;
+}
 export type CancelAutomationRun = (input: { threadId: string | null; automationId: string; runId: string; inboxItemId?: string }) => Promise<void>;
 
 type Row = Record<string, unknown>;
@@ -201,6 +212,10 @@ export class AutomationStore {
     if (a.threadMode === 'standing') await q('UPDATE automations SET standing_thread_id=$1,updated_at=now() WHERE id=$2', [tid, a.id]);
     return tid;
   }
+  private async promptForThread(threadId: string, prompt: string, payload: Record<string, unknown>): Promise<string> {
+    const [thread] = await this.q('SELECT role FROM threads WHERE id=$1', [threadId]);
+    return thread?.role === 'captain' ? automationPrompt(prompt, payload) : prompt;
+  }
   private async insertRun(a: Automation, type: TriggerType, key: string, payload: Record<string, unknown>, idem: string | null, force = false): Promise<AutomationRun> {
     if (idem) {
       const [old] = await this.q('SELECT * FROM automation_runs WHERE automation_id=$1 AND idempotency_key=$2', [a.id, idem]);
@@ -246,7 +261,7 @@ export class AutomationStore {
     if (!r) throw new ApiFailure('Internal', 'automation run could not be inserted');
     if (this.deps.startRun) {
         try {
-          const inboxItemId = await this.deps.startRun({ threadId: threadId!, prompt: a.prompt, automationId: a.id, runId: rid });
+          const inboxItemId = await this.deps.startRun({ threadId: threadId!, prompt: await this.promptForThread(threadId!, a.prompt, payload), automationId: a.id, runId: rid });
           await this.q('UPDATE automation_runs SET dispatched_at=now(),dispatch_attempts=dispatch_attempts+1 WHERE id=$1', [rid]); if (inboxItemId) await this.q(`UPDATE automation_runs SET output=output||jsonb_build_object('inboxItemId',$2::text) WHERE id=$1`, [rid, inboxItemId]);
         } catch (err) {
           await this.q('UPDATE automation_runs SET dispatch_attempts=dispatch_attempts+1 WHERE id=$1', [rid]).catch(() => undefined);
@@ -418,7 +433,7 @@ export class AutomationStore {
     for (const row of rows) {
       const a = toAutomation({ ...row, id: row.automation_id, created_at: row.automation_created_at, updated_at: row.automation_updated_at });
       try {
-        await this.deps.startRun({ threadId: String(row.thread_id), prompt: a.prompt, automationId: a.id, runId: String(row.id) });
+        await this.deps.startRun({ threadId: String(row.thread_id), prompt: await this.promptForThread(String(row.thread_id), a.prompt, (row.payload ?? {}) as Record<string, unknown>), automationId: a.id, runId: String(row.id) });
         await this.q('UPDATE automation_runs SET dispatched_at=now(),dispatch_attempts=dispatch_attempts+1,updated_at=now() WHERE id=$1', [row.id]);
         recovered++;
       } catch {
