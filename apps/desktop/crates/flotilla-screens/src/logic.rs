@@ -171,6 +171,26 @@ pub fn palette_match(query: &str) -> Vec<PaletteCommand> {
         .collect()
 }
 
+fn write_owner_only(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)?;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        file.write_all(bytes)
+    }
+    #[cfg(not(unix))]
+    {
+        fs::write(path, bytes)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct SessionFile {
     pub path: PathBuf,
@@ -190,12 +210,7 @@ impl SessionFile {
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::write(&self.path, body)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&self.path, fs::Permissions::from_mode(0o600))?;
-        }
+        write_owner_only(&self.path, body.as_bytes())?;
         Ok(())
     }
     pub fn load(&self) -> std::io::Result<(String, String)> {
