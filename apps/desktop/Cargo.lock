@@ -1725,6 +1725,7 @@ dependencies = [
  "gpui-pre-platform",
  "keyring",
  "serde_json",
+ "url",
 ]
 
 [[package]]

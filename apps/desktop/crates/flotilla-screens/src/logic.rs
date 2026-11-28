@@ -230,23 +230,18 @@ impl SessionFile {
 }
 
 pub fn insecure_remote_http(server_url: &str) -> bool {
-    let Some(rest) = server_url.strip_prefix("http://") else {
-        return false;
+    let Ok(url) = url::Url::parse(server_url) else {
+        return true;
     };
-    let authority = rest
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or_default()
-        .rsplit('@')
-        .next()
-        .unwrap_or_default();
-    let host = if let Some(bracketed) = authority.strip_prefix('[') {
-        bracketed.split(']').next().unwrap_or_default()
-    } else {
-        authority.split(':').next().unwrap_or_default()
+    if url.scheme() != "http" {
+        return false;
     }
-    .to_ascii_lowercase();
-    !matches!(host.as_str(), "localhost" | "127.0.0.1" | "::1")
+    match url.host() {
+        Some(url::Host::Ipv4(ip)) => !ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => !ip.is_loopback(),
+        Some(url::Host::Domain(host)) => host != "localhost",
+        None => true,
+    }
 }
 
 pub fn default_session_file() -> SessionFile {
@@ -524,6 +519,8 @@ mod tests {
         assert!(!insecure_remote_http("http://localhost:8080"));
         assert!(!insecure_remote_http("http://127.0.0.1:8080"));
         assert!(!insecure_remote_http("http://[::1]:8080"));
+        assert!(insecure_remote_http("http://[::1"));
+        assert!(insecure_remote_http("http://localhost.example.com"));
         assert!(!insecure_remote_http("https://flotilla.example.com"));
     }
 }
