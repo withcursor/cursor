@@ -6,11 +6,11 @@ T2 Captain quality is settled: 13 rows done and 2 blocked on mehdi-owned integra
 
 ## Next 3 actions
 
-1. Merge the final vms-12 eval/exit PR, then the psync and `PARALLEL-EXIT.md` PRs.
-2. Mehdi decides whether to authorize focused integration in unblock-held runner/scheduler/computer files for `BEYOND-007`, `BEYOND-013`, and `VM-007`.
+1. Mehdi decides whether to authorize focused integration in unblock-held runner/scheduler/computer files for `BEYOND-007`, `BEYOND-013`, and `VM-007`.
+2. Mehdi decides the T3 architecture/terms question recorded in `docs/runlog/devin-cli.md`.
 3. Mehdi runs the live checks listed in the exits: real webmail takeover, search key, Lima on Arch/Mac, Tailscale, and real-send approval.
 
-Current head before final eval/exit batch: `7013a70` plus pending vms-12 merge.
+Final merged state: vms-12, psync-5, and `PARALLEL-EXIT.md` are merged.
 
 ## T2 Captain quality
 
