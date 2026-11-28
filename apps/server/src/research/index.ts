@@ -64,9 +64,12 @@ export function readableText(html: string): string {
     }
     if (j >= html.length) break;
     const inside = html.slice(i + 1, j).trimStart();
-    const name = (/^([a-zA-Z][\w-]*)/.exec(inside)?.[1] ?? '').toLowerCase();
+    const tagText = inside.replace(/^\/\s*/, '');
+    const name = (/^([a-zA-Z][\w.-]*)/.exec(tagText)?.[1] ?? '').toLowerCase();
     if (!inside.startsWith('/') && (name === 'script' || name === 'style')) mode = name;
-    out += ' '; i = j + 1;
+    const inline = new Set(['a','abbr','b','bdi','bdo','cite','code','data','em','i','kbd','mark','q','s','samp','small','span','strong','sub','sup','time','u','var']).has(name);
+    if (!inline) out += ' ';
+    i = j + 1;
   }
   return out.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 }
