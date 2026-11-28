@@ -26,7 +26,7 @@ export async function copyWorkspaceVolume(sourceThreadId: string, childThreadId:
   await docker.createVolume({ Name: dest, Labels: { 'flotilla.thread': childThreadId, 'flotilla.forked-from': sourceThreadId } }).catch(() => undefined);
   const container = await docker.createContainer({
     Image: process.env.FLOTILLA_THREAD_IMAGE ?? 'flotilla-thread:dev', User: 'node', Tty: false,
-    Cmd: ['sh', '-c', 'cd /source && tar -cf - . | tar -xf - -C /workspace'],
+    Cmd: ['bash', '-c', 'set -o pipefail; cd /source && tar -cf - . | tar -xf - -C /workspace'],
     Labels: { 'flotilla.fork-copy': childThreadId },
     HostConfig: { NetworkMode: 'none', CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], PidsLimit: 64, Memory: 256 * 1024 * 1024, MemorySwap: 256 * 1024 * 1024, Mounts: [
       { Type: 'volume', Source: source, Target: '/source', ReadOnly: true },
@@ -50,7 +50,7 @@ elif [ -d /source/repo ]; then mkdir -p /workspace/repo; tar -C /source/repo -cf
 else tar -C /source --exclude='./.flotilla-forks' -cf - . | tar -C /workspace -xf -; fi`;
   const container = await docker.createContainer({
     Image: process.env.FLOTILLA_THREAD_IMAGE ?? 'flotilla-thread:dev', User: 'node', Tty: false,
-    Cmd: ['sh', '-c', script], Labels: { 'flotilla.fork-copy': childThreadId },
+    Cmd: ['bash', '-c', `set -o pipefail; ${script}`], Labels: { 'flotilla.fork-copy': childThreadId },
     HostConfig: { NetworkMode: 'none', CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], PidsLimit: 64, Memory: 256 * 1024 * 1024, MemorySwap: 256 * 1024 * 1024, Mounts: [
       { Type: 'volume', Source: source, Target: '/source', ReadOnly: true },
       { Type: 'volume', Source: dest, Target: '/workspace', ReadOnly: false }
@@ -83,6 +83,10 @@ export class ForkStore {
     ];
     threadLifecycle().onDelete(async (threadId) => {
       const rows = (await this.pool.query(`WITH RECURSIVE side AS (SELECT child_id FROM thread_forks WHERE parent_id=$1 AND machine='same' UNION SELECT f.child_id FROM thread_forks f JOIN side s ON f.parent_id=s.child_id WHERE f.machine='same') SELECT child_id FROM side`, [threadId])).rows as Row[];
+      if (rows.length) {
+        const active = (await this.pool.query(`SELECT count(*)::int n FROM threads WHERE id=ANY($1) AND status IN ('queued','working')`, [rows.map((r) => r.child_id)])).rows[0].n as number;
+        if (active) throw new ApiFailure('Conflict', 'stop running side chats before deleting their source thread');
+      }
       for (const row of rows) await (this.deps.copySideWorkspace ?? copySideWorkspaceVolume)(threadId, row.child_id as string);
       if (rows.length) await this.pool.query(`UPDATE thread_forks SET machine='fresh',workspace_copied=true WHERE child_id=ANY($1)`, [rows.map((r) => r.child_id)]);
       return undefined;
@@ -100,6 +104,7 @@ export class ForkStore {
     const passage = rawPassage ? scrubString(rawPassage, secrets) : null;
     const question = rawQuestion ? scrubString(rawQuestion, secrets) : null;
     const parent = await this.deps.runner.assertOwner(parentId, userId);
+    if (input.kind === 'side' && (await this.pool.query(`SELECT 1 FROM thread_forks WHERE child_id=$1 AND machine='same'`, [parentId])).rows[0]) throw new ApiFailure('Conflict', 'create nested side chats as fresh forks');
     const sourceSession = input.kind === 'fork-summary' ? null : (await this.pool.query(`SELECT adapter_session_id FROM runs WHERE thread_id=$1 AND adapter_session_id IS NOT NULL ORDER BY ordinal DESC LIMIT 1`, [parentId])).rows[0]?.adapter_session_id as string | null ?? null;
     const fullCopy = input.kind !== 'fork-summary';
     const title = input.kind === 'side' ? `btw: ${(question ?? passage ?? 'side chat').slice(0, 60)}` : `Fork of ${parent.title}`;
