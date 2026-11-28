@@ -374,6 +374,29 @@ pub fn budget_screen() -> Div {
         .child(muted("[Raise cap…] [Stop thread]"))
 }
 
+fn context_pane(state: &AppState) -> Div {
+    div()
+        .w(px(360.0))
+        .h_full()
+        .bg(rgb(tokens::BG_PANEL))
+        .border_color(rgb(tokens::LINE))
+        .child(captain_screen(state))
+}
+
+fn thread_workspace(state: &AppState) -> Div {
+    div()
+        .flex()
+        .flex_1()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .child(transcript_screen(state)),
+        )
+        .child(context_pane(state))
+}
+
 pub struct ShellView {
     pub state: AppState,
     pub model: ShellModel,
@@ -383,8 +406,8 @@ impl Render for ShellView {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let content = match self.model.route {
             Route::Inbox => inbox_screen(&self.state, self.model.focus),
-            Route::Captain => captain_screen(&self.state),
-            Route::Thread => transcript_screen(&self.state),
+            Route::Captain => thread_workspace(&self.state),
+            Route::Thread => thread_workspace(&self.state),
             Route::Computer => computer_screen(false),
             Route::Settings => settings_screen(),
             Route::NewThread => start_screen(),

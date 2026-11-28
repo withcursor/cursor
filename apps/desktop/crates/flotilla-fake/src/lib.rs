@@ -20,7 +20,7 @@ impl Default for FakeScript {
     fn default() -> Self {
         Self {
             email: "mehdi@example.test".into(), password: "correct horse".into(), csrf: "csrf-test".into(), cookie: "flotilla_session=session-test".into(),
-            threads: vec![serde_json::from_str(r#"{"id":"thr_1","title":"Fix signup","status":"running"}"#).unwrap()],
+            threads: vec![serde_json::from_str(r#"{"id":"thr_1","title":"Fix signup","status":"running","captainId":"cap_1"}"#).unwrap()],
             captains: vec![serde_json::from_str(r#"{"id":"cap_1","title":"Web captain"}"#).unwrap()],
             approvals: vec![serde_json::from_str(r#"{"id":"apr_1","threadId":"thr_1","kind":"decision","question":"Approve deploy?","state":"open","options":[{"id":"approve","label":"Approve"}]}"#).unwrap()],
         }
