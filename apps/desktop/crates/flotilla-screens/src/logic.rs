@@ -1,0 +1,333 @@
+use flotilla_protocol::{Approval, Input};
+use serde_json::json;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::PathBuf;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ComposerDraft {
+    pub text: String,
+    pub files: Vec<String>,
+    pub command: Option<String>,
+    pub model: String,
+    pub effort: String,
+    pub plan: bool,
+    pub access: String,
+}
+
+pub fn parse_composer(input: &str) -> ComposerDraft {
+    let mut files = vec![];
+    let mut command = None;
+    let mut words = vec![];
+    for word in input.split_whitespace() {
+        if let Some(x) = word.strip_prefix('@') {
+            files.push(x.into());
+        } else if let Some(x) = word.strip_prefix('/') {
+            command = Some(x.into());
+        } else {
+            words.push(word);
+        }
+    }
+    ComposerDraft {
+        text: words.join(" "),
+        files,
+        command,
+        model: "opus-5.5".into(),
+        effort: "med".into(),
+        plan: false,
+        access: "cloud".into(),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ApprovalDecision {
+    AllowOnce,
+    AllowThread,
+    AlwaysProject,
+    Deny,
+}
+
+pub fn approval_actions(approval: &Approval) -> Vec<ApprovalDecision> {
+    let sensitive = approval.question.contains("sign in")
+        || approval.question.contains("password")
+        || approval
+            .detail
+            .as_ref()
+            .is_some_and(|x| x.to_string().contains("credential"));
+    let mut out = vec![ApprovalDecision::AllowOnce, ApprovalDecision::AllowThread];
+    if !sensitive {
+        out.push(ApprovalDecision::AlwaysProject);
+    }
+    out.push(ApprovalDecision::Deny);
+    out
+}
+
+pub fn sensitive_rule_allowed(approval: &Approval) -> bool {
+    !approval_actions(approval).is_empty() && !approval.question.contains("password")
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DiffLine {
+    pub old: Option<u32>,
+    pub new: Option<u32>,
+    pub sign: char,
+    pub text: String,
+}
+
+pub fn parse_unified_diff(input: &str) -> Vec<DiffLine> {
+    let mut out = vec![];
+    let mut old = 0;
+    let mut new = 0;
+    for line in input.lines() {
+        if let Some(h) = line.strip_prefix("@@") {
+            let nums: Vec<u32> = h
+                .split_whitespace()
+                .filter_map(|x| {
+                    x.trim_start_matches(['-', '+'])
+                        .split(',')
+                        .next()?
+                        .parse()
+                        .ok()
+                })
+                .collect();
+            if nums.len() >= 2 {
+                old = nums[0];
+                new = nums[1];
+            }
+        } else if let Some(x) = line.strip_prefix('-') {
+            out.push(DiffLine {
+                old: Some(old),
+                new: None,
+                sign: '−',
+                text: x.into(),
+            });
+            old += 1;
+        } else if let Some(x) = line.strip_prefix('+') {
+            out.push(DiffLine {
+                old: None,
+                new: Some(new),
+                sign: '+',
+                text: x.into(),
+            });
+            new += 1;
+        } else if let Some(x) = line.strip_prefix(' ') {
+            out.push(DiffLine {
+                old: Some(old),
+                new: Some(new),
+                sign: ' ',
+                text: x.into(),
+            });
+            old += 1;
+            new += 1;
+        }
+    }
+    out
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Notifier {
+    pub sent: Vec<String>,
+    pub last_ms: u64,
+}
+impl Notifier {
+    pub fn notify(&mut self, title: &str, now_ms: u64) -> bool {
+        if now_ms.saturating_sub(self.last_ms) < 30_000 && !self.sent.is_empty() {
+            return false;
+        }
+        self.last_ms = now_ms;
+        self.sent.push(title.into());
+        true
+    }
+}
+
+pub fn window_title(needs: usize) -> String {
+    if needs == 0 {
+        "Flotilla".into()
+    } else {
+        format!("Flotilla — {needs} need you")
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PaletteCommand {
+    NewThread,
+    OpenInbox,
+    ToggleContextPane,
+    OpenSettings,
+    TakeComputer,
+}
+
+pub fn palette_match(query: &str) -> Vec<PaletteCommand> {
+    let all = [
+        ("new", PaletteCommand::NewThread),
+        ("inbox", PaletteCommand::OpenInbox),
+        ("context", PaletteCommand::ToggleContextPane),
+        ("settings", PaletteCommand::OpenSettings),
+        ("computer", PaletteCommand::TakeComputer),
+    ];
+    all.into_iter()
+        .filter(|(name, _)| query.is_empty() || name.contains(&query.to_ascii_lowercase()))
+        .map(|(_, x)| x)
+        .collect()
+}
+
+#[derive(Clone, Debug)]
+pub struct SessionFile {
+    pub path: PathBuf,
+}
+impl SessionFile {
+    pub fn save(&self, cookie: &str, csrf: &str) -> std::io::Result<()> {
+        let body = json!({"cookie":cookie,"csrfToken":csrf}).to_string();
+        fs::write(&self.path, body)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&self.path, fs::Permissions::from_mode(0o600))?;
+        }
+        Ok(())
+    }
+    pub fn load(&self) -> std::io::Result<(String, String)> {
+        let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(&self.path)?)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        Ok((
+            v["cookie"].as_str().unwrap_or_default().into(),
+            v["csrfToken"].as_str().unwrap_or_default().into(),
+        ))
+    }
+}
+
+pub fn computer_input_for_key(key: &str) -> Input {
+    match key.len() {
+        1 => Input::Type { text: key.into() },
+        _ => Input::Key { key: key.into() },
+    }
+}
+
+pub fn keyboard_shortcuts() -> BTreeMap<&'static str, &'static str> {
+    BTreeMap::from([
+        ("j/k", "move"),
+        ("enter", "open"),
+        ("a", "primary action"),
+        ("x", "dismiss"),
+        ("⌘K", "command palette"),
+        ("⌘N", "new thread"),
+        ("⌘⌥B", "context pane"),
+    ])
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MarkdownSpan {
+    Text(String),
+    Code(String),
+    Heading(String),
+}
+
+pub fn parse_markdown(input: &str) -> Vec<MarkdownSpan> {
+    let mut out = vec![];
+    for line in input.lines() {
+        if let Some(x) = line.strip_prefix("# ") {
+            out.push(MarkdownSpan::Heading(x.into()));
+        } else if line.starts_with('`') && line.ends_with('`') && line.len() > 1 {
+            out.push(MarkdownSpan::Code(line.trim_matches('`').into()));
+        } else if !line.is_empty() {
+            out.push(MarkdownSpan::Text(line.into()));
+        }
+    }
+    out
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToolActivity {
+    pub seconds: u64,
+    pub tools: usize,
+    pub collapsed: bool,
+}
+
+pub fn worked_for(seconds: u64, tools: usize) -> ToolActivity {
+    ToolActivity {
+        seconds,
+        tools,
+        collapsed: tools > 0,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Density {
+    Dense,
+    Comfortable,
+}
+
+pub fn row_height(density: Density) -> u32 {
+    match density {
+        Density::Dense => 28,
+        Density::Comfortable => 36,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn composer_mentions_commands_and_defaults() {
+        let d = parse_composer("fix this @src/a.ts /plan carefully");
+        assert_eq!(d.files, ["src/a.ts"]);
+        assert_eq!(d.command.as_deref(), Some("plan"));
+        assert_eq!(d.text, "fix this carefully");
+    }
+
+    #[test]
+    fn sensitive_approval_cannot_be_saved() {
+        let a:Approval=serde_json::from_value(json!({"id":"a","threadId":"t","kind":"decision","question":"sign in with password","state":"open","options":[]})).unwrap();
+        assert!(!approval_actions(&a).contains(&ApprovalDecision::AlwaysProject));
+        assert!(!sensitive_rule_allowed(&a));
+    }
+
+    #[test]
+    fn diff_parser_tracks_lines() {
+        let rows = parse_unified_diff("@@ -41,2 +41,2 @@\n old\n-remove\n+add\n");
+        assert_eq!(rows[1].sign, '−');
+        assert_eq!(rows[2].new, Some(42));
+    }
+
+    #[test]
+    fn notifications_throttle_and_title_counts() {
+        let mut n = Notifier::default();
+        assert!(n.notify("one", 1000));
+        assert!(!n.notify("two", 2000));
+        assert!(n.notify("two", 32_000));
+        assert_eq!(window_title(2), "Flotilla — 2 need you");
+    }
+
+    #[test]
+    fn session_file_is_owner_only_and_palette_matches() {
+        let path = std::env::temp_dir().join(format!("flotilla-test-{}", std::process::id()));
+        let store = SessionFile { path: path.clone() };
+        store.save("cookie", "csrf").unwrap();
+        assert_eq!(store.load().unwrap(), ("cookie".into(), "csrf".into()));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+        let _ = fs::remove_file(path);
+        assert!(palette_match("comp").contains(&PaletteCommand::TakeComputer));
+        assert!(keyboard_shortcuts().contains_key("⌘K"));
+    }
+    #[test]
+    fn markdown_and_workedfor_contracts() {
+        assert_eq!(
+            parse_markdown("# Title\n`cargo test`\nbody"),
+            vec![
+                MarkdownSpan::Heading("Title".into()),
+                MarkdownSpan::Code("cargo test".into()),
+                MarkdownSpan::Text("body".into())
+            ]
+        );
+        assert!(worked_for(4, 3).collapsed);
+        assert_eq!(row_height(Density::Dense), 28);
+    }
+}

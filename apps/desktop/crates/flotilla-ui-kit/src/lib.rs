@@ -20,14 +20,20 @@ pub fn button(label: &'static str) -> Div {
         .child(label)
 }
 
-pub fn needs_bar(label: &'static str) -> Div {
+pub fn needs_bar(label: impl Into<SharedString>) -> Div {
     div()
         .flex()
         .items_center()
         .gap_2()
         .bg(rgb(tokens::NEEDS_DIM))
         .child(div().w(px(2.0)).h_full().bg(rgb(tokens::NEEDS)))
-        .child(div().text_color(rgb(tokens::TEXT_1)).child(label))
+        .child(div().text_color(rgb(tokens::TEXT_1)).child(label.into()))
+}
+
+pub fn needs_count(count: usize) -> Div {
+    div()
+        .text_color(rgb(tokens::NEEDS))
+        .child(count.to_string())
 }
 
 pub fn input_shell(label: &'static str) -> Div {

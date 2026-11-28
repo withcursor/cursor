@@ -20,7 +20,7 @@ impl Default for FakeScript {
     fn default() -> Self {
         Self {
             email: "mehdi@example.test".into(), password: "correct horse".into(), csrf: "csrf-test".into(), cookie: "flotilla_session=session-test".into(),
-            threads: vec![serde_json::from_str(r#"{"id":"thr_1","title":"Fix signup","status":"running"}"#).unwrap()],
+            threads: vec![serde_json::from_str(r#"{"id":"thr_1","title":"Fix signup","status":"running","captainId":"cap_1"}"#).unwrap()],
             captains: vec![serde_json::from_str(r#"{"id":"cap_1","title":"Web captain"}"#).unwrap()],
             approvals: vec![serde_json::from_str(r#"{"id":"apr_1","threadId":"thr_1","kind":"decision","question":"Approve deploy?","state":"open","options":[{"id":"approve","label":"Approve"}]}"#).unwrap()],
         }
@@ -141,6 +141,56 @@ impl Drop for FakeServer {
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
         }
+        if let Some(join) = self.join.take() {
+            let _ = join.join();
+        }
+    }
+}
+
+pub struct FakeWsServer {
+    pub url: String,
+    join: Option<thread::JoinHandle<()>>,
+}
+
+#[allow(clippy::result_large_err)]
+fn ws_handshake_callback(
+    req: &tungstenite::handshake::server::Request,
+    mut response: tungstenite::handshake::server::Response,
+) -> Result<tungstenite::handshake::server::Response, tungstenite::handshake::server::ErrorResponse>
+{
+    if let Some(protocol) = req.headers().get("sec-websocket-protocol") {
+        response
+            .headers_mut()
+            .append("sec-websocket-protocol", protocol.clone());
+    }
+    Ok(response)
+}
+
+impl FakeWsServer {
+    pub fn start() -> std::io::Result<Self> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let addr = listener.local_addr()?;
+        let join = thread::spawn(move || {
+            if let Ok((stream, _)) = listener.accept()
+                && let Ok(mut ws) = tungstenite::accept_hdr(stream, ws_handshake_callback)
+            {
+                if let Ok(tungstenite::Message::Text(input)) = ws.read() {
+                    assert!(!input.as_str().contains("SENTINEL_SECRET"));
+                }
+                let _ = ws.send(tungstenite::Message::Text(
+                    r#"{"type":"frame","width":1280,"height":800}"#.into(),
+                ));
+            }
+        });
+        Ok(Self {
+            url: format!("http://{addr}"),
+            join: Some(join),
+        })
+    }
+}
+
+impl Drop for FakeWsServer {
+    fn drop(&mut self) {
         if let Some(join) = self.join.take() {
             let _ = join.join();
         }
