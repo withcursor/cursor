@@ -29,11 +29,28 @@ function redactedBody(body: string, contentType: string, header: string | null):
   try { return JSON.stringify(redactKeys(JSON.parse(body), keys)); } catch { return body; }
 }
 
+async function idempotencyJson(c: Context): Promise<Record<string, unknown> | null> {
+  const max = 256 * 1024;
+  if (Number(c.req.header('content-length') ?? 0) > max) return null;
+  const reader = c.req.raw.clone().body?.getReader(); if (!reader) return null;
+  const chunks: Uint8Array[] = []; let size = 0;
+  for (;;) {
+    const next = await reader.read(); if (next.done) break;
+    size += next.value.length;
+    if (size > max) { await reader.cancel(); return null; }
+    chunks.push(next.value);
+  }
+  try {
+    const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+  } catch { return null; }
+}
+
 /** Replays a create with the same requestId (body) or Idempotency-Key (header) for the same principal. */
 export async function withIdempotency(c: Context, next: Next): Promise<Response | void> {
   // Mint responses carry a raw token; never store or replay them.
   if (c.req.method !== 'POST' || c.req.path === '/api/v1/api-keys') return next();
-  const body = (await c.req.json().catch(() => null)) as { requestId?: unknown } | null;
+  const body = (await idempotencyJson(c)) as { requestId?: unknown } | null;
   const requestId = typeof body?.requestId === 'string' && body.requestId ? body.requestId : c.req.header('idempotency-key');
   if (!requestId) return next();
   if (requestId.length > 200) return apiError(c, 'ValidationFailed', 'requestId too long');
