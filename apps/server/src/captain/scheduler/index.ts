@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type pg from 'pg';
+import { fenceSource } from '../../fencing/index.js';
 
 export type CrewEvent = { kind: string; payload?: { status?: string; state?: string }; at?: string };
 
@@ -122,6 +123,6 @@ export class CaptainScheduler {
   async wakePrompt(captainId: string, reasons: string[]): Promise<string> {
     const row = (await this.deps.pool.query('SELECT t.title,c.purpose,c.digest_md FROM threads t JOIN captains c ON c.thread_id=t.id WHERE t.id=$1', [captainId])).rows[0] ?? {};
     const crew = (await this.deps.pool.query('SELECT title,status FROM threads WHERE crew_of=$1 ORDER BY created_at', [captainId])).rows;
-    return `Captain purpose: ${row.purpose ?? row.title ?? ''}\nDigest:\n${row.digest_md ?? ''}\nCrew state:\n${crew.map((x: { title: string; status: string }) => `- ${x.title}: ${x.status}`).join('\n')}\nWake reasons: ${reasons.join(', ')}`;
+    return `Captain purpose: ${row.purpose ?? row.title ?? ''}\nDigest:\n${row.digest_md ?? ''}\nCrew state:\n${crew.map((x: { title: string; status: string }) => `- ${fenceSource('crew.title', x.title)}: ${x.status}`).join('\n')}\nWake reasons: ${reasons.join(', ')}`;
   }
 }
