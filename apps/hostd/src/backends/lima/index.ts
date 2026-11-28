@@ -1,4 +1,4 @@
-import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, writeFile, access } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Capacity, ComputeDriver, ComputeSpec, ComputeState } from '../../index.js';
 
@@ -57,18 +57,25 @@ export class LimaBackend implements ComputeDriver {
   }
   async start(id: string): Promise<ComputeState> { await this.exec(['limactl', 'start', id]); return { id, backend: 'lima', state: 'running', transport: `lima-shell://${id}`, cdpEndpoint: `lima-cdp://${id}` }; }
   async stop(id: string): Promise<ComputeState> { await this.exec(['limactl', 'stop', id]); return { id, backend: 'lima', state: 'stopped' }; }
+  private async vzDisk(id: string): Promise<string> {
+    for (const name of ['data.qcow2', 'disk.qcow2', 'disk', 'diffdisk']) {
+      const path = join(this.deps.dataDir, id, name);
+      try { await access(path); return path; } catch { /* next candidate */ }
+    }
+    throw new Error('vz data disk not found; snapshot refused');
+  }
   async snapshot(id: string): Promise<{ snapshot: string }> {
     const snapshot = `snap-${Date.now()}`;
-    if (this.vmType === 'qemu') await this.exec(['limactl', 'snapshot', 'create', id, snapshot]);
+    if (this.vmType === 'qemu') await this.exec(['limactl', 'snapshot', 'create', `--tag=${snapshot}`, id]);
     else {
       await this.exec(['limactl', 'stop', id]).catch(() => undefined);
-      await copyFile(join(this.deps.dataDir, id, 'data.qcow2'), join(this.deps.dataDir, id, `${snapshot}.qcow2`)).catch(() => undefined);
+      await copyFile(await this.vzDisk(id), join(this.deps.dataDir, id, `${snapshot}.qcow2`));
     }
     return { snapshot };
   }
   async restore(id: string, snapshot: string): Promise<ComputeState> {
-    if (this.vmType === 'qemu') await this.exec(['limactl', 'snapshot', 'apply', id, snapshot]);
-    else await copyFile(join(this.deps.dataDir, id, `${snapshot}.qcow2`), join(this.deps.dataDir, id, 'data.qcow2'));
+    if (this.vmType === 'qemu') await this.exec(['limactl', 'snapshot', 'apply', `--tag=${snapshot}`, id]);
+    else await copyFile(join(this.deps.dataDir, id, `${snapshot}.qcow2`), await this.vzDisk(id));
     return { id, backend: 'lima', state: 'stopped' };
   }
   async recreate(id: string): Promise<ComputeState> {

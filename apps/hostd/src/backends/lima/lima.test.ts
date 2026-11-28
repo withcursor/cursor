@@ -21,7 +21,7 @@ describe('lima backend', () => {
     expect(readFileSync(f.backend.yamlPath('cap-one'), 'utf8')).toContain('memory: 2048MiB');
   });
   it('uses stop plus data-copy semantics for vz snapshots', async () => {
-    const f = fixture('vz'); await f.backend.create(spec); const snap = await f.backend.snapshot('cap-one');
+    const f = fixture('vz'); await f.backend.create(spec); await import('node:fs/promises').then(fs => fs.writeFile(join(f.dataDir, 'cap-one', 'data.qcow2'), 'disk')); const snap = await f.backend.snapshot('cap-one');
     expect(snap.snapshot).toMatch(/^snap-/); expect(f.calls.some((x) => x.join(' ') === 'limactl stop cap-one')).toBe(true); expect(f.calls.some((x) => x.includes('snapshot'))).toBe(false);
   });
   it('refuses unsafe argv', async () => {
