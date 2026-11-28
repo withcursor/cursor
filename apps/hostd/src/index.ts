@@ -80,6 +80,9 @@ function tokenMatches(expected: string, got: string): boolean {
   const a = createHash('sha256').update(expected).digest(); const b = createHash('sha256').update(got).digest();
   return timingSafeEqual(a, b);
 }
+export function defaultSocketPath(): string {
+  return process.env.FLOTILLA_HOSTD_SOCKET ?? (process.env.XDG_RUNTIME_DIR ? `${process.env.XDG_RUNTIME_DIR}/flotilla-hostd.sock` : `/tmp/flotilla-hostd-${process.getuid?.() ?? 0}.sock`);
+}
 export async function createHostdServer(opts: { socketPath?: string; tokenFile: string; dataDir?: string; driver?: ComputeDriver }): Promise<Server> {
   const expected = (await readFile(opts.tokenFile, 'utf8')).trim();
   if (!expected) throw new Error('empty hostd token');
@@ -87,10 +90,12 @@ export async function createHostdServer(opts: { socketPath?: string; tokenFile: 
   const dataDir = opts.dataDir ?? '/data/flotilla-computers';
   return createServer((socket: Socket) => {
     let raw = '';
+    let queue = Promise.resolve();
     socket.on('data', (buf) => {
       raw += buf.toString();
+      if (raw.length > 65536) { socket.destroy(); return; }
       const lines = raw.split('\n'); raw = lines.pop() ?? '';
-      for (const line of lines) void (async () => {
+      for (const line of lines) queue = queue.then(async () => {
         let out: HostdResponse;
         try {
           const req = JSON.parse(line) as HostdRequest;
@@ -98,8 +103,8 @@ export async function createHostdServer(opts: { socketPath?: string; tokenFile: 
           else out = await callDriver(driver, req, dataDir);
         } catch { out = { ok: false, error: 'invalid json-rpc message' }; }
         socket.write(`${JSON.stringify(out)}\n`);
-      })();
+      });
     });
-  }).listen(opts.socketPath ?? '/run/flotilla/hostd.sock');
+  }).listen(opts.socketPath ?? defaultSocketPath());
 }
 export function newHostdToken(): string { return randomBytes(32).toString('base64url'); }
