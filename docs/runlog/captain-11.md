@@ -23,4 +23,5 @@ exit 0
 
 ## Unverified
 
-- Production periodic/module sync wiring is not included in this unit; the route exposes the sync operation for the owning user.
+- Live end-to-end approval in a real Captain run was not exercised.
+- Captain runs discover `flotilla-skills`; production synchronization is wired before Captain prompts and through the owning-user route. No live vendor run was used.
