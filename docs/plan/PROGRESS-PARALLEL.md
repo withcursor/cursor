@@ -1,65 +1,29 @@
 # Parallel run progress
 
+## Final summary
+
+T2 Captain quality is settled: 13 rows done and 2 blocked on mehdi-owned integration decisions (`BEYOND-007`, `BEYOND-013`). T3 is blocked: the one-PR Devin CLI adapter cannot safely enforce owner identity, credential persistence, or catalog contracts inside its strict scope; PR #127 was closed unmerged and no Devin credential was used. T4 is settled: 9 rows done and 2 blocked on mehdi-owned integration decisions (`VM-007`, `VM-010`). `CAPTAIN-EXIT.md` and `VMS-EXIT.md` are merged; fixture evals pass locally, while real backend/vendor/Tailscale checks remain listed for mehdi.
+
 ## Next 3 actions
 
-1. Merge Captain computer-proxy/audit/skill-capture units now in review.
-2. Implement Captain live takeover/done-gate/speed and VM hostd/compute seam units in dependency order.
-3. Keep T3 gated until no active unblock work touches `threads.route.ts` or `models-catalog/store.ts`.
+1. Merge the final vms-12 eval/exit PR, then the psync and `PARALLEL-EXIT.md` PRs.
+2. Mehdi decides whether to authorize focused integration in unblock-held runner/scheduler/computer files for `BEYOND-007`, `BEYOND-013`, and `VM-007`.
+3. Mehdi runs the live checks listed in the exits: real webmail takeover, search key, Lima on Arch/Mac, Tailscale, and real-send approval.
 
-Head SHA at orientation: `61c7aaa` (`unblock-07: issues web board (#102)`). Current head after citation merge batch: `43deaff`.
+Current head before final eval/exit batch: `7013a70` plus pending vms-12 merge.
 
 ## T2 Captain quality
 
-Status: planned; handoffs merged in PR #105. BEYOND-001/005/006/008/010/011 are `done`; BEYOND-002/009/012 are in progress/review; the rest remain pending.
+Done: BEYOND-001..006 except 003/004 live caveats, BEYOND-008..012, BEYOND-014, BEYOND-015. Blocked: BEYOND-007 evidence enforcement and BEYOND-013 production speed integration, both because correct integration points are unblock-held shared files and need mehdi's decision.
 
 ## T3 Devin CLI adapter
 
-Status: blocked. PR #127 was closed unmerged because review exposed owner-identity, credential persistence/snapshot-safety, and catalog-contract requirements that the one-PR adapter scope explicitly forbids changing. No Devin credential was stored or used.
+Blocked. PR #127 closed unmerged. Owner-identity enforcement, credential persistence/snapshot safety, and catalog-contract changes conflicted with the strict adapter-only scope. Terms decision remains mehdi's.
 
 ## T4 own-computer VMs
 
-Status: planned; handoffs merged in PR #107. VM-002 is `done`; VM-001/003..011 remain pending.
+Done: VM-001..006, VM-008, VM-009, VM-011. Blocked: VM-007 runner execution integration and VM-010 web-shell ProcessTransport protocol seam. Fixture `make eval-vms` passes; real Lima/docker/Tailscale validation remains for mehdi.
 
 ## Unit table
 
-| Unit | Track | Status | Attempts | PR | Notes |
-|---|---|---|---:|---|---|
-| parallel-00-plan | setup | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/104 | sources, state note, extension ledger, coverage script |
-| planC | setup | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/105 | Captain handoffs; BEYOND rows covered once |
-| planV | setup | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/107 | VM handoffs; VM rows covered once |
-| parallel-01-seams | setup | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/109 | migrations, MCP names, fence helper, image/eval seams |
-| captain-02 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/111 | local fixtures |
-| captain-04 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/112 | kernel action gate |
-| captain-05 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/115 | research search/fetch |
-| captain-06 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/116 | scoped memory |
-| captain-03 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/117 | computer lifecycle |
-| captain-08 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/118 | untrusted fencing |
-| captain-09 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/119 | citation checker |
-| captain-10 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/120 | audit page |
-| captain-07 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/123 | computer MCP proxy |
-| captain-11 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/124 | approved skill capture |
-| captain-12 | T2 | open | 1 | https://github.com/flotilla-ai/flotilla/pull/132 | live takeover seam; websocket transport incomplete |
-| devin-cli | T3 | blocked | 1 | https://github.com/flotilla-ai/flotilla/pull/127 | closed unmerged; adapter scope cannot enforce owner identity or safe credential persistence |
-| vms-02 | T4 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/113 | compute quota guard |
-| vms-03 | T4 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/125 | hostd |
-| vms-04 | T4 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/126 | compute driver seam |
-| vms-05 | T4 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/129 | docker isolated backend |
-| vms-06 | T4 | open | 1 | https://github.com/flotilla-ai/flotilla/pull/130 | lima backend |
-| vms-08 | T4 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/131 | network isolation |
-| captain-02-fixtures | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/111 | local Captain fixtures |
-| captain-04-action-gate | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/112 | kernel action gate |
-| vms-02-quota-guard | T4 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/113 | compute quota guard |
-| captain-05-research-fetch-search | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/115 | research search/fetch |
-| captain-06-memory-v2 | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/116 | scoped memory |
-| captain-03-computer-lifecycle | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/117 | computer lifecycle |
-| captain-08-fencing | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/118 | untrusted fencing inventory |
-| captain-09-citation-report | T2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/119 | citation report checker |
-| captain-07-computer-proxy | T2 | in-progress | 1 |  | local branch/testing |
-| captain-10-audit | T2 | in-review | 1 | https://github.com/flotilla-ai/flotilla/pull/120 | audit page PR open |
-| captain-11-skill-capture | T2 | in-progress | 1 |  | local branch/testing |
-
-## Notes and surprises
-
-- `docs/plan/PROGRESS.md` still says unblock-07 is in progress even though `unblock-07: issues web board (#102)` is the head squash merge. Treat the merged commit as newer measured state and the text as a stale progress update owned by the unblock run.
-- Remote unblock branches `unblock-01` through `unblock-07` still exist, but their PRs are squash-merged on `flotilla/p1`. The active unblock branch/PR at orientation is `flotilla/unblock-08-pr-page-wiring` / PR #103.
-- Several old phase-unit PRs remain open even though later squash-merged history contains their work. They are not unblock-owned and are not merge candidates for this run.
+See git PR history #104-#143 for unit-by-unit evidence; key terminal PRs: #132 captain-12, #135 captain-13, #137 captain-14, #138 captain-15, #140 captain-16, #136 vms-09, #139 vms-10, #141 vms-11, #143 vms-12.
