@@ -35,34 +35,38 @@ export class MemoryFetchStore {
 }
 
 export function readableText(html: string): string {
-  let out = ''; let i = 0; const lower = html.toLowerCase();
-  const closeTag = (name: string, at: number) => {
-    const openClose = lower.indexOf(`</${name}`, at + 1);
-    if (openClose < 0) return html.length;
-    const gt = html.indexOf('>', openClose);
-    return gt < 0 ? html.length : gt + 1;
-  };
+  let out = ''; let i = 0; let mode: 'text' | 'comment' | 'script' | 'style' = 'text';
+  const starts = (x: string, at: number) => html.slice(at, at + x.length).toLowerCase() === x;
+  const endTag = (name: string, at: number) => { const gt = html.indexOf('>', at + name.length + 2); return gt < 0 ? html.length : gt + 1; };
   while (i < html.length) {
-    if (html[i] !== '<') { out += html[i]; i += 1; continue; }
-    if (lower.startsWith('<!-->', i) || lower.startsWith('<!--->', i)) { i += lower.startsWith('<!--->', i) ? 6 : 5; continue; }
-    if (lower.startsWith('<!--', i)) {
-      const a = html.indexOf('-->', i + 4); const b = html.indexOf('--!>', i + 4);
-      const end = a < 0 ? b : b < 0 ? a : Math.min(a, b);
-      if (end < 0) break;
-      i = end + (end === b ? 4 : 3); continue;
+    if (mode === 'comment') {
+      if (html.startsWith('-->', i)) { mode = 'text'; i += 3; }
+      else if (html.startsWith('--!>', i)) { mode = 'text'; i += 4; }
+      else i += 1;
+      continue;
     }
-    if (lower.startsWith('<script', i) && /[\s/>]/.test(html[i + 7] ?? '')) { i = closeTag('script', i); continue; }
-    if (lower.startsWith('<style', i) && /[\s/>]/.test(html[i + 6] ?? '')) { i = closeTag('style', i); continue; }
-    let quote = ''; let j = i + 1;
+    if (mode === 'script' || mode === 'style') {
+      if (html[i] === '<' && starts(`</${mode}`, i)) { mode = 'text'; i = endTag(mode, i); }
+      else i += 1;
+      continue;
+    }
+    if (html[i] !== '<') { out += html[i]; i += 1; continue; }
+    if (html.startsWith('<!-->', i) || html.startsWith('<!--->', i)) { i += html.startsWith('<!--->', i) ? 6 : 5; continue; }
+    if (html.startsWith('<!--', i)) { mode = 'comment'; i += 4; continue; }
+    let quote = ''; let j = i + 1; let first = '';
     while (j < html.length) {
       const ch = html[j];
       if (quote) { if (ch === quote) quote = ''; }
       else if (ch === '"' || ch === "'") quote = ch;
+      else if (!first && /[a-zA-Z]/.test(ch) && html[j - 1] !== '<') first = first;
       else if (ch === '>') break;
       j += 1;
     }
     if (j >= html.length) break;
-    i = j + 1;
+    const inside = html.slice(i + 1, j).trimStart();
+    const name = (/^([a-zA-Z][\w-]*)/.exec(inside)?.[1] ?? '').toLowerCase();
+    if (!inside.startsWith('/') && (name === 'script' || name === 'style')) mode = name;
+    out += ' '; i = j + 1;
   }
   return out.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 }

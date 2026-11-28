@@ -43,6 +43,8 @@ describe('research search/fetch', () => {
     await expect(createHttpGate().assertAllowed('https://[2606:4700:4700::1111]/')).resolves.toBeUndefined();
     expect(readableText('<p>a</p><!--open<!--open<p>secret</p>')).toBe('a');
     expect(readableText('<p title="x <!-- y">visible</p> tail')).toBe('visible tail');
+    expect(readableText('<h1>One</h1><p>Two</p><script>bad()</script>')).toBe('One Two');
+    expect(readableText('İ<script>bad()</script><p>ok</p>')).toBe('İ ok');
     await expect(createHttpGate().assertAllowed('https://[::ffff:127.0.0.1]/')).rejects.toThrow('private');
     await expect(createHttpGate().assertAllowed('https://[::ffff:7f00:1]/')).rejects.toThrow('private');
   });
