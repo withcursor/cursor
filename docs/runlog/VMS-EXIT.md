@@ -21,7 +21,7 @@
 ```text
 node scripts/eval-vms.mjs
 exit 0
-{"passed":7,"total":7,"p50Ms":605,"p95Ms":802}
+{"passed":7,"total":7,"p50Ms":595,"p95Ms":667}
 ```
 
 The harness uses fake backends/local fixture tests. `coldStartMs` and `warmWakeMs` are null because no real backend booted. Backend coverage is labeled `fixture/unit` in the JSON scorecard.
