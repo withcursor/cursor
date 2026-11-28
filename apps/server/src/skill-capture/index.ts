@@ -32,11 +32,15 @@ export class SkillCaptureService {
     for (const row of rows.rows) {
       const detail = row.detail as { name?: string; path?: string; content?: string };
       const approved = (row.answer as { optionId?: string } | null)?.optionId === 'approve';
+      let failed = false;
       if (approved && detail.name && detail.content) {
-        await this.deps.skills.save(userId, { source: 'drive', projectId: null, folder: detail.name, files: { 'SKILL.md': detail.content }, origin: 'skill-capture' });
-        mounted.push(detail.name);
+        try {
+          const prior = (await this.deps.pool.query(`SELECT files FROM skills WHERE owner_id=$1 AND project_id IS NULL AND source='drive' AND name=$2`, [userId, detail.name])).rows[0];
+          await this.deps.skills.save(userId, { source: 'drive', projectId: null, folder: detail.name, files: { ...((prior?.files as Record<string, string> | undefined) ?? {}), 'SKILL.md': detail.content }, origin: 'skill-capture' });
+          mounted.push(detail.name);
+        } catch { failed = true; }
       } else if (detail.name) denied.push(detail.name);
-      await this.deps.pool.query(`UPDATE approvals SET detail=jsonb_set(detail,'{mountedAt}',to_jsonb(now()::text)) WHERE id=$1`, [row.id]);
+      if (!failed) await this.deps.pool.query(`UPDATE approvals SET detail=jsonb_set(detail,'{mountedAt}',to_jsonb(now()::text)) WHERE id=$1`, [row.id]);
     }
     return { mounted, denied };
   }
