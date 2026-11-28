@@ -6,18 +6,15 @@ const userId = (c: Context) => c.get('userId') as string;
 async function body(c: Context): Promise<Record<string, unknown>> {
   const max = 128 * 1024;
   if (Number(c.req.header('content-length') ?? 0) > max) throw new ApiFailure('PayloadTooLarge', 'background-model body exceeds 128 KB');
-  const reader = c.req.raw.body?.getReader(); const chunks: Uint8Array[] = []; let size = 0;
-  for (;;) {
-    const next = await reader?.read(); if (!next || next.done) break;
-    size += next.value.length; if (size > max) { await reader!.cancel(); throw new ApiFailure('PayloadTooLarge', 'background-model body exceeds 128 KB'); }
-    chunks.push(next.value);
-  }
+  const raw = await c.req.text();
+  if (raw.length > max) throw new ApiFailure('PayloadTooLarge', 'background-model body exceeds 128 KB');
   try {
-    const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as unknown;
+    const parsed = JSON.parse(raw || '{}') as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not object');
     return parsed as Record<string, unknown>;
   } catch { throw new ApiFailure('ValidationFailed', 'body must be a JSON object'); }
 }
+
 const text = (v: unknown, name: string, max: number) => {
   if (typeof v !== 'string' || !v.trim() || v.length > max) throw new ApiFailure('ValidationFailed', `${name} must be a string of 1-${max} characters`);
   return v;
