@@ -1,0 +1,13 @@
+[Unit]
+Description=Flotilla host compute helper
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/flotilla-hostd
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+Environment=FLOTILLA_HOSTD_SOCKET=/run/flotilla/hostd.sock
+
+[Install]
+WantedBy=default.target
