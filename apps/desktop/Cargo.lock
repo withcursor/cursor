@@ -1584,16 +1584,70 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ce81f49ae8a0482e4c55ea62ebbd7e5a686af544c00b9d090bba3ff9be97b3d"
 
 [[package]]
+name = "flotilla-client"
+version = "0.1.0"
+dependencies = [
+ "flotilla-protocol",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "flotilla-computer"
+version = "0.1.0"
+dependencies = [
+ "flotilla-protocol",
+ "serde_json",
+]
+
+[[package]]
 name = "flotilla-desktop"
 version = "0.1.0"
 dependencies = [
+ "flotilla-client",
+ "flotilla-computer",
+ "flotilla-fake",
+ "flotilla-protocol",
+ "flotilla-screens",
+ "flotilla-store",
  "flotilla-ui-kit",
+ "serde_json",
+]
+
+[[package]]
+name = "flotilla-fake"
+version = "0.1.0"
+dependencies = [
+ "flotilla-client",
+ "flotilla-protocol",
+ "serde_json",
 ]
 
 [[package]]
 name = "flotilla-protocol"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "flotilla-screens"
+version = "0.1.0"
+dependencies = [
+ "flotilla-protocol",
+ "flotilla-store",
+ "flotilla-ui-kit",
+ "gpui-pre",
+ "gpui-pre-platform",
+ "serde_json",
+]
+
+[[package]]
+name = "flotilla-store"
+version = "0.1.0"
+dependencies = [
+ "flotilla-protocol",
  "serde",
  "serde_json",
 ]
