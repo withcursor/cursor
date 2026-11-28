@@ -980,22 +980,35 @@ impl ShellView {
             return;
         }
         let prompt = draft.text.clone();
-        let input = std::mem::take(&mut self.composer_input);
+        let raw_input = self.composer_input.clone();
+        let mut input = std::mem::take(&mut self.composer_input);
+        if (self.composer_plan || draft.plan) && !input.trim_start().starts_with("/plan") {
+            input = format!("/plan {}", input.trim_start());
+        }
         self.composer_images = 0;
         self.composer_error = None;
         if let Some(client) = self.client.clone() {
             let route = self.model.route;
-            let selected = self
-                .model
-                .selected_thread_id
-                .clone()
-                .or_else(|| self.state.threads.keys().next().cloned());
+            let selected = if route == Route::Captain {
+                self.model.selected_captain_id.clone()
+            } else {
+                self.model.selected_thread_id.clone()
+            }
+            .or_else(|| self.state.threads.keys().next().cloned());
             cx.spawn(async move |this, cx| {
                 let result = cx
                     .background_executor()
                     .spawn(async move {
                         if route == Route::NewThread || selected.is_none() {
-                            client.create_thread(&prompt, &input).map(Some)
+                            client
+                                .create_thread(
+                                    &prompt,
+                                    &input,
+                                    &draft.model,
+                                    &draft.effort,
+                                    &draft.access,
+                                )
+                                .map(Some)
                         } else {
                             if let Some(thread_id) = selected {
                                 client.message_thread(
@@ -1020,7 +1033,10 @@ impl ShellView {
                             this.model.route = Route::Thread;
                         }
                         Ok(None) => {}
-                        Err(error) => this.composer_error = Some(error.to_string()),
+                        Err(error) => {
+                            this.composer_error = Some(error.to_string());
+                            this.composer_input = raw_input.clone();
+                        }
                     }
                     cx.notify();
                 });

@@ -230,10 +230,18 @@ impl FlotillaClient {
         &self,
         title: &str,
         prompt: &str,
+        model: &str,
+        effort: &str,
+        access: &str,
     ) -> Result<flotilla_protocol::Thread, ClientError> {
         let value = self.post_json(
             "/api/v1/threads",
-            &serde_json::json!({"title":title,"prompt":prompt}),
+            &serde_json::json!({
+                "title":title,
+                "prompt":prompt,
+                "engine":{"adapter":"claude-code","model":model,"effort":effort},
+                "access":access
+            }),
         )?;
         serde_json::from_value(value).map_err(|e| ClientError::Json(e.to_string()))
     }
