@@ -112,8 +112,8 @@ export class CaptainScheduler {
     const ids = approvals.map((x: { id: string }) => x.id);
     const md = digestMd(
       approvals.map((x: { question: string }) => x.question),
-      crew.filter((x: { status: string }) => x.status === 'queued').map((x: { title: string }) => x.title),
-      crew.filter((x: { status: string }) => ['working', 'paused'].includes(x.status)).map((x: { title: string }) => x.title)
+      crew.filter((x: { status: string }) => x.status === 'queued').map((x: { title: string }) => fenceSource('crew.title', x.title)),
+      crew.filter((x: { status: string }) => ['working', 'paused'].includes(x.status)).map((x: { title: string }) => fenceSource('crew.title', x.title))
     );
     await this.deps.pool.query('UPDATE captains SET digest_md=$2 WHERE thread_id=$1', [captainId, md]);
     await this.deps.pool.query('UPDATE threads SET needs_you=$2 WHERE id=$1', [captainId, JSON.stringify(ids)]);
