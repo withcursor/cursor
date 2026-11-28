@@ -30,6 +30,12 @@ pub fn needs_bar(label: impl Into<SharedString>) -> Div {
         .child(div().text_color(rgb(tokens::TEXT_1)).child(label.into()))
 }
 
+pub fn needs_count(count: usize) -> Div {
+    div()
+        .text_color(rgb(tokens::NEEDS))
+        .child(count.to_string())
+}
+
 pub fn input_shell(label: &'static str) -> Div {
     div()
         .px_2()

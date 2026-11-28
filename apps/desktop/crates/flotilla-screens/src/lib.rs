@@ -1,7 +1,7 @@
 pub mod logic;
 
 use flotilla_store::{AppState, Need, NeedKind, crew_for, needs_you, thread_rows};
-use flotilla_ui_kit::{button, divider, input_shell, meter, needs_bar, tokens};
+use flotilla_ui_kit::{button, divider, input_shell, meter, needs_bar, needs_count, tokens};
 use gpui::{Context, Div, Render, SharedString, Window, WindowOptions, div, prelude::*, px, rgb};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,7 +150,7 @@ pub fn inbox_screen(state: &AppState, focus: usize) -> Div {
             .flex()
             .justify_between()
             .child(title("Needs you"))
-            .child(text(needs.len().to_string(), tokens::NEEDS)),
+            .child(needs_count(needs.len())),
     );
     for (i, need) in needs.iter().enumerate() {
         let c = need_card(need);
@@ -188,7 +188,7 @@ pub fn captain_screen(state: &AppState) -> Div {
                 .flex()
                 .justify_between()
                 .child(text("Needs you", tokens::TEXT_1))
-                .child(text(needs.to_string(), tokens::NEEDS)),
+                .child(needs_count(needs)),
         )
         .child(
             div()
