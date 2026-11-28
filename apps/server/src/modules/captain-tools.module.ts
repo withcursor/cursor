@@ -5,6 +5,7 @@ import { CaptainToolService } from '../captain/tools/service.js';
 import { createCaptainToolsServer } from '../captain/tools/http.js';
 import { MemoryV2Service } from '../memory-v2/index.js';
 import { defaultRunner } from '../routes/threads.route.js';
+import { onAfterRun, onBeforePrompt } from '../runner/runner.js';
 export default { name:'captain-tools', async start(){
  if(process.env.FLOTILLA_CAPTAIN_TOOLS==='0')return async()=>undefined;
  const tokens=new RunTokenService();setRunTokenService(tokens);
@@ -12,5 +13,15 @@ export default { name:'captain-tools', async start(){
  const service=new CaptainToolService({pool,tokens,runner:defaultRunner()});
  const memory=new MemoryV2Service({pool,tokens});
  const server=createCaptainToolsServer(service,{memory});server.listen(8082);
- return async()=>{setRunTokenService(null);server.close();await service.deps.pool.end().catch(()=>undefined)};
+ const offPrompt=onBeforePrompt(async (input)=>{
+  if(input.thread.role!=='captain')return input.prompt;
+  const out=await memory.list({scope:'captain',subjectId:String(input.thread.id),captainId:String(input.thread.id),query:input.text});
+  if(!out.items.length)return input.prompt;
+  return `${input.prompt}\n\nCaptain memory (${out.warning}):\n${out.items.map((x)=>`- [${x.kind}] ${x.text}`).join('\n')}`;
+ });
+ const offAfter=onAfterRun(async (input)=>{
+  if(input.thread.role!=='captain'||input.state!=='completed')return;
+  await memory.worklog({userId:String(input.thread.owner_id),captainId:String(input.thread.id),runId:input.runId,title:String(input.thread.title??'Captain run'),outcome:input.state});
+ });
+ return async()=>{offPrompt();offAfter();setRunTokenService(null);server.close();await service.deps.pool.end().catch(()=>undefined)};
 }};

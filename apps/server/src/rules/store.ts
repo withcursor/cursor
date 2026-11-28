@@ -78,6 +78,7 @@ export class RulesStore {
     const [r] = await this.q('SELECT scope,subject_id FROM rules_memory WHERE id=$1', [id]);
     if (!r || (r.scope === 'user' && r.subject_id !== userId)) throw new ApiFailure('NotFound', 'memory not found');
     if (r.scope === 'org') await this.admin(userId);
+    if (r.scope === 'captain') await this.ownedThread(userId, r.subject_id);
     await this.q('DELETE FROM rules_memory WHERE id=$1', [id]);
   }
 

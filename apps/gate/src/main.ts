@@ -21,7 +21,7 @@ export function createGate(state: GateState = { byInterface: new Map(), byName: 
   proxy.on('connect', (req, socket, head) => { void proxyConnect(req, socket as Socket, head, state, resolver); });
 
   const relay = createServer((req, res) => {
-    if ((req.headers.host ?? '').split(':')[0] !== 'flotilla-tools' || !(req.url ?? '').startsWith('/mcp/captain')) {
+    if ((req.headers.host ?? '').split(':')[0] !== 'flotilla-tools' || !/^\/mcp\/(captain|memory)(\/|$)/.test(req.url ?? '')) {
       res.writeHead(404); res.end(); return;
     }
     const upstream = request({ host: upstreamHost, port: 8082, path: req.url, method: req.method, headers: req.headers }, (ur) => {
