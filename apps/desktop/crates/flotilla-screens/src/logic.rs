@@ -32,8 +32,8 @@ pub fn parse_composer(input: &str) -> ComposerDraft {
         text: words.join(" "),
         files,
         command,
-        model: "opus-5.5".into(),
-        effort: "med".into(),
+        model: "fake-small".into(),
+        effort: "medium".into(),
         plan: false,
         access: "cloud".into(),
     }

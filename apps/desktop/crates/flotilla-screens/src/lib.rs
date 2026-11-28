@@ -383,9 +383,12 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<D
     ))
 }
 
-pub fn transcript_screen(state: &AppState) -> Div {
+pub fn transcript_screen(state: &AppState, selected_thread_id: Option<&str>) -> Div {
     let mut body = div().flex().flex_col().gap_3().p_4();
-    if let Some(events) = state.events.values().next() {
+    let events = selected_thread_id
+        .and_then(|id| state.events.get(id))
+        .or_else(|| state.events.values().next());
+    if let Some(events) = events {
         body = body
             .child(text("▸ Worked for 4s · 3 tools", tokens::TEXT_2))
             .child(muted(
@@ -682,7 +685,16 @@ pub fn budget_screen(state: &AppState, model: &ShellModel, cx: &mut Context<Shel
                     .text_color(rgb(tokens::TEXT_1))
                     .child(option.label.clone())
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
+                        if option_id == "raise" {
+                            this.answer_approval_value(
+                                approval_id.clone(),
+                                option_id.clone(),
+                                cap * 2_000_000.0,
+                                cx,
+                            );
+                        } else {
+                            this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
+                        }
                     })),
             );
         }
@@ -968,10 +980,36 @@ impl ShellView {
         .detach();
     }
 
+    fn answer_approval_value(
+        &mut self,
+        approval_id: String,
+        option_id: String,
+        value: f64,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(client) = self.client.clone() {
+            cx.spawn(async move |this, cx| {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move {
+                        client.answer_approval_with_value(&approval_id, &option_id, value)
+                    })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    if result.is_ok() {
+                        this.model.route = Route::Inbox;
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+    }
+
     fn interactive_composer(&self, cx: &mut Context<Self>) -> Div {
         let draft = parse_composer(&self.composer_input);
         let access = ["cloud", "local", "isolated"][self.composer_access];
-        let effort = ["low", "med", "high"][self.composer_effort];
+        let effort = ["low", "medium", "high"][self.composer_effort];
         let input = div()
             .id("composer-input")
             .track_focus(&self.composer_focus)
@@ -1110,7 +1148,7 @@ impl ShellView {
         if self.composer_plan {
             draft.plan = true;
         }
-        draft.effort = ["low", "med", "high"][self.composer_effort].into();
+        draft.effort = ["low", "medium", "high"][self.composer_effort].into();
         draft.access = ["cloud", "local", "isolated"][self.composer_access].into();
         if draft.text.trim().is_empty() && draft.command.is_none() {
             return;
@@ -1118,8 +1156,14 @@ impl ShellView {
         let prompt = draft.text.clone();
         let raw_input = self.composer_input.clone();
         let mut input = std::mem::take(&mut self.composer_input);
-        if (self.composer_plan || draft.plan) && !input.trim_start().starts_with('/') {
-            input = format!("/plan {}", input.trim_start());
+        let trimmed = input.trim_start();
+        let first_word = trimmed.split_whitespace().next().unwrap_or("");
+        let explicit_command = matches!(
+            first_word,
+            "/plan" | "/btw" | "/side" | "/fork" | "/fork-summary" | "/wait" | "/continue"
+        );
+        if (self.composer_plan || draft.plan) && !explicit_command {
+            input = format!("/plan {}", trimmed);
         }
         self.composer_images = 0;
         self.composer_error = None;
@@ -1230,7 +1274,10 @@ impl ShellView {
                     .flex()
                     .flex_col()
                     .flex_1()
-                    .child(transcript_screen(&self.state))
+                    .child(transcript_screen(
+                        &self.state,
+                        self.model.selected_thread_id.as_deref(),
+                    ))
                     .child(div().p_4().child(self.interactive_composer(cx))),
             )
             .child(context_pane(
@@ -1511,7 +1558,9 @@ impl Render for ShellView {
             .id("shell-root")
             .track_focus(&self.shell_focus)
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
-                if this.composer_focus.is_focused(window) {
+                let shortcut =
+                    event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                if this.composer_focus.is_focused(window) && !shortcut {
                     return;
                 }
                 if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
