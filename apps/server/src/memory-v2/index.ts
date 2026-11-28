@@ -21,13 +21,13 @@ export function rankMemory(entries: MemoryEntry[], query: string, k = 8): Memory
 export class MemoryV2Service {
   constructor(private deps: { pool: Queryable; tokens?: RunTokenService }) {}
   auth(token: string | undefined) { const x = this.deps.tokens?.authenticate(token); if (!x) throw new Error('unauthorized'); return x; }
-  async save(opts: { scope: MemoryScope; subjectId: string; captainId?: string | null; kind?: MemoryKind; text: string; threadId?: string | null; createdBy?: string | null }): Promise<MemoryEntry> {
+  async save(opts: { scope: MemoryScope; subjectId: string; captainId?: string | null; kind?: MemoryKind; text: string; threadId?: string | null; createdBy?: string | null; origin?: 'human' | 'captain' }): Promise<MemoryEntry> {
     if (!['captain', 'user'].includes(opts.scope)) throw new Error('invalid scope');
     if (!opts.text.trim()) throw new Error('empty memory');
     if (secretLike(opts.text)) throw new Error('secret-like memory refused');
     const id = `mem_${randomBytes(8).toString('hex')}`;
     const kind = opts.kind ?? 'fact';
-    await this.deps.pool.query(`INSERT INTO rules_memory (id,scope,subject_id,text,thread_id,created_by,kind,captain_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [id, opts.scope, opts.subjectId, opts.text, opts.threadId ?? null, opts.createdBy ?? null, kind, opts.captainId ?? null]);
+    await this.deps.pool.query(`INSERT INTO rules_memory (id,scope,subject_id,text,thread_id,created_by,kind,captain_id,origin) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [id, opts.scope, opts.subjectId, opts.text, opts.threadId ?? null, opts.createdBy ?? null, kind, opts.captainId ?? null, opts.origin ?? 'human']);
     return { id, scope: opts.scope, subjectId: opts.subjectId, captainId: opts.captainId ?? null, kind, text: opts.text };
   }
   async list(opts: { scope: MemoryScope; subjectId: string; captainId?: string | null; query?: string; limit?: number }): Promise<{ items: MemoryEntry[]; warning: string }> {
@@ -46,7 +46,7 @@ export class MemoryV2Service {
       const run = this.auth(token);
       const userSubject = run.userId ?? run.captainId;
       if (args.scope === 'user' && args.userId !== undefined && args.userId !== userSubject) return { status: 403, body: { error: 'memory owner mismatch' } };
-      if (name === 'memory.save') return { status: 200, body: await this.save({ scope: (args.scope ?? 'captain') as MemoryScope, subjectId: args.scope === 'user' ? userSubject : run.captainId, captainId: args.scope === 'user' ? null : run.captainId, kind: args.kind as MemoryKind | undefined, text: String(args.text ?? ''), threadId: run.captainId }) };
+      if (name === 'memory.save') return { status: 200, body: await this.save({ scope: (args.scope ?? 'captain') as MemoryScope, subjectId: args.scope === 'user' ? userSubject : run.captainId, captainId: args.scope === 'user' ? null : run.captainId, kind: args.kind as MemoryKind | undefined, text: String(args.text ?? ''), threadId: run.captainId, origin: 'captain' }) };
       if (name === 'memory.list') return { status: 200, body: await this.list({ scope: (args.scope ?? 'captain') as MemoryScope, subjectId: args.scope === 'user' ? userSubject : run.captainId, captainId: args.scope === 'user' ? null : run.captainId, query: String(args.query ?? '') }) };
       if (name === 'memory.forget') return { status: 200, body: { forgotten: await this.forget(String(args.id ?? ''), run.captainId) } };
       return { status: 404, body: { error: 'unknown tool' } };
