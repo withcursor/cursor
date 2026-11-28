@@ -38,7 +38,7 @@ export class SkillCaptureService {
           const prior = (await this.deps.pool.query(`SELECT files FROM skills WHERE owner_id=$1 AND project_id IS NULL AND source='drive' AND name=$2`, [userId, detail.name])).rows[0];
           await this.deps.skills.save(userId, { source: 'drive', projectId: null, folder: detail.name, files: { ...((prior?.files as Record<string, string> | undefined) ?? {}), 'SKILL.md': detail.content }, origin: 'skill-capture' });
           mounted.push(detail.name);
-        } catch (err) { failed = true; errors.push(`${detail.name}: ${err instanceof Error ? err.message.slice(0, 160) : 'mount failed'}`); }
+        } catch (err) { failed = true; errors.push(`${detail.name}: mount failed`); }
       } else if (detail.name) denied.push(detail.name);
       if (!failed) await this.deps.pool.query(`UPDATE approvals SET detail=jsonb_set(detail,'{mountedAt}',to_jsonb(now()::text)) WHERE id=$1`, [row.id]);
     }
