@@ -264,15 +264,34 @@ pub enum CredentialBackend {
     File0600,
 }
 
+fn remove_keychain_or_mirror(body: &str) {
+    if std::env::var_os("FLOTILLA_SESSION_FILE_ONLY").is_some() {
+        return;
+    }
+    if let Ok(entry) = keyring::Entry::new("flotilla", "session")
+        && entry.delete_credential().is_err()
+    {
+        let _ = entry.set_password(body);
+    }
+}
+
+fn remove_file_or_mirror(file: &SessionFile, server_url: Option<&str>, cookie: &str, csrf: &str) {
+    if file.path.exists() && fs::remove_file(&file.path).is_err() {
+        let _ = file.save_with_server(server_url, cookie, csrf);
+    }
+}
+
 pub fn save_session_credentials(cookie: &str, csrf: &str, file: &SessionFile) -> CredentialBackend {
     let body = json!({"cookie":cookie,"csrfToken":csrf}).to_string();
     if std::env::var_os("FLOTILLA_SESSION_FILE_ONLY").is_none()
         && let Ok(entry) = keyring::Entry::new("flotilla", "session")
         && entry.set_password(&body).is_ok()
     {
+        remove_file_or_mirror(file, None, cookie, csrf);
         return CredentialBackend::Keychain;
     }
     let _ = file.save(cookie, csrf);
+    remove_keychain_or_mirror(&body);
     CredentialBackend::File0600
 }
 
@@ -311,9 +330,11 @@ pub fn save_connection_credentials(
         && let Ok(entry) = keyring::Entry::new("flotilla", "session")
         && entry.set_password(&body).is_ok()
     {
+        remove_file_or_mirror(file, Some(server_url), cookie, csrf);
         return CredentialBackend::Keychain;
     }
     let _ = file.save_with_server(Some(server_url), cookie, csrf);
+    remove_keychain_or_mirror(&body);
     CredentialBackend::File0600
 }
 
