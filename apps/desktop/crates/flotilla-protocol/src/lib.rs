@@ -2,6 +2,34 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Budget {
+    #[serde(default)]
+    pub max_usd: Option<f64>,
+    #[serde(default)]
+    pub max_tokens: Option<u64>,
+    #[serde(default)]
+    pub max_wall_sec: Option<u64>,
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub on_hit: Option<String>,
+    #[serde(default)]
+    pub warn_at: Option<f64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Spent {
+    #[serde(default)]
+    pub usd: f64,
+    #[serde(default)]
+    pub tokens: u64,
+    #[serde(default)]
+    pub wall_sec: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Thread {
     pub id: String,
     pub title: String,
@@ -13,10 +41,15 @@ pub struct Thread {
     #[serde(default)]
     pub crew_of: Option<String>,
     #[serde(default)]
-    pub cost_usd: Option<f64>,
+    pub budget: Option<Budget>,
+    #[serde(default)]
+    pub spent: Option<Spent>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Captain {
     pub id: String,
     pub title: String,
@@ -24,9 +57,18 @@ pub struct Captain {
     pub face: Option<String>,
     #[serde(default)]
     pub status: Option<String>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ApprovalOption {
+    pub id: String,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Approval {
     pub id: String,
     pub thread_id: String,
@@ -34,15 +76,13 @@ pub struct Approval {
     pub question: String,
     pub state: String,
     #[serde(default)]
-    pub options: Vec<String>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Budget {
-    pub used_usd: f64,
-    pub cap_usd: f64,
+    pub options: Vec<ApprovalOption>,
     #[serde(default)]
-    pub hard_stop: bool,
+    pub captain_id: Option<String>,
+    #[serde(default)]
+    pub blocking: Option<bool>,
+    #[serde(default)]
+    pub detail: Option<Value>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -80,11 +120,18 @@ pub struct Event {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Digest {
     pub captain_id: String,
+    pub digest_md: String,
+    #[serde(default)]
+    pub file: Option<String>,
+    #[serde(default)]
+    pub content: Option<String>,
+    #[serde(default)]
+    pub truncated: Option<bool>,
+    #[serde(default)]
     pub needs_you: Vec<String>,
-    pub in_progress: Vec<String>,
-    pub pull_requests: Vec<String>,
 }
 
 #[cfg(test)]

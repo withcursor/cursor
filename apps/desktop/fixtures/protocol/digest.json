@@ -1,1 +1,1 @@
-{"captain_id":"cap_web","needs_you":["Merge acme/web#8357"],"in_progress":["Fix signup"],"pull_requests":["web#8357"]}
+{"captainId":"cap_web","digestMd":"## Needs you\n- Merge acme/web#8357","file":"DIGEST.md","content":"## Needs you\n- Merge acme/web#8357","truncated":false,"needsYou":["Merge acme/web#8357"]}
