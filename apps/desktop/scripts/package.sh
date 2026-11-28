@@ -30,7 +30,7 @@ cat > "$applications/flotilla.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Flotilla
-Exec=\"$here/flotilla\"
+Exec="$here/flotilla"
 Icon=$here/flotilla.png
 Terminal=false
 Categories=Development;
