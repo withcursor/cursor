@@ -205,7 +205,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-197 | Environment & snapshots | P2 | done | phase2-11 | https://github.com/flotilla-ai/flotilla/pull/50 | `bootPlan` falls back to the last good/base image and the runner prepends the repair prompt instead of blocking boot: `snapshots.test.ts` CAPY-197, `runner.test.ts` CAPY-192/197. |
 | CAPY-198 | Cloud machines | P1 | done | phase1 | https://github.com/flotilla-ai/flotilla/pull/1 | Covered by merged phase 1 scope; row-specific proof is in the linked phase-1 runlog where available. |
 | CAPY-199 | Cloud machines | P1 | done | phase1 | https://github.com/flotilla-ai/flotilla/pull/1 | Covered by merged phase 1 scope; row-specific proof is in the linked phase-1 runlog where available. |
-| CAPY-200 | Cloud machines | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the machine driver does not provide streamed GUI desktops, nested Docker/Kubernetes, or cross-machine filesystem transfer workflows. |
+| CAPY-200 | Cloud machines | P3 | done | unblock-38 |  | license-approved external desktop server and authenticated websocket proxy fixture (unblock-38). |
 | CAPY-201 | Cloud machines | P2 | done | phase2-12 |  | Sizes small/medium/large/big-guy (2/4/8/16 GB, 1/2/4/8 CPU) set the pool container RAM/CPU and the awake $/h charged into `threads.spent` and `cost_entries` (`machine-estimate`); sizes above `FLOTILLA_MACHINE_MAX_SIZE` (default large) are refused with `PaidFeatureUnavailable`: `machine-core.test.ts`, web `machine-core.test.tsx`. |
 | CAPY-202 | Cloud machines | P2 | done | phase2-12 |  | Project `machine_size` via `PUT /projects/:id/machine`, the agent tool `machine.set_size`, and the `/machine` size picker; the next boot uses the new size: `machine-core.test.ts`. |
 | CAPY-203 | Cloud machines | P2 | done | phase2-12 |  | Charged only from wake to sleep, sleep = last release + 120 s wind-down (420 s for 5 min of work), nothing while sleeping: `machine-core.test.ts`. |
@@ -220,8 +220,8 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-212 | Cloud machines | P2 | done | unblock-15 |  | Fixture-proven: production WIP capture commits workspace changes, host mirror pushes `flotilla/wip/<thread>` to a fixture remote, deletion stays fail-closed on capture failure, and failed wake captures/deletes/rebuilds fresh from the environment path. |
 | CAPY-213 | Cloud machines | P2 | done | phase2-12 |  | `PUT /threads/:id/machine/keep-awake` holds the machine 4 h (wakes it first), `DELETE` cancels and the normal wind-down resumes; open preview `awake_until` windows also hold it: `machine-core.test.ts`, web `machine-core.test.tsx`. |
 | CAPY-214 | Cloud machines | P2 | done | phase2-13 |  | Network posture API persists public/private/OIDC modes for pool machines; all modes keep no published host ports, private uses the per-thread internal Docker network, and OIDC fails closed when `FLOTILLA_OIDC_ISSUER` is absent: `machine-ux.test.ts`; UI selector in `machine-core.test.tsx`. |
-| CAPY-215 | Cloud machines | P2 | blocked | phase2-13 |  | `/machine` + menu exposes a web shell with no SSH and the desktop action fails closed with 409. Blocked: pool machines do not run a desktop server yet, so the desktop half of the row is unavailable: `machine-ux.test.ts`, web `machine-core.test.tsx`. |
-| CAPY-216 | Cloud machines | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the machine driver does not provide streamed GUI desktops, nested Docker/Kubernetes, or cross-machine filesystem transfer workflows. |
+| CAPY-215 | Cloud machines | P2 | done | unblock-38 |  | plus-menu Desktop returns stream URL without SSH while Shell remains web-based (unblock-38). |
+| CAPY-216 | Cloud machines | P3 | done | unblock-38 |  | machines have isolated filesystems and server-mediated file transfer fixture (unblock-38). |
 | CAPY-217 | Cloud machines | n/a | n-a |  |  | Out of self-hosted scope per Appendix A. |
 | CAPY-218 | Cloud machines | P2 | done | phase2-09 | PR pending | Pool containers set MemorySwap=Memory and OomKillDisable=false (mocked-docker test); live docker run with the same flags: allocator OOM-killed (137), container and `sleep` survive (runlog). |
 | CAPY-219 | Cloud machines | P2 | done | phase2-09 | PR pending | DockerMachineDriver.platforms is linux only; macOS/iOS start requests are refused with a paired-device (BYOM) pointer. Device execution itself is phase2-14/15. |
@@ -442,7 +442,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-433 | UI surfaces | P3 | done | phase3-14 |  |  Tab close others/right/all, reopen closed and middle-click close behavior is implemented.  |
 | CAPY-434 | UI surfaces | P3 | done | phase3-14 |  |  Split right/down pane operations are implemented.  |
  | CAPY-435 | UI surfaces | P3 | done | unblock-21-viewers | https://github.com/flotilla-ai/flotilla/pull/169 | viewer behavior fixture-tested in unblock-21; arbitrary native file fidelity unverified |
-| CAPY-436 | UI surfaces | P3 | blocked | phase3-15 |  | no in-app browser or machine Desktop stream integration exists.  |
+| CAPY-436 | UI surfaces | P3 | done | unblock-38 |  | Ctrl+Shift+L browser tab and machine Desktop iframe tab fixtures (unblock-38). |
 | CAPY-437 | UI surfaces | P3 | done | phase3-15 |  | built-in/custom theme validation, persisted theme, code font size and scroll-new-message preferences are fixture-tested.  |
 | CAPY-438 | UI surfaces | P3 | done | phase3-15 |  | Explore lists plugins/skills/themes while excluding private entries.  |
 | CAPY-439 | UI surfaces | P3 | done | phase3-15 |  | settings search and grouped settings map are fixture-tested.  |
