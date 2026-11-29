@@ -105,7 +105,7 @@ Counted in `docs/plan/PARITY.md`: done 496, blocked 88, needs-human-login 24, n-
 | unblock-26-sso-oidc-saml | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/174 | local OIDC/SAML IdP, DNS verification, require-SSO and post-SSO passkeys; see `docs/runlog/unblock-26.md` |
 | unblock-27-two-step | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/175 | TOTP, WebAuthn software assertions, recovery codes, org policy, security page and emails; see `docs/runlog/unblock-27.md` |
 | unblock-28-oidc-issuer | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/176 | per-org OIDC issuer/JWKS, workload token claims/audit, cloud-access file lifecycle; see `docs/runlog/unblock-28.md` |
-| unblock-29-cloud-federation | in PR | 1 |  | AWS/Azure/Google/Vault workload identity federation fixture exchanges; see `docs/runlog/unblock-29.md` |
+| unblock-29-cloud-federation | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/177 | AWS/Azure/Google/Vault workload identity federation fixture exchanges; see `docs/runlog/unblock-29.md` |
 
 ## Next action
 
