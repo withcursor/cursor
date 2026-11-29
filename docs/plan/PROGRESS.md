@@ -95,7 +95,7 @@ Counted in `docs/plan/PARITY.md`: done 469, blocked 124, needs-human-login 24, n
 | unblock-16-forks-side-chat | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/149 | fork/side-chat workspace and fake-session copies, fresh fork summaries, passage actions; see `docs/runlog/unblock-16.md` |
 | unblock-17-org-core | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/165 | org roles, hashed invites, DNS domain proof/join, member administration, active-org switching; see `docs/runlog/unblock-17.md` |
 | unblock-18-org-admin | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/166 | service users, visibility, sharing settings, lifecycle, transfers, audit log; see `docs/runlog/unblock-18.md` |
-| unblock-19-shared-projects | in PR | 1 |  | org-shared project thread and Captain creation; see `docs/runlog/unblock-19.md` |
+| unblock-19-shared-projects | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/167 | org-shared project thread and Captain creation; see `docs/runlog/unblock-19.md` |
 
 ## Next action
 
