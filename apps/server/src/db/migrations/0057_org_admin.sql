@@ -93,3 +93,60 @@ DROP TRIGGER IF EXISTS threads_org_resource ON threads;
 CREATE TRIGGER threads_org_resource AFTER INSERT ON threads FOR EACH ROW EXECUTE FUNCTION flotilla_register_org_resource();
 DROP TRIGGER IF EXISTS folders_org_resource ON folders;
 CREATE TRIGGER folders_org_resource AFTER INSERT ON folders FOR EACH ROW EXECUTE FUNCTION flotilla_register_org_resource();
+
+CREATE OR REPLACE FUNCTION flotilla_sync_org_resource_owner() RETURNS trigger AS $$
+DECLARE
+  v_type text;
+  rec record;
+BEGIN
+  IF TG_TABLE_NAME='projects' THEN
+    v_type := 'project';
+  ELSIF TG_TABLE_NAME='folders' THEN
+    v_type := 'folder';
+  ELSIF NEW.role='captain' THEN
+    v_type := 'captain';
+  ELSE
+    v_type := 'thread';
+  END IF;
+  FOR rec IN SELECT * FROM org_resources WHERE type=v_type AND resource_id=NEW.id LOOP
+    IF EXISTS (SELECT 1 FROM org_members WHERE org_id=rec.org_id AND user_id=NEW.owner_id) THEN
+      UPDATE org_resources SET owner_id=NEW.owner_id,departed=false WHERE type=v_type AND resource_id=NEW.id;
+    ELSE
+      DELETE FROM org_resources WHERE type=v_type AND resource_id=NEW.id;
+    END IF;
+  END LOOP;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION flotilla_sync_org_resource_visibility() RETURNS trigger AS $$
+DECLARE
+  v_type text;
+BEGIN
+  IF TG_TABLE_NAME='projects' THEN
+    v_type := 'project';
+  ELSIF TG_TABLE_NAME='folders' THEN
+    v_type := 'folder';
+  ELSIF NEW.role='captain' THEN
+    v_type := 'captain';
+  ELSE
+    v_type := 'thread';
+  END IF;
+  UPDATE org_resources SET visibility=NEW.visibility WHERE type=v_type AND resource_id=NEW.id;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS projects_org_resource_owner ON projects;
+CREATE TRIGGER projects_org_resource_owner AFTER UPDATE OF owner_id ON projects FOR EACH ROW WHEN (OLD.owner_id IS DISTINCT FROM NEW.owner_id) EXECUTE FUNCTION flotilla_sync_org_resource_owner();
+DROP TRIGGER IF EXISTS threads_org_resource_owner ON threads;
+CREATE TRIGGER threads_org_resource_owner AFTER UPDATE OF owner_id ON threads FOR EACH ROW WHEN (OLD.owner_id IS DISTINCT FROM NEW.owner_id) EXECUTE FUNCTION flotilla_sync_org_resource_owner();
+DROP TRIGGER IF EXISTS folders_org_resource_owner ON folders;
+CREATE TRIGGER folders_org_resource_owner AFTER UPDATE OF owner_id ON folders FOR EACH ROW WHEN (OLD.owner_id IS DISTINCT FROM NEW.owner_id) EXECUTE FUNCTION flotilla_sync_org_resource_owner();
+
+DROP TRIGGER IF EXISTS projects_org_resource_visibility ON projects;
+CREATE TRIGGER projects_org_resource_visibility AFTER UPDATE OF visibility ON projects FOR EACH ROW WHEN (OLD.visibility IS DISTINCT FROM NEW.visibility) EXECUTE FUNCTION flotilla_sync_org_resource_visibility();
+DROP TRIGGER IF EXISTS threads_org_resource_visibility ON threads;
+CREATE TRIGGER threads_org_resource_visibility AFTER UPDATE OF visibility ON threads FOR EACH ROW WHEN (OLD.visibility IS DISTINCT FROM NEW.visibility) EXECUTE FUNCTION flotilla_sync_org_resource_visibility();
+DROP TRIGGER IF EXISTS folders_org_resource_visibility ON folders;
+CREATE TRIGGER folders_org_resource_visibility AFTER UPDATE OF visibility ON folders FOR EACH ROW WHEN (OLD.visibility IS DISTINCT FROM NEW.visibility) EXECUTE FUNCTION flotilla_sync_org_resource_visibility();
