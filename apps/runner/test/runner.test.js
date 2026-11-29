@@ -43,7 +43,8 @@ test('CAPY-228/250/255/257/260: runner pairs, prints link/code/QR, runs fake ada
   await assert.rejects(() => new FlotillaRunner({ server: base, dataDir: join(dir, 'sso2') }).signInSso('github'), /browser SSO provider flow/);
   assert.equal(paired.device.name, 'runner-one'); assert.equal(paired.device.trust, 'trusted');
   const rendered = lines.join('\n'); assert.match(rendered, /#\/settings\/devices\?pairing-code=code-1/);
-  assert.throws(() => new FlotillaRunner({ server: 'http://example.com' }), /must use https/); assert.match(rendered, /Pairing code: code-1/); assert.ok(rendered.includes('█'), 'text QR is printed');
+  assert.throws(() => new FlotillaRunner({ server: 'http://example.com' }), /must use https/);
+  assert.doesNotThrow(() => new FlotillaRunner({ server: 'http://[::1]:8080' })); assert.match(rendered, /Pairing code: code-1/); assert.ok(rendered.includes('█'), 'text QR is printed');
 
   const two = new FlotillaRunner({ server: base, dataDir: join(dir, 'two'), name: 'runner-two', platform: 'linux' });
   const secondCode = await one.createPairingCode();

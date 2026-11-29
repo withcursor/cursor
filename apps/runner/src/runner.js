@@ -11,7 +11,7 @@ export class FlotillaRunner {
   constructor({ server, dataDir = join(tmpdir(), 'flotilla-runner'), name = hostname(), platform: pf = platform(), fetchImpl = fetch, spawner = spawn, out = () => {} }) {
     if (!server) throw new Error('server is required');
     const serverUrl = new URL(server);
-    const local = ['localhost', '127.0.0.1', '::1'].includes(serverUrl.hostname);
+    const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(serverUrl.hostname);
     if (serverUrl.protocol !== 'https:' && !local) throw new Error('remote flotilla servers must use https');
     this.server = server.replace(/\/$/, ''); this.dataDir = dataDir; this.name = name; this.platform = pf;
     this.fetch = fetchImpl; this.spawner = spawner; this.out = out; this.session = null;
