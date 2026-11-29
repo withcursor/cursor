@@ -65,7 +65,7 @@ export class ThreadLifecycleStore {
   }
   async list(userId: string, archived: 'exclude' | 'only' | 'all' = 'exclude'): Promise<ThreadLifecycle[]> {
     const filter = archived === 'all' ? '' : archived === 'only' ? 'AND t.archived_at IS NOT NULL' : 'AND t.archived_at IS NULL';
-    return (await this.q(`${VIEW} WHERE (t.owner_id=$1 OR m.joined OR (t.visibility='shared' AND m.joined IS NOT FALSE) OR EXISTS (SELECT 1 FROM org_resources r JOIN org_members om ON om.org_id=r.org_id AND om.user_id=$1 WHERE r.resource_id=t.id AND r.type IN ('thread','captain') AND r.visibility='shared')) ${filter} ORDER BY t.pinned DESC, t.updated_at DESC, t.id`, [userId])).map(toView);
+    return (await this.q(`${VIEW} WHERE (t.owner_id=$1 OR m.joined OR (t.visibility='shared' AND m.joined IS NOT FALSE) OR EXISTS (SELECT 1 FROM org_resources r JOIN org_members om ON om.org_id=r.org_id AND om.user_id=$1 WHERE r.resource_id=t.id AND r.type IN ('thread','captain') AND r.visibility='shared' AND m.joined IS NOT FALSE)) ${filter} ORDER BY t.pinned DESC, t.updated_at DESC, t.id`, [userId])).map(toView);
   }
 
   async apply(threadId: string, userId: string, a: ThreadAction): Promise<ThreadLifecycle | null> {
@@ -126,7 +126,7 @@ export class ThreadLifecycleStore {
 
   async readAll(userId: string): Promise<number> {
     const rows = await this.q(`INSERT INTO thread_members (thread_id,user_id,last_read_seq)
-      SELECT t.id,$1,COALESCE((SELECT max(seq) FROM events WHERE thread_id=t.id),0) FROM threads t LEFT JOIN thread_members m ON m.thread_id=t.id AND m.user_id=$1 WHERE t.owner_id=$1 OR m.joined OR (t.visibility='shared' AND m.joined IS NOT FALSE) OR EXISTS (SELECT 1 FROM org_resources r JOIN org_members om ON om.org_id=r.org_id AND om.user_id=$1 WHERE r.resource_id=t.id AND r.type IN ('thread','captain') AND r.visibility='shared')
+      SELECT t.id,$1,COALESCE((SELECT max(seq) FROM events WHERE thread_id=t.id),0) FROM threads t LEFT JOIN thread_members m ON m.thread_id=t.id AND m.user_id=$1 WHERE t.owner_id=$1 OR m.joined OR (t.visibility='shared' AND m.joined IS NOT FALSE) OR EXISTS (SELECT 1 FROM org_resources r JOIN org_members om ON om.org_id=r.org_id AND om.user_id=$1 WHERE r.resource_id=t.id AND r.type IN ('thread','captain') AND r.visibility='shared' AND m.joined IS NOT FALSE)
       ON CONFLICT (thread_id,user_id) DO UPDATE SET last_read_seq=EXCLUDED.last_read_seq, marked_unread=false RETURNING thread_id`, [userId]);
     return rows.length;
   }

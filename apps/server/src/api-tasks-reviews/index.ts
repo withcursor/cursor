@@ -2,6 +2,7 @@ import type pg from 'pg';
 import { ApiFailure } from '../api-platform/types.js';
 import { ThreadLifecycleStore } from '../thread-lifecycle/store.js';
 import type { ThreadLifecycle } from '../thread-lifecycle/types.js';
+import { viewable } from '../thread-api/access.js';
 import { ReviewCoreStore, type ReviewFinding, type ReviewRun, type ReviewRunExecutor, type ReviewSettings } from '../review-core/index.js';
 
 type Row = Record<string, any>;
@@ -32,13 +33,13 @@ export class ApiTasksReviewsStore {
     const limit = Math.min(limitInput ?? 500, 500);
     const rows = (await this.pool.query(`WITH access AS (
         SELECT 1 FROM threads t LEFT JOIN thread_members m ON m.thread_id=t.id AND m.user_id=$2
-        WHERE t.id=$1 AND (t.owner_id=$2 OR t.visibility='shared' OR m.joined)
+        WHERE t.id=$1 AND ${viewable('$2')}
       )
       SELECT e.id,e.seq,e.kind,e.at,e.source,e.payload,(SELECT count(*)::int FROM access) access_count
       FROM events e WHERE e.thread_id=$1 AND e.kind IN ('user.message','agent.message','agent.delta') AND e.seq>$3 AND EXISTS (SELECT 1 FROM access)
       ORDER BY e.seq LIMIT $4`, [id, userId, after, limit + 1])).rows as Row[];
     if (!rows.length) {
-      const [access] = (await this.pool.query(`SELECT 1 FROM threads t LEFT JOIN thread_members m ON m.thread_id=t.id AND m.user_id=$2 WHERE t.id=$1 AND (t.owner_id=$2 OR t.visibility='shared' OR m.joined)`, [id, userId])).rows as Row[];
+      const [access] = (await this.pool.query(`SELECT 1 FROM threads t LEFT JOIN thread_members m ON m.thread_id=t.id AND m.user_id=$2 WHERE t.id=$1 AND ${viewable('$2')}`, [id, userId])).rows as Row[];
       if (!access) throw new ApiFailure('NotFound', 'task not found');
     }
     const page = rows.slice(0, limit);

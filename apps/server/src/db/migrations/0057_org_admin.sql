@@ -150,3 +150,16 @@ DROP TRIGGER IF EXISTS threads_org_resource_visibility ON threads;
 CREATE TRIGGER threads_org_resource_visibility AFTER UPDATE OF visibility ON threads FOR EACH ROW WHEN (OLD.visibility IS DISTINCT FROM NEW.visibility) EXECUTE FUNCTION flotilla_sync_org_resource_visibility();
 DROP TRIGGER IF EXISTS folders_org_resource_visibility ON folders;
 CREATE TRIGGER folders_org_resource_visibility AFTER UPDATE OF visibility ON folders FOR EACH ROW WHEN (OLD.visibility IS DISTINCT FROM NEW.visibility) EXECUTE FUNCTION flotilla_sync_org_resource_visibility();
+
+CREATE OR REPLACE FUNCTION flotilla_sync_org_resource_thread_role() RETURNS trigger AS $$
+BEGIN
+  IF NEW.role='captain' THEN
+    UPDATE org_resources SET type='captain' WHERE type='thread' AND resource_id=NEW.id;
+  ELSE
+    UPDATE org_resources SET type='thread' WHERE type='captain' AND resource_id=NEW.id;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS threads_org_resource_role ON threads;
+CREATE TRIGGER threads_org_resource_role AFTER UPDATE OF role ON threads FOR EACH ROW WHEN (OLD.role IS DISTINCT FROM NEW.role) EXECUTE FUNCTION flotilla_sync_org_resource_thread_role();

@@ -206,6 +206,7 @@ export class OrgStore {
       if (targetNow.role === 'owner' && (await client.query(`SELECT count(*)::int n FROM org_members WHERE org_id=$1 AND role='owner'`, [orgId])).rows[0].n <= 1) throw new ApiFailure('Conflict', 'the last owner cannot be removed');
       await client.query('INSERT INTO org_departed_members (org_id,user_id,role,departed_by) VALUES ($1,$2,$3,$4) ON CONFLICT (org_id,user_id) DO UPDATE SET departed_at=now(),departed_by=$4', [orgId, targetId, targetNow.role, actorId]);
       await client.query('UPDATE org_resources SET departed=true WHERE org_id=$1 AND owner_id=$2', [orgId, targetId]);
+      await client.query("DELETE FROM thread_members tm USING org_resources r WHERE tm.thread_id=r.resource_id AND r.org_id=$1 AND r.type IN ('thread','captain') AND tm.user_id=$2", [orgId, targetId]);
       const gone = (await client.query('DELETE FROM org_members WHERE org_id=$1 AND user_id=$2 RETURNING user_id', [orgId, targetId])).rows[0];
       if (!gone) throw new ApiFailure('NotFound', 'member not found');
       await client.query('INSERT INTO org_audit_log (org_id,actor_id,action,target_type,target_id) VALUES ($1,$2,$3,$4,$5)', [orgId, actorId, 'member.remove', 'user', targetId]);
