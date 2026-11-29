@@ -6,7 +6,7 @@ import { TwoStepService } from '../two-step/index.js';
 
 const body=async(c:Context)=>((await c.req.json().catch(()=>null))??{}) as any;
 const secure=(c:Context)=>c.req.header('x-forwarded-proto')==='https'||c.req.url.startsWith('https:');
-const host=(c:Context)=>(c.req.header('x-forwarded-host')??c.req.header('host')??'localhost').split(',')[0].trim().split(':')[0];
+const host=(c:Context)=>{const raw=(c.req.header('x-forwarded-host')??c.req.header('host')??'localhost').split(',')[0].trim();return raw.startsWith('[')?raw.slice(1,raw.indexOf(']')):raw.split(':')[0]};
 function crossSite(c:Context){const site=c.req.header('sec-fetch-site');if(site==='cross-site')return true;const origin=c.req.header('origin');if(!origin)return false;try{return new URL(origin).hostname!==host(c)}catch{return true}}
 function binding(cookie:string|undefined,id:string){const raw=cookie?.split(';').map((x)=>x.trim()).find((x)=>x.startsWith('flotilla_two_step='))?.split('=')[1]??'';const [cid,secret]=raw.split('.');return cid===id?secret:undefined}
 export function createTwoStepChallengeRoute(){
