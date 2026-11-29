@@ -70,7 +70,7 @@ function RequestCards({threadId,events=[]}:{threadId:string;events?:Ev[]}){
 
 function ErrorRetry({threadId,events}:{threadId:string;events:Ev[]}){const[model,setModel]=useState('');const last=[...events].reverse().find(e=>e.kind==='run.ended'&&e.payload?.error);if(!last)return null;const retry=()=>api(`/threads/${threadId}/retry`,{method:'POST',body:JSON.stringify({...(model?{adapter:'fake',model:'fake-small',connectionId:'free'}:{})})});return<article className='needs' aria-label='provider error'><b>Provider error</b><p>{String(last.payload.error.message??last.payload.error)}</p><select aria-label='retry model' value={model} onChange={e=>setModel(e.target.value)}><option value=''>same model</option><option value='fake-small'>Flotilla free</option></select><button onClick={()=>void retry()}>Retry</button></article>}
 
-export function ThreadComposer({threadId,events:raw}:{threadId:string;events:Ev[]}){const events=Array.isArray(raw)?raw:[];
+export function ThreadComposer({threadId,events:raw,deviceRun=false}:{threadId:string;events:Ev[];deviceRun?:boolean}){const events=Array.isArray(raw)?raw:[];
  const[draft,setDraft]=useState('');const[tick,setTick]=useState(0);const[returned,setReturned]=useState<string[]>([]);const[passage,setPassage]=useState('');const bump=()=>setTick(t=>t+1);const restored=useRef(false);const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  const items=fold(events);const versions=versionGroups(events);const humans=events.filter(e=>e.kind==='user.message').sort((a,b)=>a.seq-b.seq);
  useEffect(()=>{if(restored.current||!events.length)return;restored.current=true;void api(`/threads/${threadId}/reading-place`).then((p:{seq:number|null;offset:number})=>{if(p.seq!==null)document.getElementById(`ev-${p.seq}`)?.scrollIntoView({block:'start'})}).catch(()=>{})},[threadId,events.length]);
@@ -87,6 +87,7 @@ export function ThreadComposer({threadId,events:raw}:{threadId:string;events:Ev[
   const fb=/^\/feedback\s+(.+)\n?([\s\S]*)$/.exec(text);
   if(fb){await api(`/threads/${threadId}/feedback`,{method:'POST',body:JSON.stringify({title:fb[1].trim(),body:fb[2].trim()||fb[1].trim()})});location.reload();return}
   if(files.length){await api(`/threads/${threadId}/inbox`,{method:'POST',body:JSON.stringify({text,mode,attachments:files.map(f=>f.fileId)})});setReturned([]);bump();return}
+  if(deviceRun){await api(`/threads/${threadId}/device-run/reply`,{method:'POST',body:JSON.stringify({text})});return}
   if(mode==='interrupt')await api(`/threads/${threadId}/interrupt`,{method:'POST'});
   await api(`/threads/${threadId}/message`,{method:'POST',body:JSON.stringify({text})});
  };
