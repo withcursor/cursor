@@ -13,6 +13,6 @@ Rows: CAPY-371, CAPY-372, CAPY-514.
 ## Unverified
 
 - Browser/platform WebAuthn authenticators, attestation formats, and desktop UI end-to-end behavior.
-- Real email delivery for account-email verification; the fixture returns the verification token to the caller.
+- Real email delivery for account-email verification; the local fixture writes the token only to the database-backed outbox.
 
-Live check for mehdi: enrol a real authenticator and passkey on desktop, require passkeys-only in an org, sign out/in, use a recovery code, rename the passkey, and add/verify/promote a second mailbox.
+Live check for mehdi: enrol a real authenticator and passkey on desktop, complete its browser ceremony, require passkeys-only in an org, sign out/in, use a recovery code, rename the passkey, and add/verify/promote a second mailbox.
