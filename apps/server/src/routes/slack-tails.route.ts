@@ -1,0 +1,4 @@
+import{Hono}from'hono';import pg from'pg';import{SlackLinearTailStore}from'../slack-tails/index.js';
+let one:SlackLinearTailStore|null=null;export function slackLinearTailStore(databaseUrl=process.env.DATABASE_URL??'postgres://postgres@postgres:5432/flotilla'){one??=new SlackLinearTailStore(new pg.Pool({connectionString:databaseUrl}),{async create(){throw new Error('thread creator unconfigured')}},{async unfurl(){throw new Error('Slack unfurler unconfigured')}});return one}
+export function createSlackTailsRoute(getStore=()=>slackLinearTailStore()){const app=new Hono();app.put('/orgs/:org/vendor-model-defaults/:source',async c=>{const b=await c.req.json();return c.json(await getStore().setDefault(c.req.param('org'),c.req.param('source')as'slack'|'linear',b.model,b.userId))});return{basePath:'/api/v1',app,public:false}}
+export default createSlackTailsRoute();
