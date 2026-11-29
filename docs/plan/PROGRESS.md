@@ -1,48 +1,88 @@
 # Flotilla progress
 
-Current phase: unblock run (clearing the 199 rows that were `blocked` at `f08de2a`). Units run serially in the parent session (no child sessions: no free/SWE 2.1 child mode can be selected).
-Last unit: unblock-50-desktop-transfer (in PR). Unblock units merged or blocked: 42 of 52; unblock-50-desktop-transfer in PR.
+Current phase: unblock exit. Units 01-51 are merged into `flotilla/p1`; unblock-52 is the final exit-audit PR.
+Last unit: unblock-52-unblock-exit (in PR). Unblock units merged or blocked: 51 of 52 implementation/triage units; unblock-52 in PR.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
-## Row counts
+## Rows by status
 
-Counted in `docs/plan/PARITY.md`: done 583, blocked 1, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
+Counted in `docs/plan/PARITY.md`: done 592, blocked 1, needs-human-login 24, n-a 22, pending 0. Total rows 639. At the start of the unblock run (`f08de2a`): done 394, blocked 199, needs-human-login 24, n-a 22, pending 0 (639 rows).
+
+- P1: 42 done, 0 blocked, 8 needs-human-login, 0 n-a, 0 pending
+- P2: 337 done, 0 blocked, 16 needs-human-login, 0 n-a, 0 pending
+- P3: 191 done, 1 blocked, 0 needs-human-login, 0 n-a, 0 pending
+- P4: 22 done, 0 blocked, 0 needs-human-login, 0 n-a, 0 pending
+- n/a: 0 done, 0 blocked, 0 needs-human-login, 22 n-a, 0 pending
 
 ## Unit table
 
 | Unit | Status | Attempts | PR | Notes |
 |---|---|---:|---|---|
-| phase1 units 01-17 | merged | 1+ | see phase-1 summary below | compose, fake thread, cost and budget approval proven |
-| plan-p234 / plan2 | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/19 / https://github.com/flotilla-ai/flotilla/pull/23 | run rules, parity ledger, 37 phase-2 handoffs |
-| phase1fix-01. unblock-41 gates
-2. unblock-42
-3. unblock-43
+| unblock-01-readme-quickstart | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/96 | merged into `flotilla/p1` after PR gates |
+| unblock-02-web-composer-queue | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/97 | merged into `flotilla/p1` after PR gates |
+| unblock-03-web-composer-cards | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/98 | merged into `flotilla/p1` after PR gates |
+| unblock-04-web-settings-models | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/99 | merged into `flotilla/p1` after PR gates |
+| unblock-05-web-captain-automations | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/100 | merged into `flotilla/p1` after PR gates |
+| unblock-06-issues-web-list | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/101 | merged into `flotilla/p1` after PR gates |
+| unblock-07-issues-web-board | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/102 | merged into `flotilla/p1` after PR gates |
+| unblock-08-pr-page-wiring | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/103 | merged into `flotilla/p1` after PR gates |
+| unblock-09-pr-review-mentions | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/106 | merged into `flotilla/p1` after PR gates |
+| unblock-10-agent-tools | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/114 | merged into `flotilla/p1` after PR gates |
+| unblock-11-captain-lifecycle | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/121 | merged into `flotilla/p1` after PR gates |
+| unblock-12-background-model | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/128 | merged into `flotilla/p1` after PR gates |
+| unblock-13-machine-jobs | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/142 | merged into `flotilla/p1` after PR gates |
+| unblock-14-review-machine | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/147 | merged into `flotilla/p1` after PR gates |
+| unblock-15-env-pool-machine | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/148 | merged into `flotilla/p1` after PR gates |
+| unblock-16-forks-and-side-chat | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/149 | merged into `flotilla/p1` after PR gates |
+| unblock-17-org-core | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/165 | merged into `flotilla/p1` after PR gates |
+| unblock-18-org-admin | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/166 | merged into `flotilla/p1` after PR gates |
+| unblock-19-shared-projects | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/167 | merged into `flotilla/p1` after PR gates |
+| unblock-20-org-models | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/168 | merged into `flotilla/p1` after PR gates |
+| unblock-21-viewers | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/169 | merged into `flotilla/p1` after PR gates |
+| unblock-22-pwa-push-docs | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/170 | merged into `flotilla/p1` after PR gates |
+| unblock-23-gemini-plugin-verify | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/171 | merged into `flotilla/p1` after PR gates |
+| unblock-24-github-gpg-depreader | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/172 | merged into `flotilla/p1` after PR gates |
+| unblock-25-vendor-connectors | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/173 | merged into `flotilla/p1` after PR gates |
+| unblock-26-sso-oidc-saml | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/174 | merged into `flotilla/p1` after PR gates |
+| unblock-27-two-step | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/175 | merged into `flotilla/p1` after PR gates |
+| unblock-28-oidc-issuer | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/176 | merged into `flotilla/p1` after PR gates |
+| unblock-29-cloud-federation | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/177 | merged into `flotilla/p1` after PR gates |
+| unblock-30-dictation | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/178 | merged into `flotilla/p1` after PR gates |
+| unblock-31-pr-advanced | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/179 | merged into `flotilla/p1` after PR gates |
+| unblock-32-visual-check | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/181 | merged into `flotilla/p1` after PR gates |
+| unblock-33-runner-device-plane | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/182 | merged into `flotilla/p1` after PR gates |
+| unblock-34-device-execution | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/183 | merged into `flotilla/p1` after PR gates |
+| unblock-35-device-resilience | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/184 | merged into `flotilla/p1` after PR gates |
+| unblock-36-byom-transfer-installers | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/185 | merged into `flotilla/p1` after PR gates |
+| unblock-37-thread-image-tools | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/180 | merged into `flotilla/p1` after PR gates |
+| unblock-38-desktop-stream-transfer | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/186 | merged into `flotilla/p1` after PR gates |
+| unblock-39-slack-connector | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/187 | merged into `flotilla/p1` after PR gates |
+| unblock-40-slack-commands | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/188 | merged into `flotilla/p1` after PR gates |
+| unblock-41-slack-tools-read | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/191 | merged into `flotilla/p1` after PR gates |
+| unblock-42-slack-pr-cards | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/192 | merged into `flotilla/p1` after PR gates |
+| unblock-43-linear-connector | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/189 | merged into `flotilla/p1` after PR gates |
+| unblock-44-linear-sync | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/194 | merged into `flotilla/p1` after PR gates |
+| unblock-45-phones-provider | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/190 | merged into `flotilla/p1` after PR gates |
+| unblock-46-phones-builds-control | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/193 | merged into `flotilla/p1` after PR gates |
+| unblock-47-automation-vendor-triggers | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/199 | merged into `flotilla/p1` after PR gates |
+| unblock-48-automation-principal | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/195 | merged into `flotilla/p1` after PR gates |
+| unblock-49-desktop-shell | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/196 | merged into `flotilla/p1` after PR gates |
+| unblock-50-desktop-transfer | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/197 | merged into `flotilla/p1` after PR gates |
+| unblock-51-slack-linear-tails | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/198 | merged into `flotilla/p1` after PR gates |
+| unblock-52-unblock-exit | in PR | 1 | pending | final unblock exit audit and live-check handoff |
 
-Do not merge `flotilla/p1` into `main`.
+## Next 3 actions
 
-## Phase 1 summary (preserved)
-
-Phase 1 units 01-17 are integrated on `flotilla/p1`. Proven: `make check`, compose health `ok`, first-run admin setup/login, a fake Docker-backed thread completing with events/cost, and a low-budget fake thread pausing with an approval. Not proven live: vendor CLIs/logins, real GitHub PR/webhook/autofix, end-to-end egress/preview/Captain relay, scheduler restart recovery. Detailed evidence: `docs/runlog/P1-EXIT.md`.
-
-## Blocked units
-
-None as whole units. Row-level blocked items are recorded in `docs/plan/PARITY.md` and unit runlogs.
-
-## Unverified items
-
-- phase2-36: machine cost uses runner type `pool` until phase2-12 machine core stamps sizes; no browser e2e for `/usage`; real vendor run-out detection (CAPY-333) still needs human login. See `docs/runlog/phase2-36.md`.
-
-See `docs/runlog/P1-EXIT.md` and phase-2 runlogs (phase2-33: `docs/runlog/phase2-33.md`). Live vendor, GitHub, device, paired-machine and vendor-login behavior remains `needs-human-login` or unverified where marked.
-
+1. Merge unblock-52 after CI and Devin Review pass.
+2. Human vendor-login live checks listed in `docs/runlog/UNBLOCK-EXIT.md`.
+3. Decide the one remaining CAPY-208 machine-isolation design question.
 
 ## Final summary
 
-Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 583; blocked 1; needs-human-login 24; n-a 22; pending 0. P2: 337 done, 0 blocked, 16 needs-human-login. P3: 182 done, 1 blocked. P4: 22 done, 0 blocked.
+Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 592; blocked 1; needs-human-login 24; n-a 22; pending 0. P2: 337 done, 0 blocked, 16 needs-human-login. P3: 191 done, 1 blocked. P4: 22 done, 0 blocked.
 
-Blocked causes are grouped in `docs/runlog/P3-EXIT.md` and `docs/runlog/P4-EXIT.md`; exact row-level causes are in `docs/plan/PARITY.md`. The large groups are external Slack/Linear/vendor connectors, cloud phones/OIDC/SSO, desktop/mobile runtimes, organization administration, advanced issue/PR UI, and deeper model/machine integrations.
+The only remaining blocked row is CAPY-208. It needs a security/design decision: relax pool isolation for an explicit machine option or redesign machine runtime/sidecar orchestration; measured rootless Docker inside the current nested runtime fails because user-namespace UID mapping is not permitted.
 
-Live checks for a human with vendor logins: configure each vendor connector or provider named in a `needs-human-login` row, run its row-specific command from the corresponding unit runlog, then perform one end-to-end thread/action in the web UI. No live vendor behavior is claimed by this run.
+Safety audit: no secrets were committed; `.env.example` contains names only; no AGPL/GPL/SSPL dependency was added; `main` was never pushed or merged; `flotilla/p1` moved only through squash-merged PRs during this unblock run.
 
-Safety audit: no secrets were committed; `.env.example` contains names only; no AGPL/GPL/SSPL dependency was added; `main` was never pushed or merged; after the phase-2 rules took effect, `flotilla/p1` moved only through squash-merged PRs.
-
-`flotilla/p1` is **not** ready to open against `main` as a complete Capy-parity implementation because 1 rows remain blocked. It is ready for human review as a large foundational implementation with an explicit, complete parity ledger.
+`flotilla/p1` is not ready to merge to `main` as complete parity because CAPY-208 remains blocked and live vendor behavior remains unverified. It is ready for human review with a complete row-level ledger and explicit live-check list.
