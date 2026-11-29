@@ -154,7 +154,7 @@ export class ModelsCatalogStore {
   async reorder(userId: string, scope: unknown, ids: unknown): Promise<Connection[]> {
     if (scope !== undefined && scope !== 'user' && scope !== 'org') throw new ApiFailure('ValidationFailed', 'scope must be user or org');
     if (scope === 'org' && !(await this.isAdmin(userId))) throw new ApiFailure('Forbidden', 'only an admin can reorder org connections');
-    const current = (await this.q(`SELECT id FROM model_connections WHERE ${scope === 'org' ? `scope='org'` : 'owner_id=$1'}`, scope === 'org' ? [] : [userId])).map((r) => r.id as string);
+    const current = (await this.q(`SELECT id FROM model_connections WHERE ${scope === 'org' ? `scope='org' AND (org_id IS NULL OR EXISTS(SELECT 1 FROM org_members om WHERE om.org_id=model_connections.org_id AND om.user_id=$1))` : 'owner_id=$1'}`, [userId])).map((r) => r.id as string);
     if (!Array.isArray(ids) || ids.length !== current.length || new Set(ids).size !== ids.length || ids.some((id) => !current.includes(id))) throw new ApiFailure('ValidationFailed', 'ids must list every connection in the scope once');
     for (const [i, id] of ids.entries()) await this.q('UPDATE model_connections SET position=$2 WHERE id=$1', [id, i]);
     return this.list(userId);
