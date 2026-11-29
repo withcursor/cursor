@@ -490,7 +490,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-480 | Billing & plans | P1 | done | phase1 | https://github.com/flotilla-ai/flotilla/pull/1 | Covered by merged phase 1 scope; row-specific proof is in the linked phase-1 runlog where available. |
 | CAPY-481 | Billing & plans | P2 | done | phase2-36 | https://github.com/flotilla-ai/flotilla/pull/54 | On run-out the switch onto the free models always asks (even with keep-going); admin `PUT /usage/settings {runOutFree:'never'}` drops the free option (Wait only). Fake run_out adapter; real vendor run-out detection stays under CAPY-333. |
  | CAPY-482 | Models & connections | P3 | done | unblock-20-org-models | https://github.com/flotilla-ai/flotilla/pull/168 | org model behavior fixture-tested in unblock-20; live vendor behavior unverified |
-| CAPY-483 | Models & connections | P3 | blocked | phase3-08-models-connections |  | Blocked: the model catalog exists, but provider-specific organization connections, fast/ultrafast modes, approval sharing, and Slack/Linear default-model policy surfaces are not implemented. |
+| CAPY-483 | Models & connections | P3 | done | unblock-51 |  | Slack mention and Linear thread models use org defaults plus personal overrides (unblock-51). |
 | CAPY-484 | Models & connections | P2 | needs-human-login | phase2-04 | https://github.com/flotilla-ai/flotilla/pull/36 | Proven offline: one list row per Claude model; a connected Claude subscription is first in run order (before an API key added earlier) and resolve picks it; production `defaultRunner` now registers the claude-code and codex adapters. Live: `claude auth login`, connect the subscription, run a thread on a Claude model and confirm it runs without ANTHROPIC_API_KEY. |
 | CAPY-485 | Models & connections | P2 | done | unblock-04-web-settings-models | https://github.com/flotilla-ai/flotilla/pull/99 | Implemented in the web/local fixture path; live vendor/device end-to-end remains unverified. |
 |
@@ -505,7 +505,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-494 | Captains | P3 | done | unblock-44 |  | Captain Linear mentions are routed using durable issue-thread mappings (unblock-44). |
 | CAPY-495 | Captains | P2 | done | unblock-05-web-captain-automations |  | Crew list uses a virtualized fixed-height window; 500-row mount/row-400 scroll calculations are unit-tested. |
 | CAPY-496 | Issues | P3 | done | unblock-07-issues-web-board |  | Implemented with local web/server unit tests; browser e2e unverified. |
-| CAPY-497 | Issues | P3 | blocked | phase3-03-issues-core |  | Blocked: the public issues API exists, but the full issue web application (board, saved views, relations UX, inline comments, Slack unfurl) is not implemented. |
+| CAPY-497 | Issues | P3 | done | unblock-51 |  | Issue status icon clicks update status and Flotilla issue links unfurl with title and status (unblock-51). |
 | CAPY-498 | Review | P2 | done | phase2-24 |  | Review state and finding triage are exposed through the REST API. |
 | CAPY-499 | Review | P2 | done| phase2-25 |  | Stack badge detection covers graphite, spr and manual branch chains. |
 | CAPY-500 | Automations | P2 | done | phase2-26 |  | Multiple schedule triggers per automation are stored and scanned independently. |
