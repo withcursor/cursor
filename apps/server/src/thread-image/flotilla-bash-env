@@ -1,0 +1,21 @@
+# shellcheck shell=sh
+# Non-interactive bash startup for environment setup/startup commands.
+if [ -n "${FLOTILLA_NODE_VERSION:-}" ]; then
+  nvm_home="${FLOTILLA_NVM_HOME:-$HOME/.nvm}"
+  nvm_src="${FLOTILLA_NVM_SOURCE:-/opt/flotilla/nvm/nvm.sh}"
+  if [ -f "$nvm_src" ]; then
+    mkdir -p "$nvm_home" 2>/dev/null || true
+    export NVM_DIR="$nvm_home"
+    . "$nvm_src"
+    wanted=$(printf '%s' "$FLOTILLA_NODE_VERSION" | sed 's/^v//')
+    current=$(node --version 2>/dev/null | sed 's/^v//' || true)
+    if [ "$current" != "$wanted" ]; then
+      if ! nvm use "$wanted" >/dev/null 2>&1; then
+        if ! nvm install "$wanted"; then
+          echo "flotilla: could not install Node $wanted; allow nodejs.org egress or choose an installed version" >&2
+          exit 1
+        fi
+      fi
+    fi
+  fi
+fi
