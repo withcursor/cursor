@@ -2,12 +2,17 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { computerShellCommand, doctorReport, renderDoctor, type DoctorInput } from './doctor/index.js';
+import { computerShellCommand, doctorReport, probeNestedCapability, renderDoctor, type DoctorInput } from './doctor/index.js';
 
 export type CliIO={out(text:string):void;err(text:string):void;exec?(cmd:string,args:string[]):{status:number|null};spawn?(argv:string[]):number};
+function nestedFromSystem(exec:(cmd:string,args:string[])=>{status:number|null;stdout?:string}){
+ const info=exec('docker',['info','--format','{{json .Runtimes}} {{.CgroupVersion}}']);const kernel=exec('uname',['-r']);const text=(info.stdout??'').trim();const cut=text.lastIndexOf(' ');let runtimes:string[]=[];
+ try{runtimes=Object.keys(JSON.parse(cut>0?text.slice(0,cut):'{}'))}catch{runtimes=[]}
+ return probeNestedCapability({dockerReachable:info.status===0,dockerRuntimes:runtimes,kernelRelease:(kernel.stdout??'unknown').trim()||'unknown',cgroupVersion:text.endsWith('2')?'v2':text.endsWith('1')?'v1':'unknown'});
+}
 export function doctorInputFromSystem(exec:(cmd:string,args:string[])=>{status:number|null;stdout?:string}):DoctorInput{
  const which=exec('sh',['-c','command -v tailscale >/dev/null 2>&1']);const installed=which.status===0;const status=installed?exec('tailscale',['status']):{status:1,stdout:''};
- return{tailscaleInstalled:installed,tailscaleStatus:status.stdout??'',serveConfig:/serve/i.test(status.stdout??'')?'detected':'',uiBind:process.env.FLOTILLA_UI_BIND??'0.0.0.0',hostdHealthy:undefined,sshReachable:undefined};
+ return{tailscaleInstalled:installed,tailscaleStatus:status.stdout??'',serveConfig:/serve/i.test(status.stdout??'')?'detected':'',uiBind:process.env.FLOTILLA_UI_BIND??'0.0.0.0',hostdHealthy:undefined,sshReachable:undefined,nested:nestedFromSystem(exec)};
 }
 export function runFlotillaCli(argv:string[],io:CliIO):number{
  if(argv[0]==='doctor'){const exec=io.exec??((cmd:string,args:string[])=>{const r=spawnSync(cmd,args,{encoding:'utf8'});return{status:r.status,stdout:String(r.stdout??'')}});io.out(renderDoctor(doctorReport(doctorInputFromSystem(exec))));return 0}
