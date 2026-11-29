@@ -14,6 +14,7 @@ import { secretsTar, type SecretsStore } from '../secrets/store.js';
 import type { McpStore } from '../mcp/store.js';
 import type { EnvVarMutation, PreparedSecrets } from '../secrets/types.js';
 import { ApiFailure } from '../api-platform/types.js';
+import { canViewThread } from '../thread-api/access.js';
 import type { MachineCore } from '../machines/machine-core.js';
 import type { BootPlan } from '../snapshots/types.js';
 import { DELIVERY_MODES, PLAN_PROMPT, RunnerQueue, adapterError, parseCommand, type AdapterError, type ContextMeter, type DeliveryMode, type ThreadInboxItem } from './runner-queue.js';
@@ -167,7 +168,7 @@ export class ThreadRunner {
 
   async answerApproval(approvalId: string, optionId: string, value: number | undefined, userId: string): Promise<Row | null> {
     const existing = (await this.pool.query('SELECT thread_id, kind, detail FROM approvals WHERE id=$1 AND state=$2', [approvalId, 'open'])).rows[0];
-    if (!existing || !(await this.owned(existing.thread_id,userId))) return null;
+    if (!existing || !(await canViewThread(this.pool,existing.thread_id,userId))) return null;
     const existingDetail = existing.detail as { feedback?: unknown; kind?: string; expiresAt?: string | null } | null;
     if (existingDetail?.kind === 'action' && existingDetail.expiresAt && new Date(existingDetail.expiresAt).getTime() < Date.now()) {
       await this.pool.query(`UPDATE approvals SET state='expired' WHERE id=$1 AND state='open'`, [approvalId]);
@@ -204,6 +205,11 @@ export class ThreadRunner {
     const actionDetail = approval.detail as { kind?: string; input?: { tool?: string; url?: string; text?: string }; signature?: string } | null;
     if (approval.kind === 'decision' && actionDetail?.kind === 'action' && optionId === 'deny' && actionDetail.signature) {
       await this.pool.query(`INSERT INTO agent_audit (user_id,thread_id,tool,target,classification,decision,approval_id,detail) VALUES ($1,$2,$3,$4,$5,'deny',$6,$7)`, [userId, approval.thread_id, actionDetail.input?.tool ?? 'unknown', safeActionTarget(actionDetail.input?.url) || actionDetail.input?.text?.split(/[?#]/, 1)[0] || null, 'consequential', approvalId, JSON.stringify({ signature: actionDetail.signature })]);
+    }
+    const [approvalThread]=await this.pool.query('SELECT role FROM threads WHERE id=$1',[approval.thread_id]).then(x=>x.rows);
+    if(approvalThread?.role==='captain'){
+      await this.pool.query(`UPDATE approvals SET state='answered',answer=$3 WHERE state='open' AND kind=$2 AND thread_id IN (SELECT id FROM threads WHERE crew_of=$1)`,[approval.thread_id,approval.kind,JSON.stringify({optionId,value,by:userId,at:new Date().toISOString(),coveredBy:approvalId})]);
+      if(approval.kind==='budget'&&optionId==='raise')await this.pool.query(`UPDATE threads SET status='queued' WHERE crew_of=$1`,[approval.thread_id]);
     }
     await this.deps.store.appendEvents(approval.thread_id, [{ runId: null, kind: 'approval.resolved', source: 'kernel', trust: 'trusted', payload: { approvalId, optionId, value } }] as never);
     if (resume) this.kick(approval.thread_id);
