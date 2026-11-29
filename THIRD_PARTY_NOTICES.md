@@ -27,3 +27,4 @@ No copied third-party code is included in this unit.
 - Thread-image external binaries/packages: Go (BSD-3-Clause), Rust/Cargo (MIT/Apache-2.0), Ruby (BSD-2-Clause), Docker CLI/Compose and kubectl (Apache-2.0), GitHub CLI (MIT), PostgreSQL client (PostgreSQL License), OpenJDK and MariaDB/MySQL client (GPL-family unmodified external binaries in the optional thread image; Flotilla core does not link or depend on them).
 - `playwright-core` (Apache-2.0): browser automation used by visual checks; Playwright ffmpeg helper is an unmodified external binary used only for recorded videos.
 - `qrcode` (MIT): terminal QR rendering for first-run flotilla-runner device pairing.
+- Sysbox/sysbox-runc — Apache-2.0 — optional external host container runtime for CAPY-208 nested containers. Flotilla does not bundle, link, or install it; operators install it on the Docker host.
