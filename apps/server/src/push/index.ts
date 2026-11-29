@@ -11,7 +11,14 @@ export type PushSendResult={subscriptionId:string;status:number;endpoint:string}
 type FetchLike=(url:string,init:{method:string;headers:Record<string,string>;body:Buffer})=>Promise<{status:number}>;
 const b64u=(x:Buffer|string)=>Buffer.from(x).toString('base64url');
 const unb64=(x:string)=>Buffer.from(x,'base64url');
-const hkdf=(salt:Buffer,ikm:Buffer,info:string,len:number)=>Buffer.from(crypto.createHmac('sha256',crypto.createHmac('sha256',salt).update(ikm).digest()).update(Buffer.concat([Buffer.from(info),Buffer.from([0,1])])).digest()).subarray(0,len);
+const hkdfExtract=(salt:Buffer,ikm:Buffer)=>crypto.createHmac('sha256',salt).update(ikm).digest();
+const hkdfExpand=(prk:Buffer,info:Buffer,len:number)=>crypto.createHmac('sha256',prk).update(Buffer.concat([info,Buffer.from([1])])).digest().subarray(0,len);
+export function deriveWebPushKeys(input:{ecdhSecret:Buffer;auth:Buffer;uaPublic:Buffer;asPublic:Buffer;salt:Buffer}):{ikm:Buffer;cek:Buffer;nonce:Buffer}{
+ const keyInfo=Buffer.concat([Buffer.from('WebPush: info'),Buffer.from([0]),input.uaPublic,input.asPublic]);
+ const ikm=hkdfExpand(hkdfExtract(input.auth,input.ecdhSecret),keyInfo,32);
+ const prk=hkdfExtract(input.salt,ikm);
+ return{ikm,cek:hkdfExpand(prk,Buffer.concat([Buffer.from('Content-Encoding: aes128gcm'),Buffer.from([0])]),16),nonce:hkdfExpand(prk,Buffer.concat([Buffer.from('Content-Encoding: nonce'),Buffer.from([0])]),12)};
+}
 export function generateVapidKeys():VapidKeys{
  const pair=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'});
  const jwk=pair.publicKey.export({format:'jwk'}) as Jwk;
@@ -29,11 +36,8 @@ export function encryptWebPushPayload(payload:string,keys:PushKeys):Buffer{
  const ua=unb64(keys.p256dh);if(ua.length!==65||ua[0]!==4)throw new ApiFailure('ValidationFailed','p256dh must be an uncompressed P-256 point');
  const ecdh=crypto.createECDH('prime256v1');ecdh.generateKeys();const asPublic=ecdh.getPublicKey(undefined,'uncompressed');
  const secret=ecdh.computeSecret(ua);
- const prkKey=crypto.createHmac('sha256',unb64(keys.auth)).update(secret).digest();
- const ikm=crypto.createHmac('sha256',prkKey).update(Buffer.concat([Buffer.from('WebPush: info\0'),ua,asPublic])).digest();
  const salt=crypto.randomBytes(16);
- const cek=hkdf(salt,ikm,'Content-Encoding: aes128gcm',16);
- const nonce=hkdf(salt,ikm,'Content-Encoding: nonce',12);
+ const{cek,nonce}=deriveWebPushKeys({ecdhSecret:secret,auth:unb64(keys.auth),uaPublic:ua,asPublic,salt});
  const cipher=crypto.createCipheriv('aes-128-gcm',cek,nonce);
  const plain=Buffer.concat([Buffer.from(payload),Buffer.from([2])]);
  const encrypted=Buffer.concat([cipher.update(plain),cipher.final(),cipher.getAuthTag()]);
@@ -52,8 +56,9 @@ export class WebPushService{
   const [stored]=await this.q('SELECT public_key,private_jwk FROM push_vapid_keys WHERE id=$1',['vpk_main']);
   return{publicKey:stored.public_key,privateJwk:JSON.parse(localKms().open(Buffer.from(String(stored.private_jwk.sealed),'base64url'),'push-vapid:main').toString())};
  }
+ allowedHosts():string[]{return[...(process.env.FLOTILLA_PUSH_HOSTS??'fcm.googleapis.com,updates.push.services.mozilla.com,web.push.apple.com,push.apple.com,notify.windows.com').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)]}
  validEndpoint(endpoint:string):boolean{
-  try{const u=new URL(endpoint);if(u.protocol==='https:')return true;return!!this.opts.allowLocalMock&&u.protocol==='http:'&&['127.0.0.1','localhost','::1'].includes(u.hostname)}catch{return false}
+  try{const u=new URL(endpoint);if(u.protocol==='https:'){const host=u.hostname.toLowerCase();return this.allowedHosts().some(x=>host===x||host.endsWith(`.${x}`))}return!!this.opts.allowLocalMock&&u.protocol==='http:'&&['127.0.0.1','localhost','::1'].includes(u.hostname)}catch{return false}
  }
  async subscribe(userId:string,input:{endpoint?:string;keys?:PushKeys}):Promise<{id:string}>{
   const endpoint=String(input.endpoint??'');if(!this.validEndpoint(endpoint))throw new ApiFailure('ValidationFailed','push endpoint must be HTTPS');
@@ -74,18 +79,18 @@ export class WebPushService{
   return{subscriptionId:subscription.id,status:res.status,endpoint:subscription.endpoint};
  }
  async dispatchNotification(notificationId:string):Promise<PushSendResult[]>{
-  const [n]=await this.q('SELECT id,user_id,kind,body FROM notifications WHERE id=$1',[notificationId]);if(!n||!['mention','failure'].includes(n.kind))return[];
+  const [n]=await this.q('SELECT n.id,n.user_id,n.kind,n.body FROM notifications n JOIN users u ON u.id=n.user_id AND u.deleted_at IS NULL WHERE n.id=$1',[notificationId]);if(!n||!['mention','failure'].includes(n.kind))return[];
   const subs=(await this.q('SELECT * FROM push_subscriptions WHERE user_id=$1',[n.user_id])).map(r=>({id:r.id,userId:r.user_id,endpoint:r.endpoint,keys:r.keys}));
   const out:PushSendResult[]=[];
-  for(const s of subs){try{const sent=await this.send(s,{notificationId:n.id,kind:n.kind,body:String(n.body).slice(0,500)});out.push(sent);const ok=sent.status>=200&&sent.status<300;await this.q('INSERT INTO push_deliveries(id,notification_id,subscription_id,status,error) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',[`pd_${crypto.randomBytes(8).toString('hex')}`,n.id,s.id,ok?'sent':'failed',ok?null:`push service returned ${sent.status}`])}catch(err){await this.q('INSERT INTO push_deliveries(id,notification_id,subscription_id,status,error) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',[`pd_${crypto.randomBytes(8).toString('hex')}`,n.id,s.id,'failed',String((err as Error).message??err)])}}
+  for(const s of subs){if((await this.q(`SELECT 1 FROM push_deliveries WHERE notification_id=$1 AND subscription_id=$2 AND status='sent'`,[n.id,s.id])).length)continue;try{const sent=await this.send(s,{notificationId:n.id,kind:n.kind,body:String(n.body).slice(0,500)});out.push(sent);const ok=sent.status>=200&&sent.status<300;await this.q('INSERT INTO push_deliveries(id,notification_id,subscription_id,status,error) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',[`pd_${crypto.randomBytes(8).toString('hex')}`,n.id,s.id,ok?'sent':'failed',ok?null:`push service returned ${sent.status}`])}catch(err){await this.q('INSERT INTO push_deliveries(id,notification_id,subscription_id,status,error) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',[`pd_${crypto.randomBytes(8).toString('hex')}`,n.id,s.id,'failed',String((err as Error).message??err)])}}
   return out;
  }
  async scan(limit=20):Promise<number>{
   await this.q('INSERT INTO push_scan_state(id,last_seen) VALUES($1,now()) ON CONFLICT DO NOTHING',['main']);
-  const [state]=await this.q('SELECT last_seen FROM push_scan_state WHERE id=$1',['main']);
-  const rows=await this.q(`SELECT id,created_at FROM notifications WHERE kind IN ('mention','failure') AND created_at>$1 ORDER BY created_at LIMIT $2`,[state?.last_seen??new Date(0),limit]);
+  const [state]=await this.q('SELECT last_seen::text AS last_seen FROM push_scan_state WHERE id=$1',['main']);
+  const rows=await this.q(`SELECT id,created_at::text AS created_at_text FROM notifications WHERE kind IN ('mention','failure') AND created_at>$1 ORDER BY created_at LIMIT $2`,[state?.last_seen??new Date(0),limit]);
   for(const r of rows)await this.dispatchNotification(r.id);
-  if(rows.length)await this.q('UPDATE push_scan_state SET last_seen=$1 WHERE id=$2',[rows[rows.length-1]?.created_at,'main']);
+  if(rows.length)await this.q('UPDATE push_scan_state SET last_seen=$1 WHERE id=$2',[rows[rows.length-1]?.created_at_text,'main']);
   return rows.length;
  }
 }
