@@ -56,8 +56,8 @@ it('CAPY-422/424/425/426: connector fixtures drive previews, Paper tools, market
  const firstInstall=await market.install('usr_conn','clickstack');expect(firstInstall).toMatchObject({key:'clickstack',installed:true});
  expect((await market.install('usr_conn','clickstack')).id).toBe(firstInstall.id);expect(calls.find((x)=>x.initialize)).toMatchObject({plugin:{name:'ClickStack',server:{url:'http://clickstack.invalid'}}});
  expect((await pool.query('SELECT plugin_key FROM marketplace_installations WHERE user_id=$1',['usr_conn'])).rows).toEqual([{plugin_key:'clickstack'}]);
- const mcp=new McpStore(dburl);const prepared=await mcp.prepare('thr_conn',{});await mcp.pool.end();expect((prepared!.config.mcpServers as any)['marketplace-clickstack']).toMatchObject({type:'http',url:'http://clickstack.invalid'});
- expect(()=>parseServerInput({key:'marketplace-clickstack',transport:'http',url:'https://example.invalid'})).toThrow('reserved for installed marketplace plugins');
+ const mcp=new McpStore(dburl);const prepared=await mcp.prepare('thr_conn',{});await mcp.pool.end();expect((prepared!.config.mcpServers as any)['marketplace_clickstack']).toMatchObject({type:'http',url:'http://clickstack.invalid'});
+ expect(parseServerInput({key:'marketplace-clickstack',transport:'http',url:'https://example.invalid'}).key).toBe('marketplace-clickstack');
  const search=await handleAgentTool(self,'thr_conn','web.search',{provider:'firecrawl',query:'flotilla'},deps,async()=>({rows:[]}));expect(search.result).toEqual([{title:'Result',url:'https://example.invalid/a',snippet:'snippet'}]);expect(calls.find((x)=>x.path==='search')).toMatchObject({auth:'Bearer fire-key',body:{query:'flotilla'}});
  await expect(web.retrieve('exa','https://example.invalid/a')).resolves.toMatchObject({title:'Retrieved',content:'full content'});
  await expect(new WebRetrievalConnector([{provider:'firecrawl',baseUrl:base}]).search('firecrawl','x')).rejects.toMatchObject({kind:'ValidationFailed',message:'firecrawl API key is not configured'});

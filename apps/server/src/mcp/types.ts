@@ -51,7 +51,6 @@ const record = (x: unknown): Record<string, string> => {
 export function parseServerInput(raw: unknown): McpServerInput {
   const b = (raw ?? {}) as Record<string, any>;
   if (typeof b.key !== 'string' || !MCP_KEY.test(b.key)) throw new ApiFailure('ValidationFailed', 'key must match [a-z][a-z0-9-]{0,31}; it prefixes this server\'s tool names');
-  if (b.key.startsWith('marketplace-')) throw new ApiFailure('ValidationFailed', 'keys starting with marketplace- are reserved for installed marketplace plugins');
   if (b.transport !== 'http' && b.transport !== 'stdio') throw new ApiFailure('ValidationFailed', 'transport must be http (Streamable HTTP) or stdio');
   const out: McpServerInput = { key: b.key, name: typeof b.name === 'string' ? b.name : b.key, transport: b.transport, projectId: typeof b.projectId === 'string' ? b.projectId : null, enabled: b.enabled !== false, env: record(b.env) };
   if (b.transport === 'http') out.url = httpUrl(b.url);

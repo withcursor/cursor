@@ -263,7 +263,7 @@ export class McpStore {
     }
     for (const r of marketplaceRows) {
       const server = r.server as { url?: string; command?: string[]; env?: Record<string,string> };
-      const key = slug(`marketplace-${r.plugin_key}`);
+      const key = `marketplace_${r.plugin_key}`;
       if (server.url) config.mcpServers[key] = { type: 'http', url: server.url, headers: {} };
       else if (server.command?.length) config.mcpServers[key] = { type: 'stdio', command: server.command[0], args: server.command.slice(1), env: server.env ?? {} };
     }
