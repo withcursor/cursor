@@ -73,6 +73,7 @@ export class DockerMachineDriver {
     const gateIds = new Set((await this.docker.listContainers({ all: true, filters: { label: ['flotilla.role=gate'] } })).map((x) => x.Id));
     for (const name of Object.keys(info?.NetworkSettings?.Networks ?? {})) {
       const network = this.docker.getNetwork(name);
+      if (process.env.HOSTNAME) await network.disconnect({ Container: process.env.HOSTNAME, Force: true }).catch(() => undefined);
       const inspect = await network.inspect().catch(() => null);
       const attached = Object.entries(inspect?.Containers ?? {});
       // A wake may have started the replacement on the same thread network while the old
@@ -133,6 +134,7 @@ export class DockerMachineDriver {
     const gateIds = new Set((await this.docker.listContainers({ all: true, filters: { label: ['flotilla.role=gate'] } })).map((x) => x.Id));
     for (const row of await this.docker.listNetworks({ filters: { label: [`flotilla.thread=${threadId}`] } })) {
       const network = this.docker.getNetwork(row.Id);
+      if (process.env.HOSTNAME) await network.disconnect({ Container: process.env.HOSTNAME, Force: true }).catch(() => undefined);
       const inspect = await network.inspect().catch(() => null);
       const attached = Object.entries(inspect?.Containers ?? {});
       if (attached.some(([id]) => !gateIds.has(id))) throw new Error(`network ${name} is still in use`);
