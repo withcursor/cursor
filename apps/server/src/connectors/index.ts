@@ -27,17 +27,18 @@ export class VercelConnector{
  }
 }
 export class PaperConnector{
- constructor(readonly baseUrl:string,readonly fetchImpl:FetchLike=fetch){}
+ constructor(readonly baseUrl:string,readonly token='',readonly fetchImpl:FetchLike=fetch){}
  private seq=0;
  private async rpc<T>(method:string,params:Record<string,unknown>):Promise<T>{
-  const r=await this.fetchImpl(`${this.baseUrl}/mcp`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:++this.seq,method,params})});
+  const headers:Record<string,string>={'content-type':'application/json'};if(this.token)headers.authorization=`Bearer ${this.token}`;
+  const r=await this.fetchImpl(`${this.baseUrl}/mcp`,{method:'POST',headers,body:JSON.stringify({jsonrpc:'2.0',id:++this.seq,method,params:{...params,userId:params.userId}})});
   if(!r.ok)throw new ApiFailure('ValidationFailed',`Paper MCP call failed with ${r.status}`);const j=await r.json() as any;if(j.error)throw new ApiFailure('ValidationFailed',String(j.error.message??'Paper MCP error'));return j.result as T;
  }
- async read(fileId:string):Promise<{id:string;content:string}>{
-  return this.rpc('tools/call',{name:'paper_read',arguments:{fileId}});
+ async read(fileId:string,userId:string):Promise<{id:string;content:string}>{
+  return this.rpc('tools/call',{name:'paper_read',arguments:{fileId},userId});
  }
- async edit(fileId:string,input:{content:string;mode?:'replace'|'append'}):Promise<{id:string;content:string;revision:number}>{
-  return this.rpc('tools/call',{name:'paper_edit',arguments:{fileId,...input}});
+ async edit(fileId:string,userId:string,input:{content:string;mode?:'replace'|'append'}):Promise<{id:string;content:string;revision:number}>{
+  return this.rpc('tools/call',{name:'paper_edit',arguments:{fileId,...input},userId});
  }
 }
 export function marketplaceCatalog(items:MarketplacePlugin[]):MarketplacePlugin[]{
@@ -51,8 +52,8 @@ export class MarketplaceConnector{
   const p=this.list().find((x)=>x.key===key);if(!p)throw new ApiFailure('NotFound','marketplace plugin not found');
   const r=await this.fetchImpl(`${this.installBaseUrl}/mcp`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{clientInfo:{name:'flotilla',version:'0'},plugin:p}})});if(!r.ok)throw new ApiFailure('ValidationFailed',`mock MCP install failed with ${r.status}`);const init=await r.json() as any;if(init.error)throw new ApiFailure('ValidationFailed',String(init.error.message??'mock MCP install failed'));
   const installId=id('mpi');
-  await this.pool.query('INSERT INTO marketplace_installations (id,user_id,plugin_key,plugin_name,server) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id,plugin_key) DO UPDATE SET server=$5,plugin_name=$4',[installId,userId,p.key,p.name,JSON.stringify(p.server)]);
-  return{id:installId,key:p.key,name:p.name,installed:true};
+  const [saved]=((await this.pool.query('INSERT INTO marketplace_installations (id,user_id,plugin_key,plugin_name,server) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id,plugin_key) DO UPDATE SET server=$5,plugin_name=$4 RETURNING id',[installId,userId,p.key,p.name,JSON.stringify(p.server)])) as {rows:{id:string}[]}).rows;
+  return{id:saved.id,key:p.key,name:p.name,installed:true};
  }
 }
 export type WebProviderConfig={provider:'firecrawl'|'exa';baseUrl:string;apiKey?:string};
@@ -74,9 +75,14 @@ export const connectorToolSchemas:Record<string,unknown>={
  'web.search':{type:'object',properties:{provider:{type:'string',enum:['firecrawl','exa']},query:{type:'string'}},required:['provider','query']},
  'web.retrieve':{type:'object',properties:{provider:{type:'string',enum:['firecrawl','exa']},url:{type:'string'}},required:['provider','url']}
 };
-export async function handleConnectorTool(name:string,args:Record<string,unknown>,deps:ConnectorToolDeps):Promise<{handled:boolean;result?:unknown}>{
- if(name==='paper.read'&&deps.paper)return{handled:true,result:await deps.paper.read(String(args.fileId??''))};
- if(name==='paper.edit'&&deps.paper)return{handled:true,result:await deps.paper.edit(String(args.fileId??''),{content:String(args.content??''),mode:args.mode==='append'?'append':'replace'})};
+export async function handleConnectorTool(name:string,args:Record<string,unknown>,deps:ConnectorToolDeps,ownerId?:string):Promise<{handled:boolean;result?:unknown}>{
+ if(name==='paper.read'&&deps.paper){if(!ownerId)throw new ApiFailure('ValidationFailed','Paper caller identity is required');return{handled:true,result:await deps.paper.read(String(args.fileId??''),ownerId)}};
+ if(name==='paper.edit'&&deps.paper){
+  if(!ownerId)throw new ApiFailure('ValidationFailed','Paper caller identity is required');
+  if(typeof args.content!=='string')throw new ApiFailure('ValidationFailed','paper.edit content must be a string');
+  if(args.mode!==undefined&&args.mode!=='replace'&&args.mode!=='append')throw new ApiFailure('ValidationFailed','paper.edit mode must be replace or append');
+  return{handled:true,result:await deps.paper.edit(String(args.fileId??''),ownerId,{content:args.content,mode:(args.mode as 'replace'|'append'|undefined)??'replace'})};
+ }
  if(name==='web.search'&&deps.web)return{handled:true,result:await deps.web.search(args.provider==='exa'?'exa':'firecrawl',String(args.query??''))};
  if(name==='web.retrieve'&&deps.web)return{handled:true,result:await deps.web.retrieve(args.provider==='exa'?'exa':'firecrawl',String(args.url??''))};
  return{handled:['paper.read','paper.edit','web.search','web.retrieve'].includes(name),result:undefined};

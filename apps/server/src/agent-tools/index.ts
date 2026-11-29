@@ -74,7 +74,7 @@ export async function handleAgentTool(self: Row, threadId: string, name: string,
     if (!self.project_id || (args.projectId !== undefined && args.projectId !== self.project_id)) throw new KernelDenied('scope', 'environment tools are limited to the calling thread project');
     return { handled: true, result: await deps.environments.tool(threadId, self.project_id, name, args, () => environmentMachine(threadId)) };
   }
-  const connector = await handleConnectorTool(name, args, deps.connectors ?? {});
+  const connector = await handleConnectorTool(name, args, deps.connectors ?? {}, self.owner_id);
   if (connector.handled) {
     if (connector.result === undefined) throw new KernelDenied('scope', 'connector tool is not configured');
     return connector;
