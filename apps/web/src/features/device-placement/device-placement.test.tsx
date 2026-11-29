@@ -1,0 +1,2 @@
+import React from'react';import{renderToStaticMarkup}from'react-dom/server';import{expect,it}from'vitest';import{ThreadMachine,machineLabel}from'./index.js';
+it('CAPY-490: thread rows label cloud, device, and waiting-reconnect placement',()=>{expect(machineLabel({deviceName:null})).toBe('cloud');expect(renderToStaticMarkup(<ThreadMachine placement={{deviceName:'This Mac'}}/>)).toContain('This Mac');expect(renderToStaticMarkup(<ThreadMachine placement={{deviceName:'This Mac',state:'waiting-reconnect'}}/>)).toContain('waiting for This Mac reconnect')});
