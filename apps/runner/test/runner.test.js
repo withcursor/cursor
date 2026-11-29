@@ -42,7 +42,8 @@ test('CAPY-228/250/255/257/260: runner pairs, prints link/code/QR, runs fake ada
   assert.deepEqual(await new FlotillaRunner({ server: base, dataDir: join(dir, 'sso') }).signInSso('google', 'fixture-session'), { method: 'google', fixture: true });
   await assert.rejects(() => new FlotillaRunner({ server: base, dataDir: join(dir, 'sso2') }).signInSso('github'), /browser SSO provider flow/);
   assert.equal(paired.device.name, 'runner-one'); assert.equal(paired.device.trust, 'trusted');
-  const rendered = lines.join('\n'); assert.match(rendered, /settings\/devices\?pairing-code=code-1/); assert.match(rendered, /Pairing code: code-1/); assert.ok(rendered.includes('█'), 'text QR is printed');
+  const rendered = lines.join('\n'); assert.match(rendered, /#\/settings\/devices\?pairing-code=code-1/);
+  assert.throws(() => new FlotillaRunner({ server: 'http://example.com' }), /must use https/); assert.match(rendered, /Pairing code: code-1/); assert.ok(rendered.includes('█'), 'text QR is printed');
 
   const two = new FlotillaRunner({ server: base, dataDir: join(dir, 'two'), name: 'runner-two', platform: 'linux' });
   const secondCode = await one.createPairingCode();
@@ -55,7 +56,7 @@ test('CAPY-228/250/255/257/260: runner pairs, prints link/code/QR, runs fake ada
 
   for (const d of mock.devices.values()) if (d.id === paired.device.id) d.trust = 'revoked';
   await assert.rejects(() => one.heartbeat('online'), /revoked/); assert.equal(one.config().token, undefined); assert.ok(one.config().auth);
-  const again = await one.runOnce(fake, [fixture], process.cwd()); assert.equal(again.rePairRequired, true); assert.equal(again.pairingStarted, true); assert.match(again.code, /^code-/); assert.equal(one.config().token, undefined);
+  const again = await one.runOnce(fake, [fixture], process.cwd()); assert.equal(again.rePairRequired, true); assert.equal(again.pairingStarted, true); assert.match(again.code, /^code-/); assert.equal(one.config().token, undefined); assert.equal(new FlotillaRunner({ server: 'https://other.example', dataDir: join(dir, 'one') }).config(), null);
 
   const fatal = spawn(process.execPath, [join(process.cwd(), 'bin/flotilla-runner.js')], { cwd: process.cwd(), stdio: ['ignore', 'ignore', 'pipe'] });
   const fatalCode = await new Promise((r) => fatal.once('exit', r)); assert.equal(fatalCode, 1);

@@ -10,11 +10,18 @@ export function textQrFrame(text) { return text.split('\n').filter((line) => lin
 export class FlotillaRunner {
   constructor({ server, dataDir = join(tmpdir(), 'flotilla-runner'), name = hostname(), platform: pf = platform(), fetchImpl = fetch, spawner = spawn, out = () => {} }) {
     if (!server) throw new Error('server is required');
+    const serverUrl = new URL(server);
+    const local = ['localhost', '127.0.0.1', '::1'].includes(serverUrl.hostname);
+    if (serverUrl.protocol !== 'https:' && !local) throw new Error('remote flotilla servers must use https');
     this.server = server.replace(/\/$/, ''); this.dataDir = dataDir; this.name = name; this.platform = pf;
     this.fetch = fetchImpl; this.spawner = spawner; this.out = out; this.session = null;
     this.configPath = join(dataDir, 'device.json');
   }
-  config() { return existsSync(this.configPath) ? JSON.parse(readFileSync(this.configPath, 'utf8')) : null; }
+  config() {
+    if (!existsSync(this.configPath)) return null;
+    const config = JSON.parse(readFileSync(this.configPath, 'utf8'));
+    return config.server === this.server ? config : null;
+  }
   saveConfig(config) { mkdirSync(this.dataDir, { recursive: true, mode: 0o700 }); writeFileSync(this.configPath, JSON.stringify(config), { mode: 0o600 }); chmodSync(this.configPath, 0o600); }
   clearConfig() { rmSync(this.configPath, { force: true }); }
   clearDeviceToken() {
@@ -49,11 +56,11 @@ export class FlotillaRunner {
     const { data } = await this.req('/devices/pairing-codes', { method: 'POST', body: {}, cookie: this.session.cookie, csrf: this.session.csrfToken });
     return data.code;
   }
-  pairingLink(code) { return `${this.server}/settings/devices?pairing-code=${encodeURIComponent(code)}`; }
+  pairingLink(code) { return `${this.server}/#/settings/devices?pairing-code=${encodeURIComponent(code)}`; }
   async pair({ code, name = this.name, platform = this.platform }) {
     const { data } = await this.req('/device-pairing/pair', { method: 'POST', body: { code, name, platform } });
     const prior = this.config();
-    this.saveConfig({ token: data.token, device: data.device, auth: this.session ?? prior?.auth });
+    this.saveConfig({ server: this.server, token: data.token, device: data.device, auth: this.session ?? prior?.auth });
     return data;
   }
   async heartbeat(status = 'online') {
@@ -63,7 +70,11 @@ export class FlotillaRunner {
   }
   async pairInteractive({ email, password, provider, ssoToken, code, approvePollMs = 25, maxPolls = 200 }) {
     if (!code) {
-      if (provider) await this.signInSso(provider, ssoToken); else await this.signInEmail(email, password);
+      const savedAuth = this.config()?.auth;
+      if (provider) await this.signInSso(provider, ssoToken);
+      else if (email) await this.signInEmail(email, password);
+      else if (savedAuth) this.session = savedAuth;
+      else throw new Error('email sign-in or an SSO fixture is required for first-run pairing');
       code = await this.createPairingCode();
       const link = this.pairingLink(code); const qr = textQrFrame(await QRCode.toString(link, { type: 'terminal', small: true }));
       this.out(`Approve this device: ${link}`); this.out(`Pairing code: ${code}`); this.out(qr);
