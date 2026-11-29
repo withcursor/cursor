@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import Docker from 'dockerode';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { KernelDenied } from '@flotilla/core/types';
@@ -98,7 +99,7 @@ describe('pool machine limits', () => {
     const nestedFake = {
       listContainers: async () => [], listNetworks: async () => [], createNetwork: async () => ({ id: 'net', inspect: async () => ({ Containers: {} }) }),
       createVolume: async (v: { Name: string }) => { volumes.push(v.Name); return {}; },
-      createContainer: async (o: Docker.ContainerCreateOptions) => { created.push(o); return { id: `c${created.length}`, start: async () => undefined, inspect: async () => ({ Name: `/${o.name}`, Config: { Labels: o.Labels }, HostConfig: o.HostConfig, NetworkSettings: { Networks: { 'flt-thr_nest': {} } } }) }; },
+      createContainer: async (o: Docker.ContainerCreateOptions) => { created.push(o); return { id: `c${created.length}`, start: async () => undefined, exec: async () => ({ start: async () => { const s = new PassThrough(); queueMicrotask(() => s.end()); return s; }, inspect: async () => ({ ExitCode: 0 }) }), inspect: async () => ({ Name: `/${o.name}`, Config: { Labels: o.Labels }, HostConfig: o.HostConfig, NetworkSettings: { Networks: { 'flt-thr_nest': {} } } }) }; },
       info: async () => ({ Runtimes: { 'sysbox-runc': {} }, CgroupVersion: '2', KernelVersion: '6.8.0-test' }),
       getImage: () => ({ inspect: async () => ({}) }), getContainer: () => ({ inspect: async () => ({}) }),
       getNetwork: () => ({ inspect: async () => ({ Internal: true, Containers: { c1: { Name: 'flt-NEST1-dockerd' } } }) })
@@ -110,7 +111,8 @@ describe('pool machine limits', () => {
     expect(created[0].HostConfig).toMatchObject({ Runtime: 'sysbox-runc', Privileged: false, Memory: 1024 * 1024 * 1024, NanoCpus: 500000000, PidsLimit: 512 });
     expect(created[0].HostConfig?.Binds ?? []).toEqual([]);
     expect(created[1].HostConfig).toMatchObject({ Memory: 3072 * 1024 * 1024, NanoCpus: 1500000000, CapDrop: ['ALL'], Privileged: false });
-    expect(volumes).toEqual(expect.arrayContaining(['flt-docker-sock-thr_nest', 'flt-docker-data-thr_nest']));
+    expect(volumes.some((x) => x.startsWith('flt-docker-sock-thr_nest-'))).toBe(true);
+    expect(volumes.some((x) => x.startsWith('flt-docker-data-thr_nest-'))).toBe(true);
     expect(driver.nestedContainerStatus('thr_nest')).toMatchObject({ active: true, mode: 'sidecar-sysbox' });
 
     created.length = 0; volumes.length = 0;

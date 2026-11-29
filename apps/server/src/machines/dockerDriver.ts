@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type Docker from 'dockerode';
 import { createThreadNetwork } from './network.js';
 import { assertSidecarIsolated } from './isolation.js';
@@ -48,29 +49,53 @@ export class DockerMachineDriver {
     await new Promise<void>((resolve, reject) => this.docker.modem.followProgress(stream, (err: Error | null) => err ? reject(err) : resolve()));
   }
 
-  private async removeNestedArtifacts(threadId: string): Promise<void> {
+  private async removeNestedArtifacts(threadId: string, bootId?: string): Promise<void> {
     for (const row of await this.docker.listContainers({ all: true, filters: { label: [`flotilla.thread=${threadId}`, 'flotilla.sidecar=dockerd'] } })) {
+      if (bootId && row.Labels?.['flotilla.machine-boot'] !== bootId) continue;
       await this.docker.getContainer(row.Id).remove({ force: true }).catch(() => undefined);
     }
-    for (const name of [`flt-docker-sock-${threadId}`, `flt-docker-data-${threadId}`]) {
-      await this.docker.getVolume(name).remove({ force: true }).catch(() => undefined);
+    const names = new Set<string>();
+    if (!bootId) for (const name of [`flt-docker-sock-${threadId}`, `flt-docker-data-${threadId}`]) names.add(name);
+    if (typeof this.docker.listVolumes === 'function') {
+      const listed = await this.docker.listVolumes({ filters: { label: [`flotilla.thread=${threadId}`, 'flotilla.sidecar=dockerd'] } }).catch(() => ({ Volumes: [] }));
+      for (const volume of listed.Volumes ?? []) {
+        const labels = (volume as { Labels?: Record<string, string> }).Labels ?? {};
+        if (!bootId || labels['flotilla.machine-boot'] === bootId) names.add((volume as { Name: string }).Name);
+      }
     }
+    if (bootId) for (const name of [`flt-docker-sock-${threadId}-${bootId}`, `flt-docker-data-${threadId}-${bootId}`]) names.add(name);
+    for (const name of names) await this.docker.getVolume(name).remove({ force: true }).catch(() => undefined);
   }
 
-  private async startNestedSidecar(input: StartThreadInput, networkId: string, memMb: number, cpus: number): Promise<boolean> {
+  private async waitNestedDocker(sidecar: Docker.Container): Promise<boolean> {
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      try {
+        const exec = await sidecar.exec({ Cmd: ['docker', '-H', 'unix:///run/flotilla-docker/docker.sock', 'info'], AttachStdout: true, AttachStderr: true });
+        const stream = await exec.start({ hijack: true, stdin: false });
+        stream.resume(); stream.end();
+        await new Promise((resolve, reject) => { stream.on('end', resolve); stream.on('close', resolve); stream.on('error', reject); });
+        if ((await exec.inspect()).ExitCode === 0) return true;
+      } catch { /* daemon is still starting */ }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return false;
+  }
+
+  private async startNestedSidecar(input: StartThreadInput, networkId: string, memMb: number, cpus: number, bootId: string): Promise<boolean> {
     const capability = await this.hostNestedCapability();
     if (!capability.ok) { this.nested.set(input.threadId, { mode: 'sidecar-sysbox', active: false, reason: capability.reason, detail: capability.detail }); return false; }
     const budget = nestedBudget(memMb, cpus);
-    const socketVolume = `flt-docker-sock-${input.threadId}`; const dataVolume = `flt-docker-data-${input.threadId}`;
+    const socketVolume = `flt-docker-sock-${input.threadId}-${bootId}`; const dataVolume = `flt-docker-data-${input.threadId}-${bootId}`;
     try {
       await this.removeNestedArtifacts(input.threadId).catch(() => undefined);
-      for (const Name of [socketVolume, dataVolume]) await this.docker.createVolume({ Name, Labels: { 'flotilla.thread': input.threadId, 'flotilla.sidecar': 'dockerd' } }).catch(() => undefined);
+      for (const Name of [socketVolume, dataVolume]) await this.docker.createVolume({ Name, Labels: { 'flotilla.thread': input.threadId, 'flotilla.sidecar': 'dockerd', 'flotilla.machine-boot': bootId } }).catch(() => undefined);
       await this.ensureImage(DOCKERD_SIDECAR_IMAGE);
       const sidecar = await this.docker.createContainer({
         name: `flt-${input.code}-dockerd`, Image: DOCKERD_SIDECAR_IMAGE,
         Env: [`HTTPS_PROXY=http://gate:3128`, `HTTP_PROXY=http://gate:3128`, 'DOCKER_TLS_CERTDIR='],
         Cmd: ['sh', '-c', 'addgroup -g 1000 flotilla-docker 2>/dev/null || true; exec dockerd --host=unix:///run/flotilla-docker/docker.sock --group=flotilla-docker'],
-        Labels: { 'flotilla.thread': input.threadId, 'flotilla.sidecar': 'dockerd' },
+        Labels: { 'flotilla.thread': input.threadId, 'flotilla.sidecar': 'dockerd', 'flotilla.machine-boot': bootId },
         HostConfig: {
           Runtime: 'sysbox-runc', Privileged: false, SecurityOpt: ['no-new-privileges'], PidsLimit: 512,
           Memory: budget.sidecarMemMb * 1024 * 1024, MemorySwap: budget.sidecarMemMb * 1024 * 1024, NanoCpus: Math.round(budget.sidecarCpus * 1e9),
@@ -82,11 +107,12 @@ export class DockerMachineDriver {
         }
       });
       await sidecar.start();
+      if (!(await this.waitNestedDocker(sidecar))) throw new Error('dockerd sidecar did not become ready');
       assertSidecarIsolated(await sidecar.inspect() as never, await this.docker.getNetwork(networkId).inspect() as never);
       this.nested.set(input.threadId, { mode: 'sidecar-sysbox', active: true });
       return true;
     } catch (err) {
-      await this.removeNestedArtifacts(input.threadId).catch(() => undefined);
+      await this.removeNestedArtifacts(input.threadId, bootId).catch(() => undefined);
       this.nested.set(input.threadId, { mode: 'sidecar-sysbox', active: false, reason: 'sidecar-start-failed', detail: (err as Error).message });
       return false;
     }
@@ -102,7 +128,8 @@ export class DockerMachineDriver {
     const volumeName = `flt-workspace-${input.workspaceFrom ?? input.threadId}`;
     if (!input.workspaceFrom) await this.docker.createVolume({ Name: volumeName, Labels: { 'flotilla.thread': input.threadId } }).catch(() => undefined);
     const requestedNested = input.nestedContainers === 'sidecar-sysbox';
-    const nestedActive = requestedNested ? await this.startNestedSidecar(input, network.id, input.memMb, input.cpus) : false;
+    const bootId = randomBytes(6).toString('hex');
+    const nestedActive = requestedNested ? await this.startNestedSidecar(input, network.id, input.memMb, input.cpus, bootId) : false;
     if (requestedNested && !nestedActive && !this.nested.get(input.threadId)) this.nested.set(input.threadId, { mode: 'sidecar-sysbox', active: false, reason: 'docker-unreachable', detail: 'nested sidecar did not start' });
     const budget = nestedActive ? nestedBudget(input.memMb, input.cpus) : { threadMemMb: input.memMb, threadCpus: input.cpus };
     const env = { ...input.env, ...(nestedActive ? { FLOTILLA_NESTED_CONTAINERS: '1' } : {}), HTTPS_PROXY: 'http://gate:3128', HTTP_PROXY: 'http://gate:3128', NO_PROXY: 'flotilla-tools' };
@@ -111,14 +138,14 @@ export class DockerMachineDriver {
       container = await this.docker.createContainer({
         name: `flt-${input.code}`, Image: input.image, User: 'node', Tty: false, Cmd: ['sleep', 'infinity'],
         Env: Object.entries(env).map(([k, v]) => `${k}=${v}`), WorkingDir: '/workspace',
-        Labels: { 'flotilla.thread': input.threadId },
+        Labels: { 'flotilla.thread': input.threadId, 'flotilla.machine-boot': bootId },
         HostConfig: {
           Init: true, CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], Privileged: false,
           PidsLimit: 256, Memory: budget.threadMemMb * 1024 * 1024, MemorySwap: budget.threadMemMb * 1024 * 1024, OomKillDisable: false, NanoCpus: Math.round(budget.threadCpus * 1e9),
           NetworkMode: network.id,
           Mounts: [
             { Type: 'volume', Source: volumeName, Target: '/workspace', ReadOnly: Boolean(input.workspaceFrom) },
-            ...(nestedActive ? [{ Type: 'volume' as const, Source: `flt-docker-sock-${input.threadId}`, Target: '/run/flotilla-docker' }] : []),
+            ...(nestedActive ? [{ Type: 'volume' as const, Source: `flt-docker-sock-${input.threadId}-${bootId}`, Target: '/run/flotilla-docker' }] : []),
             ...(input.cliHome ? [{ Type: 'volume' as const, Source: input.cliHome.threadVolume, Target: '/home/node/.claude' }] : []),
             ...(input.roMounts ?? []).map((m) => ({ Type: 'bind' as const, Source: m.source, Target: m.target, ReadOnly: true }))
           ]
@@ -126,7 +153,7 @@ export class DockerMachineDriver {
       });
       await container.start();
     } catch (err) {
-      if (nestedActive) await this.removeNestedArtifacts(input.threadId).catch(() => undefined);
+      if (nestedActive) await this.removeNestedArtifacts(input.threadId, bootId).catch(() => undefined);
       throw err;
     }
     if (input.egressAllow) {
@@ -158,7 +185,8 @@ export class DockerMachineDriver {
     const info = await container.inspect().catch(() => null);
     await container.remove({ force: true }).catch(() => undefined);
     const threadId = info?.Config?.Labels?.['flotilla.thread'] as string | undefined;
-    if (threadId) await this.removeNestedArtifacts(threadId).catch(() => undefined);
+    const boot = info?.Config?.Labels?.['flotilla.machine-boot'] as string | undefined;
+    if (threadId) await this.removeNestedArtifacts(threadId, boot).catch(() => undefined);
     const gateIds = new Set((await this.docker.listContainers({ all: true, filters: { label: ['flotilla.role=gate'] } })).map((x) => x.Id));
     for (const name of Object.keys(info?.NetworkSettings?.Networks ?? {})) {
       const network = this.docker.getNetwork(name);
