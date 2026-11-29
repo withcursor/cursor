@@ -1,12 +1,12 @@
 # Flotilla progress
 
 Current phase: unblock run (clearing the 199 rows that were `blocked` at `f08de2a`). Units run serially in the parent session (no child sessions: no free/SWE 2.1 child mode can be selected).
-Last unit: unblock-43-linear-connector (in PR). Unblock units merged or blocked: 40 of 52; unblock-43 in PR.
+Last unit: unblock-49-desktop-shell (in PR). Unblock units merged or blocked: 41 of 52; unblock-49 in PR.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Row counts
 
-Counted in `docs/plan/PARITY.md`: done 555, blocked 29, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
+Counted in `docs/plan/PARITY.md`: done 561, blocked 23, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
 
 ## Unit table
 
@@ -37,7 +37,7 @@ See `docs/runlog/P1-EXIT.md` and phase-2 runlogs (phase2-33: `docs/runlog/phase2
 
 ## Final summary
 
-Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 555; blocked 29; needs-human-login 24; n-a 22; pending 0. P2: 337 done, 0 blocked, 16 needs-human-login. P3: 160 done, 23 blocked. P4: 16 done, 6 blocked.
+Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 561; blocked 23; needs-human-login 24; n-a 22; pending 0. P2: 337 done, 0 blocked, 16 needs-human-login. P3: 166 done, 17 blocked. P4: 16 done, 6 blocked.
 
 Blocked causes are grouped in `docs/runlog/P3-EXIT.md` and `docs/runlog/P4-EXIT.md`; exact row-level causes are in `docs/plan/PARITY.md`. The large groups are external Slack/Linear/vendor connectors, cloud phones/OIDC/SSO, desktop/mobile runtimes, organization administration, advanced issue/PR UI, and deeper model/machine integrations.
 
@@ -45,4 +45,4 @@ Live checks for a human with vendor logins: configure each vendor connector or p
 
 Safety audit: no secrets were committed; `.env.example` contains names only; no AGPL/GPL/SSPL dependency was added; `main` was never pushed or merged; after the phase-2 rules took effect, `flotilla/p1` moved only through squash-merged PRs.
 
-`flotilla/p1` is **not** ready to open against `main` as a complete Capy-parity implementation because 29 rows remain blocked. It is ready for human review as a large foundational implementation with an explicit, complete parity ledger.
+`flotilla/p1` is **not** ready to open against `main` as a complete Capy-parity implementation because 23 rows remain blocked. It is ready for human review as a large foundational implementation with an explicit, complete parity ledger.

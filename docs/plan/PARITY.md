@@ -232,7 +232,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-224 | Previews | P2 | done | phase2-09 | PR pending | Preview URL is derived from thread code + port only and survives sleep; when nothing listens the stored start command reruns in the machine (debounced 30 s) behind a 503 auto-refresh card. |
 | CAPY-225 | Previews | P2 | done | phase2-09 | PR pending | Per-preview hostname (e.g. `web.localhost:1355`) is sent as the upstream Host header so portless-style routers resolve the app; localUrl uses it too. |
 | CAPY-226 | Previews | P2 | done | phase2-09 | PR pending | Previews work on threads with no PR; each preview carries an in-machine localUrl for the machine browser alongside the private preview URL. |
-| CAPY-227 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
+| CAPY-227 | Devices & desktop app | P3 | done | unblock-49 |  | Desktop packaging config covers mac dmg arches Windows x64 Linux x64 arm64 artifacts and update feed; unsigned Linux fixture build proven (unblock-49). |
 | CAPY-228 | Devices & desktop app | P2 | done | unblock-33 |  | Runner signs in with email against the server API fixture, Google/GitHub use the SSO provider seam in fixture mode, and the computer claims a pairing code as a paired device: `flotilla-runner` node test. |
 | CAPY-229 | Devices & desktop app | P2 | done | phase2-14 |  | Machine picker API returns cloud plus approved paired devices with status, platform, workspace policy and zero local machine metering metadata. |
 | CAPY-230 | Devices & desktop app | P2 | done | phase2-14 |  | Device workspace policy persists new-worktree default, existing-worktree or current-checkout paths with validation. |
@@ -246,14 +246,14 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-238 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-239 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-240 | Devices & desktop app | P2 | done | unblock-35 |  | runner holds systemd-inhibit/caffeinate only while agents run (unblock-35). |
-| CAPY-241 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
+| CAPY-241 | Devices & desktop app | P3 | done | unblock-49 |  | Windows Linux tray model keeps runner online after window close (unblock-49). |
 | CAPY-242 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-243 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-244 | Devices & desktop app | P2 | done | unblock-34 |  | device runs use owner git identity and direct linked folder with sandbox none (unblock-34). |
 | CAPY-245 | Devices & desktop app | P2 | done | unblock-35 |  | explicit local Claude Code/Codex history fixtures import as threads with messages (unblock-35). |
 | CAPY-246 | Devices & desktop app | P2 | done | unblock-34 |  | no-plan device runs accept free models and refuse paid models (unblock-34). |
-| CAPY-247 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
-| CAPY-248 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
+| CAPY-247 | Devices & desktop app | P3 | done | unblock-49 |  | Desktop shell model supports tabs multiple windows and split panes (unblock-49). |
+| CAPY-248 | Devices & desktop app | P3 | done | unblock-49 |  | Desktop logs stay local and crash export writes a compressed archive (unblock-49). |
 | CAPY-249 | Devices & desktop app | P2 | done | phase2-15 |  |  Per-device worktree validation requires an absolute local folder with at least 1 GB free.  |
 | CAPY-250 | Dock CLI | P2 | done | unblock-33 |  | A second independent `flotilla-runner` process pairs over localhost and executes the real fake-agent fixture headlessly in the foreground: `flotilla-runner` node test. |
 | CAPY-251 | Dock CLI | P2 | done | unblock-36 |  | curl/sh and PowerShell installers parse version/dir arguments and refuse root/admin (unblock-36). |
@@ -497,9 +497,9 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-486 | Models & connections | n/a | n-a |  |  | Out of self-hosted scope per Appendix A. |
 | CAPY-487 | Usage & analytics | P3 | done | phase3-09 |  |  By-member analytics rank by cost or tokens while cached tokens are reported separately rather than double-counted.  |
 | CAPY-488 | Devices & desktop app | P2 | done | phase2-15 |  |  Worktree folder policy is stored per paired device and exposed by the API.  |
-| CAPY-489 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
+| CAPY-489 | Devices & desktop app | P3 | done | unblock-49 |  | Open files uses a chosen editor command or system default through injectable opener (unblock-49). |
 | CAPY-490 | Devices & desktop app | P2 | done | unblock-34 |  | thread placement labels cloud/device and waiting reconnect resume (unblock-34). |
-| CAPY-491 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
+| CAPY-491 | Devices & desktop app | P3 | done | unblock-49 |  | Dock taskbar badge count follows unread mentions (unblock-49). |
 | CAPY-492 | Captains | P2 | done | phase2-21 |  | API creates a crew thread in the Captain project and adds/removes crew membership. |
 | CAPY-493 | Captains | P2 | done | phase2-21 |  | Captain photo upload stores bounded png/jpeg/webp bytes and org library selection is supported. |
 | CAPY-494 | Captains | P3 | blocked |  |  | captain= Linear mention parsing exists, but Linear mention ingestion/routing does not exist. |
