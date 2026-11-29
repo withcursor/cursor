@@ -1,9 +1,9 @@
 import{createHmac,randomUUID,timingSafeEqual}from'node:crypto';import pg from'pg';import{ApiFailure}from'../api-platform/types.js';
 export type LinearSyncApi=(method:string,body:Record<string,unknown>)=>Promise<unknown>;export type RunController={interrupt(threadId:string,reason:string):Promise<unknown>;askCaptain?(captain:string,threadId:string,text:string):Promise<unknown>};type Row=Record<string,any>;
-export class LinearSyncStore{constructor(private pool:pg.Pool,private api:LinearSyncApi,private runs:RunController,private secret='linear-sync-test'){}
+export class LinearSyncStore{constructor(private pool:pg.Pool,private api:LinearSyncApi,private runs:RunController,private secret?:string){}
  private one(sql:string,args:unknown[]){return this.pool.query(sql,args).then(x=>x.rows[0]as Row|undefined)}
- signature(body:string){return createHmac('sha256',this.secret).update(body).digest('hex')}
- verify(body:string,sig:string){const a=Buffer.from(this.signature(body)),b=Buffer.from(sig??'');if(a.length!==b.length||!timingSafeEqual(a,b))throw new ApiFailure('Unauthorized','invalid Linear sync signature')}
+ signature(body:string){return createHmac('sha256',this.secret??'').update(body).digest('hex')}
+ verify(body:string,sig:string){if(!this.secret)throw new ApiFailure('ValidationFailed','LINEAR_SYNC_SECRET is required');const a=Buffer.from(this.signature(body)),b=Buffer.from(sig??'');if(a.length!==b.length||!timingSafeEqual(a,b))throw new ApiFailure('Unauthorized','invalid Linear sync signature')}
  private async post(workspaceId:string,issueId:string,threadId:string,kind:string,body:string){const id='lsp_'+randomUUID();await this.api('linear.commentCreate',{issueId,body});await this.pool.query('INSERT INTO linear_session_posts (id,workspace_id,issue_id,thread_id,kind,body) VALUES ($1,$2,$3,$4,$5,$6)',[id,workspaceId,issueId,threadId,kind,body]);return{id,kind,body}}
  async start(workspaceId:string,issueId:string,threadId:string){return this.post(workspaceId,issueId,threadId,'link',`Flotilla thread: http://flotilla.local/#/threads/${threadId}`)}
  async progress(threadId:string,kind:'progress'|'plan'|'response',body:string){const link=await this.one('SELECT workspace_id,issue_id FROM linear_issue_threads WHERE thread_id=$1',[threadId]);if(!link)throw new ApiFailure('NotFound','Linear issue thread not found');return this.post(link.workspace_id,link.issue_id,threadId,kind,body)}
