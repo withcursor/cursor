@@ -116,7 +116,8 @@ Counted in `docs/plan/PARITY.md`: done 543, blocked 41, needs-human-login 24, n-
 | unblock-36-byom-transfer-installers | merged | 3 | https://github.com/flotilla-ai/flotilla/pull/185 | background transfer, installer safety and one-time local Drive copy fixtures; see `docs/runlog/unblock-36.md` |
 | unblock-38-desktop-stream-transfer | merged | 3 | https://github.com/flotilla-ai/flotilla/pull/186 | wayvnc desktop websocket proxy, shortcuts and server-mediated file transfer fixtures; see `docs/runlog/unblock-38.md` |
 | unblock-39-slack-connector | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/187 | Slack install, threaded replies, mappings, asides and posting controls; see `docs/runlog/unblock-39.md` |
-| unblock-40-slack-commands | in PR | 1 | pending | Slack captain steering, controls, directives and bang parsing; see `docs/runlog/unblock-40.md` |
+| unblock-40-slack-commands | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/188 | Slack captain steering, controls, directives and bang parsing; see `docs/runlog/unblock-40.md` |
+| unblock-45-phones-provider | in PR | 1 | pending | screen-only cloud phone attach, approval/admin controls, provider models and hourly pricing; see `docs/runlog/unblock-45.md` |
 
 ## Next action
 
@@ -143,13 +144,7 @@ See `docs/runlog/P1-EXIT.md` and phase-2 runlogs (phase2-33: `docs/runlog/phase2
 
 ## Final summary
 
-<<<<<<< HEAD
-Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 526; blocked 58; needs-human-login 24; n-a 22; pending 0. P2: 260 done, 77 blocked, 16 needs-human-login. P3: 109 done, 83 blocked. P4: 5 done, 17 blocked.
-||||||| parent of 817b199 (unblock-40: slack commands)
-Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 535; blocked 49; needs-human-login 24; n-a 22; pending 0. P2: 260 done, 77 blocked, 16 needs-human-login. P3: 109 done, 83 blocked. P4: 5 done, 17 blocked.
-=======
-Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 539; blocked 45; needs-human-login 24; n-a 22; pending 0. P2: 260 done, 77 blocked, 16 needs-human-login. P3: 109 done, 83 blocked. P4: 5 done, 17 blocked.
->>>>>>> 817b199 (unblock-40: slack commands)
+Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 540; blocked 44; needs-human-login 24; n-a 22; pending 0. P2: 260 done, 77 blocked, 16 needs-human-login. P3: 109 done, 83 blocked. P4: 5 done, 17 blocked.
 
 Blocked causes are grouped in `docs/runlog/P3-EXIT.md` and `docs/runlog/P4-EXIT.md`; exact row-level causes are in `docs/plan/PARITY.md`. The large groups are external Slack/Linear/vendor connectors, cloud phones/OIDC/SSO, desktop/mobile runtimes, organization administration, advanced issue/PR UI, and deeper model/machine integrations.
 
@@ -157,4 +152,4 @@ Live checks for a human with vendor logins: configure each vendor connector or p
 
 Safety audit: no secrets were committed; `.env.example` contains names only; no AGPL/GPL/SSPL dependency was added; `main` was never pushed or merged; after the phase-2 rules took effect, `flotilla/p1` moved only through squash-merged PRs.
 
-`flotilla/p1` is **not** ready to open against `main` as a complete Capy-parity implementation because 45 rows remain blocked. It is ready for human review as a large foundational implementation with an explicit, complete parity ledger.
+`flotilla/p1` is **not** ready to open against `main` as a complete Capy-parity implementation because 44 rows remain blocked. It is ready for human review as a large foundational implementation with an explicit, complete parity ledger.
