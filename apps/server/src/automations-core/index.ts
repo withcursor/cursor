@@ -371,6 +371,8 @@ export class AutomationStore {
     if (!row) return { result: 'no-match' };
     const a = toAutomation(row); const trig = a.triggers.find((t) => t.type === 'webhook');
     if (!trig || !conditionsMatch(a.conditions, payload)) return { result: 'no-match' };
+    const [match] = await this.q('SELECT matching_pattern FROM automation_trigger_settings WHERE automation_id=$1', [a.id]);
+    if (match?.matching_pattern && !JSON.stringify(payload).includes(String(match.matching_pattern))) return { result: 'no-match' };
     if (trig.hmac) {
       const expected = createHmac('sha256', token).update(rawBody).digest('hex');
       if (!signature || signature !== expected) throw new ApiFailure('Forbidden', 'invalid webhook HMAC signature');
