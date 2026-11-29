@@ -1,7 +1,7 @@
 # Flotilla progress
 
 Current phase: unblock run (clearing the 199 rows that were `blocked` at `f08de2a`). Units run serially in the parent session (no child sessions: no free/SWE 2.1 child mode can be selected).
-Last unit: unblock-44-linear-sync (in PR). Unblock units merged or blocked: 40 of 52; unblock-43/unblock-44 in PR.
+Last unit: unblock-44-linear-sync (in PR). Unblock units merged or blocked: 41 of 52; unblock-44 in PR.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Row counts
