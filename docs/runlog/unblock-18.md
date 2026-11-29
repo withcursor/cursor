@@ -37,7 +37,7 @@ UI screenshot: `/tmp/u18-org-admin.png` (static fixture rendering; browser captu
 
 ## Limits / unverified
 
-- The organization resource registry is the authorization/administration source introduced by this unit; legacy thread/project list endpoints are not globally rewritten to enforce org visibility in this diff.
+- Organization resources are registered automatically by database triggers when a user with an active organization creates a project, thread/Captain, or folder. Registry `/private` and `/shared` actions also update the underlying project/thread/folder visibility used by existing read endpoints.
 - Transfers update both the registry and existing `projects`, `threads` or `folders` rows when those rows exist.
-- Service-token authorization is proven at the organization service boundary; no external vendor/service API is claimed.
+- Service-token authorization is proven at the organization service boundary; no external vendor/service API is claimed. Deleting an account revokes sessions and API keys, and sole organization owners must transfer ownership before deletion.
 - Org restore window is 30 days. No live email, SSO, vendor, or paid API behavior is claimed.

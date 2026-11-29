@@ -58,3 +58,38 @@ CREATE TABLE IF NOT EXISTS org_audit_log (
   at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS org_audit_log_org_idx ON org_audit_log(org_id,at);
+ALTER TABLE folders ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'private' CHECK (visibility IN ('private','shared'));
+
+CREATE OR REPLACE FUNCTION flotilla_register_org_resource() RETURNS trigger AS $$
+DECLARE
+  v_org text;
+  v_type text;
+  v_visibility text;
+BEGIN
+  SELECT active_org_id INTO v_org FROM user_org_states WHERE user_id=NEW.owner_id;
+  IF v_org IS NULL OR NOT EXISTS (SELECT 1 FROM org_members WHERE org_id=v_org AND user_id=NEW.owner_id) THEN
+    RETURN NEW;
+  END IF;
+  IF TG_TABLE_NAME='projects' THEN
+    v_type := 'project';
+  ELSIF TG_TABLE_NAME='folders' THEN
+    v_type := 'folder';
+  ELSIF NEW.role='captain' THEN
+    v_type := 'captain';
+  ELSE
+    v_type := 'thread';
+  END IF;
+  v_visibility := CASE WHEN TG_TABLE_NAME IN ('projects','threads') THEN NEW.visibility ELSE 'private' END;
+  INSERT INTO org_resources (org_id,type,resource_id,owner_id,visibility)
+  VALUES (v_org,v_type,NEW.id,NEW.owner_id,v_visibility)
+  ON CONFLICT (type,resource_id) DO NOTHING;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS projects_org_resource ON projects;
+CREATE TRIGGER projects_org_resource AFTER INSERT ON projects FOR EACH ROW EXECUTE FUNCTION flotilla_register_org_resource();
+DROP TRIGGER IF EXISTS threads_org_resource ON threads;
+CREATE TRIGGER threads_org_resource AFTER INSERT ON threads FOR EACH ROW EXECUTE FUNCTION flotilla_register_org_resource();
+DROP TRIGGER IF EXISTS folders_org_resource ON folders;
+CREATE TRIGGER folders_org_resource AFTER INSERT ON folders FOR EACH ROW EXECUTE FUNCTION flotilla_register_org_resource();

@@ -12,7 +12,6 @@ export function createOrgAdminRoute(store=()=>orgAdminStore()){
  app.get('/resources/:type/:id',async c=>c.json(await store().getResource(c.req.param('type') as never,c.req.param('id'),user(c))));
  app.post('/orgs/:id/service-users',async c=>c.json(await store().createServiceUser(c.req.param('id'),user(c),await body(c)),201));
  app.post('/service-users/:id/tokens',async c=>c.json(await store().serviceToken(c.req.param('id'),user(c)),201));
- app.post('/orgs/:id/members/:member/remove',async c=>{await store().removeMember(c.req.param('id'),user(c),c.req.param('member'));return c.body(null,204)});
  app.get('/orgs/:id/departed-work',async c=>c.json(await store().departedWork(c.req.param('id'),user(c))));
  app.post('/resources/:type/:id/transfer',async c=>c.json(await store().transfer(c.req.param('type') as never,c.req.param('id'),user(c),String((await body(c)).to??''))));
  app.post('/orgs/:id/delete',async c=>{await store().deleteOrg(c.req.param('id'),user(c));return c.body(null,204)});
