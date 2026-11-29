@@ -6,7 +6,7 @@ export const REQUIRED_IMAGE_TOOLS:ImageTool[]=[
  {name:'java',versionCommand:['java','-version'],packageOrBinary:'openjdk-17-jdk-headless',license:'GPL-2.0+classpath external binary'},
  {name:'ruby',versionCommand:['ruby','--version'],packageOrBinary:'ruby-full',license:'BSD-2-Clause'},
  {name:'docker',versionCommand:['docker','--version'],packageOrBinary:'docker.io',license:'Apache-2.0'},
- {name:'docker compose',versionCommand:['docker','compose','version'],packageOrBinary:'docker-compose-linux-x86_64 pinned verified binary',license:'Apache-2.0'},
+ {name:'docker compose',versionCommand:['docker','compose','version'],packageOrBinary:'docker-compose-linux- pinned verified binary',license:'Apache-2.0'},
  {name:'kubectl',versionCommand:['kubectl','version','--client'],packageOrBinary:'pinned verified kubectl binary',license:'Apache-2.0'},
  {name:'psql',versionCommand:['psql','--version'],packageOrBinary:'postgresql-client',license:'PostgreSQL'},
  {name:'mysql',versionCommand:['mysql','--version'],packageOrBinary:'default-mysql-client',license:'GPL external binary'},

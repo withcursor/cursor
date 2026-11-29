@@ -10,8 +10,14 @@ if [ -n "${FLOTILLA_NODE_VERSION:-}" ]; then
     wanted=$(printf '%s' "$FLOTILLA_NODE_VERSION" | sed 's/^v//')
     current=$(node --version 2>/dev/null | sed 's/^v//' || true)
     if [ "$current" != "$wanted" ]; then
-      nvm install "$wanted" >/dev/null 2>&1 || true
+      if ! nvm install "$wanted"; then
+        echo "flotilla: could not install Node $wanted; allow nodejs.org egress or choose an installed version" >&2
+        exit 1
+      fi
     fi
-    nvm use "$wanted" >/dev/null 2>&1 || true
+    if ! nvm use "$wanted"; then
+      echo "flotilla: could not select Node $wanted" >&2
+      exit 1
+    fi
   fi
 fi
