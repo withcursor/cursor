@@ -103,7 +103,7 @@ Counted in `docs/plan/PARITY.md`: done 483, blocked 110, needs-human-login 24, n
 | unblock-24-github-gpg-depreader | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/172 | managed commit signing keys and scoped read-only dependency credentials; see `docs/runlog/unblock-24.md` |
 | unblock-25-vendor-connectors | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/173 | Vercel preview ordering, Paper MCP design tools, named marketplace catalog, Firecrawl/Exa retrieval; see `docs/runlog/unblock-25.md` |
 | unblock-26-sso-oidc-saml | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/174 | local OIDC/SAML IdP, DNS verification, require-SSO and post-SSO passkeys; see `docs/runlog/unblock-26.md` |
-| unblock-27-two-step | in PR | 1 |  | TOTP, WebAuthn software assertions, recovery codes, org policy, security page and emails; see `docs/runlog/unblock-27.md` |
+| unblock-27-two-step | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/175 | TOTP, WebAuthn software assertions, recovery codes, org policy, security page and emails; see `docs/runlog/unblock-27.md` |
 
 ## Next action
 
