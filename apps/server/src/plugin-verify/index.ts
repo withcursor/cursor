@@ -71,7 +71,9 @@ export class PluginVerificationService {
     try { result = verifyPluginManifest(manifest, this.publishers) } catch (error) {
       const pluginKey = typeof manifest.key === 'string' ? manifest.key : 'unknown';
       const version = typeof manifest.version === 'string' ? manifest.version : 'unknown';
-      result = { pluginKey, version, hash: manifestHash(manifest), keyId: '', verified: false, error: error instanceof Error ? error.message : String(error) };
+      let fallbackHash = 'unhashable';
+      try { fallbackHash = manifestHash(manifest) } catch { /* the original error is reported below */ }
+      result = { pluginKey, version, hash: fallbackHash, keyId: '', verified: false, error: error instanceof Error ? error.message : String(error) };
     }
     const status = result.verified ? 'Verified' as const : 'Unverified' as const;
     await this.pool.query(`INSERT INTO plugin_verifications (id,plugin_key,version,hash,key_id,verified,error) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [id(), result.pluginKey, result.version, result.hash, result.keyId, result.verified, result.error ?? null]);
