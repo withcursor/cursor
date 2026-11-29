@@ -414,6 +414,34 @@ importers:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@22.20.7)(lightningcss@1.33.0)(msw@2.15.0(@types/node@22.20.7)(typescript@5.9.3))(tsx@4.23.15)
 
+  packages/adapters/gemini:
+    dependencies:
+      '@flotilla/adapter-claude-code':
+        specifier: workspace:*
+        version: link:../claude-code
+      '@flotilla/adapter-codex':
+        specifier: workspace:*
+        version: link:../codex
+      '@flotilla/adapter-host':
+        specifier: workspace:*
+        version: link:../host
+      '@flotilla/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.7
+      oxlint:
+        specifier: ^1.0.0
+        version: 1.95.0
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)(lightningcss@1.33.0)(msw@2.15.0(@types/node@22.20.7)(typescript@5.9.3))(tsx@4.23.15)
+
   packages/adapters/generic-cli:
     dependencies:
       '@flotilla/adapter-host':

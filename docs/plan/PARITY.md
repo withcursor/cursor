@@ -34,7 +34,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-028 | Threads | P3 | done | phase3-01 |  | fenced chart/HTML visuals and inline thread rendering are fixture-tested.  |
 | CAPY-029 | Threads | P3 | blocked | phase3-01 |  | inline Mermaid flowchart fixture exists, but Slack image posting is not implemented.  |
 | CAPY-030 | Threads | P3 | done | phase3-01 |  | durable owner-scoped pin/box media annotations are fixture-tested.  |
-| CAPY-031 | Threads | P3 | blocked | phase3-01 |  | no Gemini adapter or adapter-contract video/audio capability exists.  |
+| CAPY-031 | Threads | P3 | done | unblock-23 | https://github.com/flotilla-ai/flotilla/pull/171 | Gemini adapter fixture declares audio/video, passes a video file to a fake `gemini` CLI, parses JSONL events, and rejects video for Claude Code/Codex manifests; live vendor CLI unverified.  |
 | CAPY-032 | Threads | P2 | done | phase2-06 | https://github.com/flotilla-ai/flotilla/pull/40 | Composer `No project` creates a thread with `projectId: null` (browser); the fake adapter runs it in `/workspace` with no repo or branch (thread-composer.test.ts). This Mac pairing belongs to the host adapter units. |
 | CAPY-033 | Threads | P2 | done | phase2-06 | https://github.com/flotilla-ai/flotilla/pull/40 | Left-edge ticks, one per human message, scroll to that message (thread-composer.spec.ts). |
 | CAPY-034 | Threads | P2 | done | phase2-06 | https://github.com/flotilla-ai/flotilla/pull/40 | Reading place (`thread_reading_places`, migration 0013) is saved per viewer on scroll and restored on open, and it does not move when a turn closes (thread-composer.test.ts + spec). |
@@ -317,7 +317,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-309 | MCP & plugins | P2 | done | phase2-34 | https://github.com/flotilla-ai/flotilla/pull/55 | Import Claude Code JSON, Codex TOML subset, URL, command line (`POST /mcp/import`). |
 | CAPY-310 | MCP & plugins | P2 | done | phase2-34 | https://github.com/flotilla-ai/flotilla/pull/55 | Statuses, Test (config/auth/connect/initialize/tools) with failing step, 403 checklist; web row on `#/mcp`. STDIO connect checked on the thread machine only. |
 | CAPY-311 | MCP & plugins | P2 | done | phase2-34 | https://github.com/flotilla-ai/flotilla/pull/55 | Test/OAuth errors scrubbed of every configured value >=8 chars (exact, via core `scrubString`); MCP values also join run event scrubbing. |
-| CAPY-312 | MCP & plugins | P4 | blocked | phase4-03-plugin-marketplace |  | Blocked: plugins already combine MCP servers and skills, but the hosted public marketplace verification service implied by the row does not exist in the self-hosted build. |
+| CAPY-312 | MCP & plugins | P4 | done | unblock-23 | https://github.com/flotilla-ai/flotilla/pull/171 | Local plugin verification service validates canonical SHA-256 hash and Ed25519 signature against configured publisher keys, persists audit rows, returns `Verified`/`Unverified`; marketplace publication flow unverified. |
 | CAPY-313 | MCP & plugins | P3 | done | phase3-07 |  |  GitHub repo/folder plugins load plugin.json plus mcp.json and support manual Sync.  |
 | CAPY-314 | MCP & plugins | P3 | done | phase3-07 |  |  Install collects key values sealed in the vault; API exposes only key names and per-server connect state.  |
 | CAPY-315 | MCP & plugins | P3 | done | phase3-07 |  |  Sync applies safe updates, requires approval when scopes/keys widen, and rollback restores a prior revision.  |
