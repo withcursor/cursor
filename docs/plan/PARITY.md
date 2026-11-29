@@ -172,8 +172,8 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-164 | Automations | P2 | done | phase2-26 |  | Pinned models fail closed when unavailable; unpinned models may resolve to the free default. |
 | CAPY-165 | Automations | P2 | done | phase2-26 |  | Thread mode supports new threads and a single standing thread. |
 | CAPY-166 | Automations | P2 | done | phase2-26 |  | Runs may target an existing thread or create private threads. |
-| CAPY-167 | Automations | P3 | blocked | phase3-05-automations-external |  | Blocked: durable automations exist, but vendor inbound triggers, Slack posting behavior, and run-as-principal enforcement connectors are not implemented. |
-| CAPY-168 | Automations | P3 | blocked | phase3-05-automations-external |  | Blocked: durable automations exist, but vendor inbound triggers, Slack posting behavior, and run-as-principal enforcement connectors are not implemented. |
+| CAPY-167 | Automations | P3 | done | unblock-48 |  | Automation run-as principals are reverified and offboarded principals disable automations visibly (unblock-48). |
+| CAPY-168 | Automations | P3 | done | unblock-48 |  | Any project member can run project automations while non-members are refused (unblock-48). |
 | CAPY-169 | Automations | P2 | done | phase2-27 |  | Webhook payloads are stored as data in automation runs and never concatenated into the stored prompt; prompt remains the only instruction source. |
 | CAPY-170 | Automations | P2 | done | phase2-27 |  | max_runs_per_day is validated and enforced atomically before thread creation; over-cap events are durable skipped runs. |
 | CAPY-171 | Automations | P2 | done | unblock-13-machine-jobs | https://github.com/flotilla-ai/flotilla/pull/142 | Nonempty automation `drive_scope` mounts the automation Drive at an automation-id-isolated path before runs and writes writable changes back after runs; fixture proves run 2 reads state written in run 1 and stale cross-automation files are ignored. `drive_scope.path` is not interpreted as a filter. |
@@ -426,8 +426,8 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-417 | Linear | P3 | done | unblock-43 |  | Signed Linear issue delegation creates a 1:1 native thread session idempotently (unblock-43). |
 | CAPY-418 | Linear | P3 | done | unblock-43 |  | Linear routing deterministically uses team map then default project with clear refusal (unblock-43). |
 | CAPY-419 | Linear | P3 | done | unblock-43 |  | Linear-origin threads use per-repo configured default branches (unblock-43). |
-| CAPY-420 | Linear | P3 | blocked | phase3-13-linear-integrations |  | Blocked: the Linear connector, native agent sessions, routing maps, progress sync, and stop-signal webhook handling are not implemented. |
-| CAPY-421 | Linear | P3 | blocked | phase3-13-linear-integrations |  | Blocked: the Linear connector, native agent sessions, routing maps, progress sync, and stop-signal webhook handling are not implemented. |
+| CAPY-420 | Linear | P3 | done | unblock-44 |  | Linear issue start posts the session link and progress/plan/response updates appear as issue comments (unblock-44). |
+| CAPY-421 | Linear | P3 | done | unblock-44 |  | Linear stop interrupts the thread and fresh mentions route through Captain (unblock-44). |
 | CAPY-422 | Other integrations | P3 | done | unblock-25 | https://github.com/flotilla-ai/flotilla/pull/173 | Vercel fixture connector reads PR comments and deployment statuses, dedupes and orders branch aliases before deployment URLs; live Vercel unverified. |
 | CAPY-423 | Other integrations | P2 | needs-human-login | phase2-15 |  |  Fixture validation covers tagged ephemeral nodes, ACL shape, vault/secret OAuth references and disconnect state. Operator verification: set a real Tailscale OAuth client in the vault, put /api/v1/devices/:id/tailscale, then verify the tagged ephemeral node appears and disappears on disconnect.  |
 | CAPY-424 | Other integrations | P3 | done | unblock-25 | https://github.com/flotilla-ai/flotilla/pull/173 | Paper design files are read and appended/replaced through a JSON-RPC MCP `tools/call` connector invoked through the thread agent-tool path; live Paper unverified. |
@@ -502,7 +502,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-491 | Devices & desktop app | P3 | done | unblock-49 |  | Dock taskbar badge count follows unread mentions (unblock-49). |
 | CAPY-492 | Captains | P2 | done | phase2-21 |  | API creates a crew thread in the Captain project and adds/removes crew membership. |
 | CAPY-493 | Captains | P2 | done | phase2-21 |  | Captain photo upload stores bounded png/jpeg/webp bytes and org library selection is supported. |
-| CAPY-494 | Captains | P3 | blocked |  |  | captain= Linear mention parsing exists, but Linear mention ingestion/routing does not exist. |
+| CAPY-494 | Captains | P3 | done | unblock-44 |  | Captain Linear mentions are routed using durable issue-thread mappings (unblock-44). |
 | CAPY-495 | Captains | P2 | done | unblock-05-web-captain-automations |  | Crew list uses a virtualized fixed-height window; 500-row mount/row-400 scroll calculations are unit-tested. |
 | CAPY-496 | Issues | P3 | done | unblock-07-issues-web-board |  | Implemented with local web/server unit tests; browser e2e unverified. |
 | CAPY-497 | Issues | P3 | done | unblock-51 |  | Issue status icon clicks update status and Flotilla issue links unfurl with title and status (unblock-51). |
