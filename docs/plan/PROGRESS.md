@@ -1,12 +1,12 @@
 # Flotilla progress
 
 Current phase: unblock run (clearing the 199 rows that were `blocked` at `f08de2a`). Units run serially in the parent session (no child sessions: no free/SWE 2.1 child mode can be selected).
-Last unit: unblock-29-cloud-federation (in PR). Unblock units merged or blocked: 28 of 52; unblock-29 in PR.
+Last unit: unblock-30-dictation (in PR). Unblock units merged or blocked: 29 of 52; unblock-30 in PR.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Row counts
 
-Counted in `docs/plan/PARITY.md`: done 496, blocked 88, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
+Counted in `docs/plan/PARITY.md`: done 497, blocked 87, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
 
 ## Unit table
 
@@ -105,13 +105,14 @@ Counted in `docs/plan/PARITY.md`: done 496, blocked 88, needs-human-login 24, n-
 | unblock-26-sso-oidc-saml | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/174 | local OIDC/SAML IdP, DNS verification, require-SSO and post-SSO passkeys; see `docs/runlog/unblock-26.md` |
 | unblock-27-two-step | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/175 | TOTP, WebAuthn software assertions, recovery codes, org policy, security page and emails; see `docs/runlog/unblock-27.md` |
 | unblock-28-oidc-issuer | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/176 | per-org OIDC issuer/JWKS, workload token claims/audit, cloud-access file lifecycle; see `docs/runlog/unblock-28.md` |
-| unblock-29-cloud-federation | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/177 | AWS/Azure/Google/Vault workload identity federation fixture exchanges; see `docs/runlog/unblock-29.md` |
+| unblock-29-cloud-federation | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/177 | AWS/Azure/Google/Vault workload identity federation fixture exchanges; see `docs/runlog/unblock-29.md` |
+| unblock-30-dictation | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/178 | composer microphone/STT insertion, ten-minute auto-accept and undo; see `docs/runlog/unblock-30.md` |
 
 ## Next action
 
-1. unblock-29-cloud-federation gates
-2. unblock-30
-3. unblock-31
+1. unblock-30-dictation gates
+2. unblock-31
+3. unblock-32
 
 Do not merge `flotilla/p1` into `main`.
 

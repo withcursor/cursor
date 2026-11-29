@@ -5,6 +5,7 @@ import './thread-composer.css';
 import {InlineVisuals} from '../thread-media/index.js';
 import {ContextMeter,QueuePanel,SentMessage} from './queue.js';import {versionGroups} from './queue-model.js';import {resolvePullQuery,type Pull} from '../pr-page/index.js';
 import {forkSlash,openThreadTab,PassageForkActions,type ForkKind} from '../forks/index.js';
+import {acceptDueDictation,DictationButton,insertDictation,undoDictation,type DictationInsertion} from '../dictation/index.js';
 type Ref={id:string;code:string;title:string};type Attachment={fileId:string;name:string};
 type Card={id:string;title:string;kind?:string;options?:{id:string;label:string}[];inline:null|{kind:'env';name:string}|{kind:'desktop';url:string}|{kind:'feedback';title:string;body:string}};
 const text=(e:Ev)=>typeof e.payload==='string'?e.payload:e.payload?.text??e.payload?.delta??JSON.stringify(e.payload);
@@ -27,7 +28,10 @@ export function CommandPalette(){
 }
 
 function Composer({value,setValue,onSend,threadId,attach=true,onUploaded}:{value:string;setValue:(v:string)=>void;onSend:(text:string,files:Attachment[],mode:'queue'|'interrupt')=>Promise<void>;threadId?:string;attach?:boolean;onUploaded?:()=>void}){
- const[keymap,setKeymap]=useState<ComposerKeymap>(()=>loadKeymap(localStorage));const[files,setFiles]=useState<Attachment[]>([]);const[hits,setHits]=useState<Ref[]>([]);const[uploading,setUploading]=useState(0);const ta=useRef<HTMLTextAreaElement>(null);
+ const[keymap,setKeymap]=useState<ComposerKeymap>(()=>loadKeymap(localStorage));const[files,setFiles]=useState<Attachment[]>([]);const[hits,setHits]=useState<Ref[]>([]);const[uploading,setUploading]=useState(0);const[dictation,setDictation]=useState<DictationInsertion|null>(null);const ta=useRef<HTMLTextAreaElement>(null);const valueRef=useRef(value);valueRef.current=value;
+ useEffect(()=>{if(!dictation)return;const wait=Math.max(0,dictation.createdAt+10*60*1000-Date.now());const t=setTimeout(()=>setDictation(d=>d?acceptDueDictation(d,Date.now()):d),wait);return()=>clearTimeout(t)},[dictation]);
+ const dictated=(text:string)=>{const caret=ta.current?.selectionStart??value.length;const x=insertDictation(valueRef.current,caret,text,Date.now());setValue(x.value);setDictation(x.insertion)};
+ const undoDictated=()=>{if(!dictation)return;const x=undoDictation(value,dictation,Date.now());setValue(x.value);setDictation(x.undone?null:x.insertion)};
  const send=async(mode:'queue'|'interrupt'='queue')=>{if(uploading||!value.trim()&&!files.length)return;await onSend(value,files,mode);setValue('');setFiles([])};
  const changed=(v:string,caret:number)=>{setValue(v);const m=mentionQuery(v,caret);if(m)void lookup(m).then(setHits);else setHits([])};
  const mention=(t:Ref)=>{const c=ta.current?.selectionStart??value.length;const head=value.slice(0,c).replace(/@[\w-]*$/,`@${t.code} `);setValue(head+value.slice(c));setHits([])};
@@ -35,6 +39,8 @@ function Composer({value,setValue,onSend,threadId,attach=true,onUploaded}:{value
   <textarea ref={ta} aria-label='message' value={value} onChange={e=>changed(e.target.value,e.target.selectionStart)} onKeyDown={e=>{const a=keyAction(keymap,e);if(!a)return;e.preventDefault();if(a==='send')void send();else{const t=e.currentTarget,s=t.selectionStart;setValue(value.slice(0,s)+'\n'+value.slice(t.selectionEnd));requestAnimationFrame(()=>t.setSelectionRange(s+1,s+1))}}}/>
   {hits.map(t=><button type='button' key={t.id} onClick={()=>mention(t)}>@{t.code} {t.title}</button>)}
   {files.map(f=><small key={f.fileId}>{f.name}</small>)}
+  <DictationButton insert={dictated}/>
+  {dictation&&!dictation.accepted&&<button type='button' onClick={undoDictated}>Undo dictation</button>}
   {attach&&<input type='file' multiple aria-label='attach' onChange={e=>{const l=[...(e.target.files??[])];e.target.value='';setUploading(n=>n+l.length);for(const file of l)void upload(file).then(x=>{setFiles(f=>[...f,{fileId:x.fileId,name:x.name}]);void x.done.catch(()=>setFiles(f=>f.filter(y=>y.fileId!==x.fileId))).finally(()=>onUploaded?.())}).catch(()=>{}).finally(()=>setUploading(n=>n-1))}}/>}
   <select aria-label='send key' value={keymap.send} onChange={e=>{const k={send:e.target.value as ComposerKeymap['send']};saveKeymap(localStorage,k);setKeymap(k)}}><option value='enter'>Enter sends</option><option value='mod+enter'>⌘/Ctrl+Enter sends</option></select>
   <button type='submit' disabled={uploading>0}>Queue</button>
