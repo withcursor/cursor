@@ -6,7 +6,7 @@ import { Hono } from 'hono';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { migrate } from '../db/migrate.js';
 import { createPluginVerifyRoute } from '../routes/plugin-verify.route.js';
-import { canonicalJson, manifestHash, PluginVerificationService, unsignedManifest } from './index.js';
+import { canonicalJson, manifestHash, PluginVerificationService, unsignedManifest, verifyPluginManifest } from './index.js';
 
 const exec = promisify(execFile); let container = ''; let pool: pg.Pool; let app: Hono; let service: PluginVerificationService;
 const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -42,8 +42,15 @@ it('CAPY-312: verifies a signed MCP+skills plugin manifest hash with the configu
   expect(rejected.json).toMatchObject({ verified: false, status: 'Unverified', error: 'manifest hash does not match signature hash' });
   const wrongKey = signed(); (wrongKey.signature as Record<string, unknown>).keyId = 'unknown-publisher';
   expect((await call('POST', '/mcp/plugins/verify', { manifest: wrongKey })).json).toMatchObject({ verified: false, status: 'Unverified', error: 'publisher key is not configured' });
-  const history = await call('GET', '/mcp/plugins/github-tools/verification');
+  const history = await call('GET', '/mcp/plugin-verifications/github-tools');
   expect(history.json.items).toEqual(expect.arrayContaining([expect.objectContaining({ status: 'Verified' }), expect.objectContaining({ status: 'Unverified' })]));
+  const ed448 = generateKeyPairSync('ed448');
+  const wrongAlgorithm = signed();
+  (wrongAlgorithm.signature as Record<string, unknown>).signature = sign(null, Buffer.from(manifestHash(baseManifest), 'hex'), ed448.privateKey).toString('base64url');
+  expect(verifyPluginManifest(wrongAlgorithm, { 'capy-release': ed448.publicKey.export({ format: 'der', type: 'spki' }).toString('base64url') })).toMatchObject({ verified: false });
+  expect(() => canonicalJson({ limit: Number.POSITIVE_INFINITY })).toThrow('non-finite');
+  const missing = await call('POST', '/mcp/plugins/verify', {});
+  expect(missing.status).toBe(400); expect(missing.json).toMatchObject({ code: 'flotilla/ValidationFailed' });
   const rows = await pool.query('SELECT verified,count(*)::int AS count FROM plugin_verifications GROUP BY verified');
   expect(rows.rows).toEqual(expect.arrayContaining([{ verified: true, count: 1 }, { verified: false, count: 2 }]));
 }, 30_000);
