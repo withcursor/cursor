@@ -446,16 +446,16 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-437 | UI surfaces | P3 | done | phase3-15 |  | built-in/custom theme validation, persisted theme, code font size and scroll-new-message preferences are fixture-tested.  |
 | CAPY-438 | UI surfaces | P3 | done | phase3-15 |  | Explore lists plugins/skills/themes while excluding private entries.  |
 | CAPY-439 | UI surfaces | P3 | done | phase3-15 |  | settings search and grouped settings map are fixture-tested.  |
-| CAPY-440 | UI surfaces | P3 | blocked | phase3-15 |  | phone browser/PWA push is not implemented app-wide.  |
-| CAPY-441 | UI surfaces | P3 | blocked | phase3-15 |  | native iOS replacement responsive/PWA shell is not implemented app-wide.  |
-| CAPY-442 | UI surfaces | P3 | blocked | phase3-15 |  | Markdown twin helpers exist but no docs site serves them.  |
+| CAPY-440 | UI surfaces | P3 | done | unblock-22-pwa-push-docs | https://github.com/flotilla-ai/flotilla/pull/170 | installable PWA fixture and local mock Web Push with VAPID headers tested; live browser vendor push unverified |
+| CAPY-441 | UI surfaces | P3 | done | unblock-22-pwa-push-docs | https://github.com/flotilla-ai/flotilla/pull/170 | 390px PWA replacement shell fixture-tested with no horizontal scrolling |
+| CAPY-442 | UI surfaces | P3 | done | unblock-22-pwa-push-docs | https://github.com/flotilla-ai/flotilla/pull/170 | docs Markdown twins served by .md, ?format=md and Accept header |
 | CAPY-443 | Keyboard shortcuts | P3 | done | phase3-16 |  | Default/remappable command-menu, navigation and settings shortcuts are modeled and exposed in `/settings/shortcuts`.  |
 | CAPY-444 | Keyboard shortcuts | P3 | done | phase3-16 |  | Thread jump/step shortcuts are represented in the remappable shortcut map.  |
 | CAPY-445 | Keyboard shortcuts | P3 | done | phase3-16 |  | Shell, side-chat and tab shortcuts are represented in the remappable shortcut map.  |
 | CAPY-446 | Keyboard shortcuts | P3 | done | phase3-16 |  | Thread menu, comment, annotate and model-favorite shortcuts are represented in the remappable shortcut map.  |
 | CAPY-447 | Keyboard shortcuts | P3 | done | phase3-16 |  | Shortcut remap validation, conflict detection and local persistence are fixture-tested.  |
 | CAPY-448 | Notifications | P3 | done | phase3-16 |  | Durable per-user notification settings API covers requests/failures/sounds/system/device/Slack preferences.  |
-| CAPY-449 | Notifications | P3 | blocked | phase3-16 |  | Blocked: subscription storage exists, but signed Web Push/VAPID delivery while the browser is closed is not implemented.  |
+| CAPY-449 | Notifications | P3 | done | unblock-22-pwa-push-docs | https://github.com/flotilla-ai/flotilla/pull/170 | mention/failure scan sends signed encrypted Web Push per device to local mock; live push service unverified |
 | CAPY-450 | Notifications | P3 | done | phase3-16 |  | Captain/user @-mentions create durable mention notifications for matching users.  |
 | CAPY-451 | Notifications | P3 | done | phase3-16 |  | Unread-count API and web badge/title helper are fixture-tested.  |
 | CAPY-452 | Notifications | P3 | blocked | phase3-16 |  | Blocked: deterministic PR follow-up copy exists, but Slack DM delivery needs the missing Slack vendor integration.  |
@@ -519,7 +519,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-508 | UI surfaces | P3 | done | phase3-14 |  |  Pages-at-top, collapsible/hideable sidebar sections and customization preferences persist locally.  |
 | CAPY-509 | UI surfaces | P3 | done | phase3-14 |  |  Preview tabs close when moving on and double-click/keep semantics are modeled.  |
 | CAPY-510 | UI surfaces | P3 | done | phase3-15 |  | Popular and stack-matched Recommended Explore ordering is fixture-tested.  |
-| CAPY-511 | UI surfaces | P3 | blocked | phase3-15 |  | local theme persistence exists but cross-device sync needs server settings outside scope.  |
+| CAPY-511 | UI surfaces | P3 | done | unblock-22-pwa-push-docs | https://github.com/flotilla-ai/flotilla/pull/170 | server-side theme settings and owner project logo upload/serve tested |
 | CAPY-512 | UI surfaces | P3 | done | phase3-14 |  |  Onboarding steps persist locally and joiners skip organization setup.  |
 | CAPY-513 | UI surfaces | P3 | done | phase3-15 |  | single-HTML generated page shell uses viewport and baseline Flotilla styling.  |
 | CAPY-514 | SSO & sign-in | P3 | blocked | phase3-11-sso-security |  | Blocked: no OIDC/SAML SSO, DNS domain verification, passkey/TOTP two-step, or multi-email security service is implemented. |
