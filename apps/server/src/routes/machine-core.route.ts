@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { ApiFailure } from '../api-platform/types.js';
 import { machineCore, type MachineCore } from '../machines/machine-core.js';
 import { machineUxStore, type WorkspaceDriver } from '../machine-ux-network/index.js';
+import { machineDesktopStore } from './machine-desktop.route.js';
 import type { ThreadRunner } from '../runner/runner.js';
 import { defaultRunner } from './threads.route.js';
 
@@ -39,7 +40,7 @@ export function createMachineCoreRoute(core: () => MachineCore = () => machineCo
   });
   app.get('/threads/:id/machine/background', async (c) => { const t = await thread(c); const lease = await awakeLease(t.id); return c.json({ items: await machineUxStore(core().databaseUrl).commands(t.id, lease?.container_id ? driver().transport(lease.container_id) : undefined) }); });
   app.post('/threads/:id/machine/background/:commandId/stop', async (c) => { const t = await thread(c); return c.json(await machineUxStore(core().databaseUrl).stopCommand(t.id, c.req.param('commandId'), await transportFor(t.id))); });
-  app.post('/threads/:id/machine/desktop', async (c) => { await thread(c); throw new ApiFailure('Conflict', 'pool machines do not run a desktop server yet'); });
+  app.post('/threads/:id/machine/desktop', async (c) => { const t=await thread(c); return c.json(await machineDesktopStore(core().databaseUrl).start(userId(c),t.id),201); });
   app.put('/threads/:id/machine/keep-awake', async (c) => { const t = await thread(c); await runner().wakeMachine(t.id); return c.json(await core().keepAwake(t.id, true)); });
   app.delete('/threads/:id/machine/keep-awake', async (c) => c.json(await core().keepAwake((await thread(c)).id, false)));
   app.post('/threads/:id/machine/tools/:name', async (c) => {

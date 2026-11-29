@@ -73,11 +73,20 @@ export class DockerMachineDriver {
     const gateIds = new Set((await this.docker.listContainers({ all: true, filters: { label: ['flotilla.role=gate'] } })).map((x) => x.Id));
     for (const name of Object.keys(info?.NetworkSettings?.Networks ?? {})) {
       const network = this.docker.getNetwork(name);
-      const inspect = await network.inspect().catch(() => null);
-      const attached = Object.entries(inspect?.Containers ?? {});
+      const serverRef = process.env.HOSTNAME;
+      const serverId = serverRef ? await this.docker.getContainer(serverRef).inspect().then((x) => x.Id).catch(() => null) : null;
+      let inspect = await network.inspect().catch(() => null);
+      let attached = Object.entries(inspect?.Containers ?? {});
+      const hasWorkload = () => attached.some(([id]) => !gateIds.has(id) && id !== serverId);
+      if (!hasWorkload() && serverRef) {
+        await network.disconnect({ Container: serverRef, Force: true }).catch(() => undefined);
+        inspect = await network.inspect().catch(() => null);
+        attached = Object.entries(inspect?.Containers ?? {});
+      }
       // A wake may have started the replacement on the same thread network while the old
-      // container was being removed. Leave that network and its gate rules intact.
-      if (attached.some(([id]) => !gateIds.has(id))) continue;
+      // container was being removed. Leave that network, its gate rules, and any active
+      // desktop attachment to the replacement intact.
+      if (hasWorkload()) continue;
       await gateClient().deleteNetwork(name).catch(() => undefined);
       for (const [attachedId] of attached) await network.disconnect({ Container: attachedId, Force: true }).catch(() => undefined);
       await network.remove().catch(() => undefined);
@@ -133,9 +142,17 @@ export class DockerMachineDriver {
     const gateIds = new Set((await this.docker.listContainers({ all: true, filters: { label: ['flotilla.role=gate'] } })).map((x) => x.Id));
     for (const row of await this.docker.listNetworks({ filters: { label: [`flotilla.thread=${threadId}`] } })) {
       const network = this.docker.getNetwork(row.Id);
-      const inspect = await network.inspect().catch(() => null);
-      const attached = Object.entries(inspect?.Containers ?? {});
-      if (attached.some(([id]) => !gateIds.has(id))) throw new Error(`network ${name} is still in use`);
+      const serverRef = process.env.HOSTNAME;
+      const serverId = serverRef ? await this.docker.getContainer(serverRef).inspect().then((x) => x.Id).catch(() => null) : null;
+      let inspect = await network.inspect().catch(() => null);
+      let attached = Object.entries(inspect?.Containers ?? {});
+      const hasWorkload = () => attached.some(([id]) => !gateIds.has(id) && id !== serverId);
+      if (!hasWorkload() && serverRef) {
+        await network.disconnect({ Container: serverRef, Force: true }).catch(() => undefined);
+        inspect = await network.inspect().catch(() => null);
+        attached = Object.entries(inspect?.Containers ?? {});
+      }
+      if (hasWorkload()) throw new Error(`network ${name} is still in use`);
       await gateClient().deleteNetwork(inspect?.Name ?? name).catch(() => undefined);
       for (const [attachedId] of attached) await network.disconnect({ Container: attachedId, Force: true }).catch(() => undefined);
       await network.remove();

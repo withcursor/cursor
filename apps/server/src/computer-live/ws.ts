@@ -53,7 +53,7 @@ export function attachComputerLiveWebSocket(server: Server, opts: { service?: ()
   server.on('upgrade', (req, socket: Duplex, head) => {
     void (async () => {
       const match = req.url?.match(/^\/api\/v1\/threads\/([^/]+)\/computer\/live(?:\?|$)/);
-      if (!match) { socket.destroy(); return; }
+      if (!match) { const other = req.url?.match(/^\/api\/v1\/threads\/([^/]+)\/machine-desktop\/stream(?:\?|$)/); if (!other) socket.destroy(); return; }
       const fail = (status: string) => { socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`); socket.destroy(); };
       const key = req.headers['sec-websocket-key'];
       if (typeof key !== 'string') return fail('400 Bad Request');
