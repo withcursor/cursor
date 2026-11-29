@@ -53,7 +53,7 @@ export class NotificationCenter {
   async notifyMentions(actorUserId:string,body:string,threadId?:string):Promise<AppNotification[]> {
     const names=mentionsIn(body); if(!names.length) return [];
     const clauses=names.map((_,i)=>`lower(email)=$${i+1} OR lower(split_part(email,'@',1))=$${i+1}`).join(' OR ');
-    const users=await this.q(`SELECT id FROM users WHERE id<>$${names.length+1} AND (${clauses})`,[...names,actorUserId]);
+    const users=await this.q(`SELECT id FROM users WHERE deleted_at IS NULL AND id<>$${names.length+1} AND (${clauses})`,[...names,actorUserId]);
     const out:AppNotification[]=[];
     for(const u of users) out.push(await this.insert(u.id,'mention',body,{actorUserId,threadId}));
     return out;
