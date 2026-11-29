@@ -29,8 +29,11 @@ export class GitHubSigningStore {
       const publicKey = (await exec('gpg', ['--batch','--armor','--export',fingerprint], { env: { ...process.env, GNUPGHOME: home } })).stdout;
       const secret = (await exec('gpg', ['--batch','--armor','--export-secret-keys',fingerprint], { env: { ...process.env, GNUPGHOME: home } })).stdout;
       const sealed = this.kms.seal(Buffer.from(secret), `managed-gpg:${userId}`);
-      const [r] = await this.q('INSERT INTO managed_gpg_keys (user_id,fingerprint,public_key,sealed_secret,key_id) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id) DO UPDATE SET fingerprint=excluded.fingerprint,public_key=excluded.public_key,sealed_secret=excluded.sealed_secret,key_id=excluded.key_id RETURNING *', [userId,fingerprint,publicKey,sealed,this.kms.keyId]);
-      return this.view(r);
+      const [r] = await this.q('INSERT INTO managed_gpg_keys (user_id,fingerprint,public_key,sealed_secret,key_id) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id) DO NOTHING RETURNING *', [userId,fingerprint,publicKey,sealed,this.kms.keyId]);
+      if (r) return this.view(r);
+      const won = await this.get(userId);
+      if (won) return won;
+      throw new Error('managed key insert did not complete');
     } finally { rmSync(home, { recursive: true, force: true }) }
   }
   async secretArmor(userId: string): Promise<string> {

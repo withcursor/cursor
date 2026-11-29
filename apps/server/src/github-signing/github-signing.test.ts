@@ -24,6 +24,7 @@ it('CAPY-402: managed per-user GPG key keeps the private key sealed and signs a 
   const key=await store.ensure('usr_gpg');
   expect(key.fingerprint).toMatch(/^[A-F0-9]{40}$/);expect(key.publicKey).toContain('BEGIN PGP PUBLIC KEY BLOCK');
   expect((await store.ensure('usr_gpg')).fingerprint).toBe(key.fingerprint);
+  const concurrent=await Promise.all([store.ensure('usr_gpg'),store.ensure('usr_gpg')]);expect(concurrent[0].fingerprint).toBe(key.fingerprint);expect(concurrent[1].fingerprint).toBe(key.fingerprint);
   const stored=await pool.query('SELECT sealed_secret FROM managed_gpg_keys WHERE user_id=$1',['usr_gpg']);
   expect(Buffer.from(stored.rows[0].sealed_secret).toString('utf8')).not.toContain('BEGIN PGP PRIVATE KEY BLOCK');
   const home=mkdtempSync(join(tmpdir(),'gpg-verify-home-'));
