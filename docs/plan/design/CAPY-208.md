@@ -19,8 +19,8 @@ When `sidecar-sysbox` is selected:
 1. hostd or the server-side host probe verifies Docker reachability, `sysbox-runc` in Docker runtimes, cgroup v2, and a sufficiently new Linux kernel.
 2. `DockerMachineDriver` creates the normal hardened thread container exactly as today.
 3. The same driver creates one sidecar named `flt-<code>-dockerd` on the real host Docker with runtime `sysbox-runc`.
-4. The sidecar runs the official pinned Docker-in-Docker image entrypoint. It is not privileged, has no host bind mounts, no host Docker socket, no host network, `CapDrop ALL` except the minimum sysbox requires, `no-new-privileges` if compatible with sysbox, memory/cpu/pids limits, and labels `flotilla.sidecar=dockerd` and `flotilla.thread=<id>`.
-5. A per-thread socket volume is mounted at `/run/flotilla` in both containers. The thread receives `DOCKER_HOST=unix:///run/flotilla/docker.sock`.
+4. The sidecar runs the official pinned Docker-in-Docker image entrypoint. It is not privileged, has no host bind mounts, no host Docker socket, no host network, no added capabilities beyond the sysbox container defaults (the daemon needs its in-user-namespace capabilities), `no-new-privileges` if compatible with sysbox, memory/cpu/pids limits, and labels `flotilla.sidecar=dockerd` and `flotilla.thread=<id>`.
+5. A dedicated per-thread socket volume is mounted at `/run/flotilla-docker` in both containers; `/run/flotilla/docker.sock` is a symlink into it. `/run/flotilla` itself is not shared because it can contain secrets and runtime configuration. The thread receives `DOCKER_HOST=unix:///run/flotilla/docker.sock`.
 6. The sidecar attaches only to the thread's internal network. Nested containers therefore use the sidecar/network path and cannot bypass the egress gate.
 7. Sleep/wake, stop, remove, reaper, thread deletion, and failed startup clean up sidecar containers, socket/data volumes, network membership, and gate rules together.
 

@@ -6,7 +6,10 @@ export function reconcile(
   dockerContainers: ReaperContainer[]
 ): ReaperAction[] {
   const actions: ReaperAction[] = [];
-  const byThread = new Map(dockerContainers.filter((c) => c.labels['flotilla.thread']).map((c) => [c.labels['flotilla.thread'], c]));
+  const primary = dockerContainers.filter((c) => c.labels['flotilla.thread'] && c.labels['flotilla.sidecar'] !== 'dockerd');
+  const sidecars = dockerContainers.filter((c) => c.labels['flotilla.thread'] && c.labels['flotilla.sidecar'] === 'dockerd');
+  const byThread = new Map(primary.map((c) => [c.labels['flotilla.thread'], c]));
+  for (const sidecar of sidecars) if (!dbThreads.some((t) => t.id === sidecar.labels['flotilla.thread'])) actions.push({ action: 'remove-orphan', containerId: sidecar.id, threadId: sidecar.labels['flotilla.thread'] });
   for (const container of byThread.values()) {
     const threadId = container.labels['flotilla.thread'];
     if (!dbThreads.some((t) => t.id === threadId)) actions.push({ action: 'remove-orphan', containerId: container.id, threadId });
