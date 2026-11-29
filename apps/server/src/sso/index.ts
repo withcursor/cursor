@@ -104,7 +104,7 @@ export class SsoService{
    if(!current||current.issuer!==p.config.issuer||current.certificate!==p.config.certificate)throw new ApiFailure('ValidationFailed','SSO provider trust changed during sign-in; restart the flow');
    if(saml)try{await client.query('INSERT INTO sso_saml_assertions (provider_id,assertion_id,expires_at) VALUES ($1,$2,$3)',[p.id,saml.assertionId,saml.expiresAt])}catch(e){if((e as {code?:string}).code==='23505')throw new ApiFailure('ValidationFailed','SAML assertion has already been used');throw e}
    await client.query('INSERT INTO sso_identities (id,user_id,provider_id,subject,email) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (provider_id,subject) DO UPDATE SET user_id=$2,email=$5',[rid('ssi'),user.id,p.id,subject,email]);
-   const sessionId=rid('ses');await client.query('INSERT INTO sessions (id,user_id,csrf_token,expires_at) VALUES ($1,$2,$3,$4)',[sessionId,user.id,b64u(randomBytes(24)),new Date(Date.now()+30*86400_000)]);
+   const sessionId=rid('ses');await client.query('INSERT INTO sessions (id,user_id,csrf_token,expires_at,sign_in_method) VALUES ($1,$2,$3,$4,\'sso\')',[sessionId,user.id,b64u(randomBytes(24)),new Date(Date.now()+30*86400_000)]);
    await client.query('INSERT INTO sso_sessions (session_id,provider_id,subject) VALUES ($1,$2,$3)',[sessionId,p.id,subject]);await client.query('COMMIT');
    return{sessionId,userId:user.id,providerId:p.id,subject,email};
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}

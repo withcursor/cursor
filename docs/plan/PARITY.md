@@ -377,8 +377,8 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-368 | SSO & sign-in | P3 | done | unblock-26 | https://github.com/flotilla-ai/flotilla/pull/174 | Local IdP fixture completes OIDC authorization-code PKCE sign-in with RS256 id_token verified through JWKS; a locally signed SAML 2.0 response signs in and a tampered signed response is refused; live providers unverified. |
 | CAPY-369 | SSO & sign-in | P3 | done | unblock-26 | https://github.com/flotilla-ai/flotilla/pull/174 | Domain verification issues a stable `_flotilla-challenge` TXT value and verifies it through an injectable resolver; wrong TXT values fail. |
 | CAPY-370 | SSO & sign-in | P3 | done | unblock-26 | https://github.com/flotilla-ai/flotilla/pull/174 | Require SSO blocks password login for a verified domain; passkey registration requires an SSO-backed session and a signed one-time challenge; admin provider upsert/switch is fixture-proven. |
-| CAPY-371 | SSO & sign-in | P3 | blocked | phase3-11-sso-security |  | Blocked: no OIDC/SAML SSO, DNS domain verification, passkey/TOTP two-step, or multi-email security service is implemented. |
-| CAPY-372 | SSO & sign-in | P3 | blocked | phase3-11-sso-security |  | Blocked: no OIDC/SAML SSO, DNS domain verification, passkey/TOTP two-step, or multi-email security service is implemented. |
+| CAPY-371 | SSO & sign-in | P3 | done | unblock-27 |  | RFC 6238 TOTP enrolment/verification, WebAuthn-shaped passkey assertion against a software authenticator, and single-use recovery codes complete the second step; platform authenticator/browser ceremony unverified. |
+| CAPY-372 | SSO & sign-in | P3 | done | unblock-27 |  | Org two-step levels off/any/passkeys-only are enforced during password sign-in; a TOTP-only user is refused when passkeys-only is required. |
 | CAPY-373 | SSO & sign-in | n/a | n-a |  |  | Out of self-hosted scope per Appendix A. |
 | CAPY-374 | Security & data | n/a | n-a |  |  | Out of self-hosted scope per Appendix A. |
 | CAPY-375 | Security & data | P1 | done | phase1 | https://github.com/flotilla-ai/flotilla/pull/1 | Covered by merged phase 1 scope; row-specific proof is in the linked phase-1 runlog where available. |
@@ -522,7 +522,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-511 | UI surfaces | P3 | done | unblock-22-pwa-push-docs | https://github.com/flotilla-ai/flotilla/pull/170 | server-side theme settings and owner project logo upload/serve tested |
 | CAPY-512 | UI surfaces | P3 | done | phase3-14 |  |  Onboarding steps persist locally and joiners skip organization setup.  |
 | CAPY-513 | UI surfaces | P3 | done | phase3-15 |  | single-HTML generated page shell uses viewport and baseline Flotilla styling.  |
-| CAPY-514 | SSO & sign-in | P3 | blocked | phase3-11-sso-security |  | Blocked: no OIDC/SAML SSO, DNS domain verification, passkey/TOTP two-step, or multi-email security service is implemented. |
+| CAPY-514 | SSO & sign-in | P3 | done | unblock-27 |  | Passkeys are named and renamed; Security page/API expose sign-in method, passkeys and account emails; a second email is verified and made primary. |
 | CAPY-515 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
 | CAPY-516 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
 | CAPY-517 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
