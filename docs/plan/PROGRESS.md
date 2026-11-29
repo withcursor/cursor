@@ -1,12 +1,12 @@
 # Flotilla progress
 
 Current phase: unblock run (clearing the 199 rows that were `blocked` at `f08de2a`). Units run serially in the parent session (no child sessions: no free/SWE 2.1 child mode can be selected).
-Last unit: unblock-20-org-models (in PR). Unblock units merged or blocked: 20 of 52.
+Last unit: unblock-21-viewers (in PR). Unblock units merged or blocked: 21 of 52.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Row counts
 
-Counted in `docs/plan/PARITY.md`: done 467, blocked 119, needs-human-login 23, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
+Counted in `docs/plan/PARITY.md`: done 478, blocked 115, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
 
 ## Unit table
 
@@ -95,13 +95,15 @@ Counted in `docs/plan/PARITY.md`: done 467, blocked 119, needs-human-login 23, n
 | unblock-16-forks-side-chat | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/149 | fork/side-chat workspace and fake-session copies, fresh fork summaries, passage actions; see `docs/runlog/unblock-16.md` |
 | unblock-17-org-core | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/165 | org roles, hashed invites, DNS domain proof/join, member administration, active-org switching; see `docs/runlog/unblock-17.md` |
 | unblock-18-org-admin | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/166 | service users, visibility, sharing settings, lifecycle, transfers, audit log; see `docs/runlog/unblock-18.md` |
-| unblock-19-shared-projects | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/167 | org-shared project thread and Captain creation; see `docs/runlog/unblock-19.md` |
+| unblock-19-shared-projects | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/167 | org-shared project thread and Captain creation; see `docs/runlog/unblock-19.md` |
+| unblock-20-org-models | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/168 | org Azure connections, modes/fallback, org model policy, shared credit approvals; see `docs/runlog/unblock-20.md` |
+| unblock-21-viewers | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/169 | file viewer fixtures, DOCX pages/diff, multi-track audio, persisted 3D notes; see `docs/runlog/unblock-21.md` |
 
 ## Next action
 
-1. Merge unblock-19-shared-projects after gates
-2. unblock-20
-3. unblock-21
+1. Merge unblock-21-viewers after gates
+2. unblock-22
+3. unblock-23
 
 Do not merge `flotilla/p1` into `main`.
 
