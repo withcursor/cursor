@@ -70,7 +70,7 @@ export class ThreadRunner {
   private adapterFor(thread: Row): AgentAdapter | undefined { return this.deps.adapters.get((thread.engine as Row).adapter as string); }
 
   private async owned(threadId: string, userId?: string): Promise<boolean> { if (!userId) return true; const t=await this.thread(threadId); return t?.owner_id===userId; }
-  async createThread(input: { ownerId: string; projectId?: string | null; title: string; prompt: string; engine?: Thread['engine']; maxUsd?: number | null; requestId?: string; env?: EnvVarMutation[]; parentId?: string; attachments?: string[]; draft?: boolean }): Promise<Row> {
+  async createThread(input: { ownerId: string; projectId?: string | null; title: string; prompt: string; engine?: Thread['engine']; maxUsd?: number | null; requestId?: string; env?: EnvVarMutation[]; parentId?: string; attachments?: string[]; draft?: boolean; nestedContainers?: boolean | 'off' | 'sidecar-sysbox' }): Promise<Row> {
     if (input.requestId) {
       const prior = await this.pool.query(`SELECT e.thread_id FROM events e JOIN threads t ON t.id=e.thread_id WHERE e.request_id=$1 AND e.kind='thread.created' AND t.owner_id=$2 ORDER BY e.seq LIMIT 1`, [input.requestId, input.ownerId]);
       if (prior.rows[0]) { const row=(await this.pool.query('SELECT * FROM threads WHERE id=$1', [prior.rows[0].thread_id])).rows[0]; if(row?.owner_id!==input.ownerId) throw new Error('not found'); return row; }
@@ -80,7 +80,8 @@ export class ThreadRunner {
     if (env.length && !this.deps.vault) throw new Error('secrets vault not configured');
     await this.inbox.validateAttachments(input.ownerId, input.attachments);
     const threadId = id('thr'); const code = `FLO-${randomBytes(4).toString('hex').toUpperCase()}`;
-    const row = (await this.pool.query(`INSERT INTO threads (id,code,project_id,role,owner_id,title,status,engine,budget,spent,parent_id) VALUES ($1,$2,$3,'thread',$4,$5,$10,$6,$7,$8,$9) RETURNING *`, [threadId, code, input.projectId ?? null, input.ownerId, input.title, JSON.stringify(input.engine ?? { adapter: 'fake', model: null, effort: null, connectionId: null }), JSON.stringify(budget(input.maxUsd ?? null)), JSON.stringify(zero), input.parentId ?? null, input.draft ? 'idle' : 'queued'])).rows[0];
+    const nestedContainers = input.nestedContainers === true || input.nestedContainers === 'sidecar-sysbox' ? 'sidecar-sysbox' : 'off';
+    const row = (await this.pool.query(`INSERT INTO threads (id,code,project_id,role,owner_id,title,status,engine,budget,spent,parent_id,nested_containers) VALUES ($1,$2,$3,'thread',$4,$5,$10,$6,$7,$8,$9,$11) RETURNING *`, [threadId, code, input.projectId ?? null, input.ownerId, input.title, JSON.stringify(input.engine ?? { adapter: 'fake', model: null, effort: null, connectionId: null }), JSON.stringify(budget(input.maxUsd ?? null)), JSON.stringify(zero), input.parentId ?? null, input.draft ? 'idle' : 'queued', nestedContainers])).rows[0];
     if (env.length) await this.deps.vault!.mutate('thread', threadId, env, input.ownerId).catch(async (err) => { await this.pool.query('DELETE FROM threads WHERE id=$1', [threadId]); throw err; });
     const createSecrets = { ...this.deps.secrets, ...Object.fromEntries(env.flatMap((m) => m.op === 'set' ? [[m.name, m.value]] : [])) };
     await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: null, kind: 'thread.created', source: 'kernel', trust: 'trusted', payload: scrub({ title: input.title }, createSecrets) }, ...(input.draft ? [] : [{ runId: null, kind: 'user.message', source: 'user', trust: 'trusted', payload: scrub({ text: input.prompt }, createSecrets) }])] as never, { requestId: input.requestId });
@@ -194,6 +195,7 @@ export class ThreadRunner {
         await this.pool.query('UPDATE usage_budgets SET max_usd=$4 WHERE scope=$1 AND scope_id=$2 AND budget_window=$3 AND (max_usd IS NULL OR max_usd < $4)', [...key, value]);
       }
     }
+    if (existingDetail?.kind === 'nested-containers') await this.pool.query('UPDATE threads SET needs_you=$2 WHERE id=$1', [existing.thread_id, JSON.stringify((((await this.thread(existing.thread_id))?.needs_you as string[] | undefined) ?? []).filter((x) => x !== approvalId))]);
     const rows = await this.pool.query(`UPDATE approvals SET state='answered',answer=$2 WHERE id=$1 AND state='open' RETURNING *`, [approvalId, JSON.stringify({ optionId, value, by: userId, at: new Date().toISOString() })]);
     const approval = rows.rows[0]; if (!approval) return null;
     if (approval.kind === 'budget' && optionId === 'raise' && value && !(approval.detail as Row | null)?.shared) await this.pool.query(`UPDATE threads SET budget=jsonb_set(budget,'{maxUsd}',to_jsonb($2::bigint)),status='queued' WHERE id=$1`, [approval.thread_id, value]);
@@ -254,6 +256,19 @@ export class ThreadRunner {
 
   private pooled(thread: Row, place: RunPlacement = {}): boolean { return !!this.deps.machines && !place.workspaceFrom; }
   private async free(containerId: string): Promise<void> { await ((this.deps.driver as Driver & {remove?(id:string):Promise<void>}).remove?.(containerId) ?? this.deps.driver.stop(containerId)); }
+  private async noticeNestedUnavailable(threadId: string, status: { active: boolean; reason?: string; detail?: string }): Promise<void> {
+    if (status.active || !status.reason) return;
+    const existing = (await this.pool.query(`SELECT id FROM approvals WHERE thread_id=$1 AND kind='decision' AND state='open' AND detail->>'kind'='nested-containers'`, [threadId])).rows[0];
+    if (existing) return;
+    const approvalId = id('apr'); const detail = { kind: 'nested-containers', reason: status.reason };
+    await this.pool.query(`INSERT INTO approvals (id,thread_id,kind,question,options,blocking,state,detail) VALUES ($1,$2,'decision',$3,$4,false,'open',$5)`, [approvalId, threadId, `Docker isn't available on this host: ${status.detail ?? status.reason}`, JSON.stringify([{ id: 'ok', label: 'OK' }]), JSON.stringify(detail)]);
+    const row = await this.thread(threadId); const needs = Array.isArray(row?.needs_you) ? row.needs_you as string[] : [];
+    if (!needs.includes(approvalId)) await this.pool.query('UPDATE threads SET needs_you=$2 WHERE id=$1', [threadId, JSON.stringify([...needs, approvalId])]);
+    await this.deps.store.appendEvents(threadId as Thread['id'], [
+      { runId: null, kind: 'machine.nested_unavailable', source: 'kernel', trust: 'trusted', payload: { message: `Docker isn't available on this host: ${status.detail ?? status.reason}`, reason: status.reason } },
+      { runId: null, kind: 'approval.requested', source: 'kernel', trust: 'trusted', payload: { approvalId, kind: 'decision', nestedContainers: true } }
+    ] as never);
+  }
   /** Starts the run's container: per-run without machine core, else the thread's pool machine (held until release). */
   private async machineFor(thread: Row, project: Row | null, env: Record<string, string>, place: RunPlacement = {}): Promise<{ containerId: string; repairPrompt?: string | null; sharedMachine?: string }> {
     const threadId = thread.id as string;
@@ -271,7 +286,7 @@ export class ThreadRunner {
       const plan = await this.deps.snapshots.bootPlan(project.id as string, image).catch(() => null);
       if (plan) { image = plan.image; repairPrompt = plan.repair?.prompt ?? null; }
     }
-    const start = (memMb = 512, cpus = 1, rebuild = false) => this.deps.driver.startThreadContainer({ threadId, code: thread.code, image: rebuild ? baseImage : image, cpus, memMb, env, roMounts: [], egressAllow: project?.egress_allow as string[] ?? [], ...(place.workspaceFrom ? { workspaceFrom: place.workspaceFrom } : {}) });
+    const start = (memMb = 512, cpus = 1, rebuild = false) => this.deps.driver.startThreadContainer({ threadId, code: thread.code, image: rebuild ? baseImage : image, cpus, memMb, env, roMounts: [], egressAllow: project?.egress_allow as string[] ?? [], nestedContainers: thread.nested_containers === 'sidecar-sysbox' ? 'sidecar-sysbox' : 'off', ...(place.workspaceFrom ? { workspaceFrom: place.workspaceFrom } : {}) });
     const seed = async (containerId: string, fresh: boolean) => {
       if (!project?.repo || place.workspaceFrom || (thread.branch && !fresh)) return;
       const settings = await this.pool.query('SELECT branch_prefix FROM pull_request_settings WHERE user_id=$1', [thread.owner_id]).then((r) => r.rows[0]).catch(() => null);
@@ -282,6 +297,8 @@ export class ThreadRunner {
     };
     if (!this.pooled(thread, place)) { const m = await start(); await seed(m.containerId, false); return { ...m, repairPrompt }; }
     const booted = await this.deps.machines!.boot(threadId, (project?.id as string | undefined) ?? null, start, this.deps.driver as never, seed, JSON.stringify(project?.egress_allow ?? []));
+    const nested = (this.deps.driver as Driver & { nestedContainerStatus?(threadId: string): { active: boolean; reason?: string; detail?: string } }).nestedContainerStatus?.(threadId);
+    if (thread.nested_containers === 'sidecar-sysbox' && nested) await this.noticeNestedUnavailable(threadId, nested).catch(() => undefined);
     return { ...booted, repairPrompt };
   }
   /** User "Wake machine" button / agent wake: boots the pool machine and lets it wind down unless a run holds it. */

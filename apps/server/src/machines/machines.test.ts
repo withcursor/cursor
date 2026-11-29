@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import Docker from 'dockerode';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { KernelDenied } from '@flotilla/core/types';
@@ -77,6 +78,10 @@ describe('reaper reconciliation', () => {
       { action: 'remove-orphan', containerId: 'c1', threadId: 'thr_orphan' },
       { action: 'restart', containerId: 'c2', threadId: 'thr_live' }
     ]);
+    expect(reconcile([{ id: 'thr_live', state: 'running' }], [
+      { id: 'side', labels: { 'flotilla.thread': 'thr_live', 'flotilla.sidecar': 'dockerd' }, state: 'running' }
+    ])).toEqual([{ action: 'restart', containerId: undefined, threadId: 'thr_live' }]);
+    expect(reconcile([], [{ id: 'orphan-side', labels: { 'flotilla.thread': 'thr_gone', 'flotilla.sidecar': 'dockerd' }, state: 'running' }])[0].action).toBe('remove-orphan');
   });
 });
 
@@ -87,6 +92,47 @@ describe('pool machine limits', () => {
   it('CAPY-218: memory limit has no swap headroom and the kernel OOM killer stays on, so the largest process is killed instead of the machine freezing', async () => {
     await new DockerMachineDriver(fake).startThreadContainer({ threadId: 'thr_oom', code: 'OOM-1', image: 'img', cpus: 1, memMb: 512, env: {} });
     expect(created[0].HostConfig).toMatchObject({ Memory: 512 * 1024 * 1024, MemorySwap: 512 * 1024 * 1024, OomKillDisable: false, Init: true });
+  });
+
+  it('CAPY-208: creates a sysbox sidecar inside the machine budget and exposes clean fallback status', async () => {
+    const created: Docker.ContainerCreateOptions[] = []; const volumes: string[] = [];
+    const nestedFake = {
+      listContainers: async () => [], listNetworks: async () => [], createNetwork: async () => ({ id: 'net', inspect: async () => ({ Containers: {} }) }),
+      createVolume: async (v: { Name: string }) => { volumes.push(v.Name); return {}; },
+      createContainer: async (o: Docker.ContainerCreateOptions) => { created.push(o); return { id: `c${created.length}`, start: async () => undefined, exec: async () => ({ start: async () => { const s = new PassThrough(); queueMicrotask(() => s.end()); return s; }, inspect: async () => ({ ExitCode: 0 }) }), inspect: async () => ({ Name: `/${o.name}`, Config: { Labels: o.Labels }, HostConfig: o.HostConfig, NetworkSettings: { Networks: { 'flt-thr_nest': {} } } }) }; },
+      info: async () => ({ Runtimes: { 'sysbox-runc': {} }, CgroupVersion: '2', KernelVersion: '6.8.0-test' }),
+      getImage: () => ({ inspect: async () => ({}) }), getContainer: () => ({ inspect: async () => ({}) }),
+      getNetwork: () => ({ inspect: async () => ({ Internal: true, Containers: { c1: { Name: 'flt-NEST1-dockerd' } } }) })
+    } as unknown as Docker;
+    const driver = new DockerMachineDriver(nestedFake);
+    await driver.startThreadContainer({ threadId: 'thr_nest', code: 'NEST1', image: 'img', cpus: 2, memMb: 4096, env: {}, nestedContainers: 'sidecar-sysbox' });
+    expect(created).toHaveLength(2);
+    expect(created[0]).toMatchObject({ name: 'flt-NEST1-dockerd', Image: 'docker:27.5.1-dind@sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce' });
+    expect(created[0].HostConfig).toMatchObject({ Runtime: 'sysbox-runc', Privileged: false, Memory: 1024 * 1024 * 1024, NanoCpus: 500000000, PidsLimit: 512 });
+    expect(created[0].HostConfig?.Binds ?? []).toEqual([]);
+    expect(created[1].HostConfig).toMatchObject({ Memory: 3072 * 1024 * 1024, NanoCpus: 1500000000, CapDrop: ['ALL'], Privileged: false });
+    expect(volumes.some((x) => x.startsWith('flt-docker-sock-thr_nest-'))).toBe(true);
+    expect(volumes.some((x) => x.startsWith('flt-docker-data-thr_nest-'))).toBe(true);
+    expect(driver.nestedContainerStatus('thr_nest')).toMatchObject({ active: true, mode: 'sidecar-sysbox' });
+
+    created.length = 0; volumes.length = 0;
+    const noSysbox = { ...nestedFake, info: async () => ({ Runtimes: { runc: {} }, CgroupVersion: '2', KernelVersion: '6.8.0-test' }) } as unknown as Docker;
+    const fallback = new DockerMachineDriver(noSysbox);
+    await fallback.startThreadContainer({ threadId: 'thr_plain', code: 'PLAIN1', image: 'img', cpus: 2, memMb: 4096, env: {}, nestedContainers: 'sidecar-sysbox' });
+    expect(created).toHaveLength(1); expect(created[0].HostConfig).toMatchObject({ Memory: 4096 * 1024 * 1024, CapDrop: ['ALL'] });
+    expect(fallback.nestedContainerStatus('thr_plain')).toMatchObject({ active: false, reason: 'no-sysbox' });
+  });
+
+  it('CAPY-208: thread removal removes sidecar container and per-thread docker volumes', async () => {
+    const removedContainers: string[] = []; const removedVolumes: string[] = [];
+    const cleanupFake = {
+      listContainers: async (opts?: { filters?: { label?: string[] } }) => opts?.filters?.label?.includes('flotilla.sidecar=dockerd') ? [{ Id: 'side1' }] : [],
+      getContainer: (id: string) => ({ inspect: async () => id === 'main1' ? { Config: { Labels: { 'flotilla.thread': 'thr_clean' } }, NetworkSettings: { Networks: {} } } : {}, remove: async () => { removedContainers.push(id); } }),
+      getVolume: (name: string) => ({ remove: async () => { removedVolumes.push(name); } }), getNetwork: () => ({})
+    } as unknown as Docker;
+    await new DockerMachineDriver(cleanupFake).remove('main1');
+    expect(removedContainers).toEqual(expect.arrayContaining(['main1', 'side1']));
+    expect(removedVolumes).toEqual(expect.arrayContaining(['flt-docker-sock-thr_clean', 'flt-docker-data-thr_clean']));
   });
   it('CAPY-219: the pool only runs Linux; macOS/iOS requests are refused and pointed at a paired device', async () => {
     expect(DockerMachineDriver.platforms).toEqual(['linux']);

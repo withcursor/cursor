@@ -7,16 +7,15 @@ ARG TARGETARCH=amd64
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git python3 python3-pip ca-certificates util-linux wget curl bash \
     golang-go rustc cargo openjdk-17-jdk-headless ruby-full \
-    docker.io uidmap rootlesskit fuse-overlayfs slirp4netns \
+    docker.io \
     postgresql-client default-mysql-client redis-tools \
   && rm -rf /var/lib/apt/lists/* \
   && npm install -g @anthropic-ai/claude-code@2.1.332 @openai/codex@0.172.0 \
   && npm cache clean --force \
   && mkdir -p /opt/flotilla/bin /opt/flotilla/nvm /workspace /run/flotilla \
   && chmod 1777 /run/flotilla \
-  && chown -R node:node /workspace /home/node \
-  && echo node:100000:65536 >> /etc/subuid \
-  && echo node:100000:65536 >> /etc/subgid
+  && ln -s /run/flotilla-docker/docker.sock /run/flotilla/docker.sock \
+  && chown -R node:node /workspace /home/node
 RUN case "$TARGETARCH" in amd64) COMPOSE_ARCH=x86_64 ;; arm64) COMPOSE_ARCH=aarch64 ;; *) echo "unsupported TARGETARCH=$TARGETARCH" >&2; exit 1 ;; esac \
   && cd /tmp \
   && curl -fsSLo kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" \

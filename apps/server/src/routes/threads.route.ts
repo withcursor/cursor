@@ -29,7 +29,8 @@ export function createThreadsRoute(runner = defaultRunner(), policy = modelPolic
     const resolved = await modelsCatalogStore().resolve(userId(c), body.engine ?? { adapter: 'fake' });
     const engine = { adapter: resolved.adapter, model: resolved.model, effort: resolved.effort, connectionId: resolved.connectionId, ...(resolved.contextWindow ? { contextWindow: resolved.contextWindow } : {}) };
     const priorThreadId = body.requestId ? (await runner.pool.query(`SELECT e.thread_id FROM events e JOIN threads t ON t.id=e.thread_id WHERE e.request_id=$1 AND e.kind='thread.created' AND t.owner_id=$2 LIMIT 1`, [body.requestId, userId(c)])).rows[0]?.thread_id as string | undefined : undefined;
-    const row = await runner.createThread({ ownerId: userId(c), projectId: body.projectId ?? null, title: body.title, prompt: body.prompt, engine, maxUsd: body.maxUsd ?? null, requestId: body.requestId, env, attachments: body.attachments });
+    if (body.nestedContainers !== undefined && body.nestedContainers !== true && body.nestedContainers !== false && body.nestedContainers !== 'off' && body.nestedContainers !== 'sidecar-sysbox') return c.json({ error: 'nestedContainers must be off or sidecar-sysbox' }, 400);
+    const row = await runner.createThread({ ownerId: userId(c), projectId: body.projectId ?? null, title: body.title, prompt: body.prompt, engine, maxUsd: body.maxUsd ?? null, requestId: body.requestId, env, attachments: body.attachments, nestedContainers: body.nestedContainers });
     if (body.deviceId) {
       const placed = priorThreadId ? !!(await runner.pool.query('SELECT 1 FROM device_placements WHERE thread_id=$1', [row.id])).rows[0] : false;
       if (!placed) try { await deviceExecutionStore().placeThread(userId(c), row.id as string, body.deviceId); } catch (err) { if (!priorThreadId) await runner.pool.query('DELETE FROM threads WHERE id=$1', [row.id]).catch(() => undefined); throw err; }

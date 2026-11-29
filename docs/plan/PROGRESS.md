@@ -2,7 +2,7 @@
 
 Current phase: unblock exit. Units 01-52 are merged into `flotilla/p1`; the unblock run is complete.
 Last unit: unblock-52-unblock-exit (merged). Unblock units merged or blocked: 52 of 52.
-CAPY-208 redesign: plan merged in PR #202; 208-01 merged in PR #203; 208-02-isolation-guards in PR. CAPY-208 remains blocked until the proof/exit unit.
+CAPY-208 redesign: plan merged in PR #202; 208-01 merged in PR #203; 208-02 merged in PR #204; 208-03-sidecar-orchestration in PR. CAPY-208 remains blocked until the proof/exit unit.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Rows by status

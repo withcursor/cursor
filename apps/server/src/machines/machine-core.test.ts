@@ -29,8 +29,10 @@ const driver = {
   async isRunning(id: string) { return !calls.includes(`stop ${id}`) && !calls.includes(`remove ${id}`); },
   async deleteWorkspace(t: string) { calls.push(`delete-workspace ${t}`); },
   async removeThreadNetwork(t: string) { calls.push(`remove-network ${t}`); if (failNextNetwork) { failNextNetwork = false; throw new Error('network busy'); } },
-  async findContainer() { return recoverId; }
+  async findContainer() { return recoverId; },
+  nestedContainerStatus(threadId: string) { return nestedStatuses[threadId] ?? { active: false }; }
 };
+const nestedStatuses: Record<string, { active: boolean; reason?: string; detail?: string }> = {};
 const pushed: string[] = [];
 let core: MachineCore; let runner: ThreadRunner;
 const lease = async (t: string) => (await pool.query('SELECT * FROM machine_leases WHERE thread_id=$1', [t])).rows[0];
@@ -103,6 +105,18 @@ describe('machine core', () => {
     clock += 3 * HOUR; await core.tick(); expect((await lease(t)).state).toBe('awake');
     expect((await call(`/threads/${t}/machine/keep-awake`, { method: 'DELETE' })).status).toBe(200);
     clock += 1000; await core.tick(); expect((await lease(t)).state).toBe('sleeping');
+  });
+  it('CAPY-208: machine API returns typed nested fallback and the thread gets a nonblocking needs-you notice', async () => {
+    const t = await thread(null);
+    await pool.query(`UPDATE threads SET nested_containers='sidecar-sysbox' WHERE id=$1`, [t]);
+    nestedStatuses[t] = { active: false, reason: 'no-sysbox', detail: 'sysbox-runc is not registered with Docker' };
+    await call(`/threads/${t}/machine/wake`, { method: 'POST', json: {} });
+    const state = await (await call(`/threads/${t}/machine`)).json() as any;
+    expect(state.nestedContainers).toMatchObject({ mode: 'sidecar-sysbox', active: false, reason: 'no-sysbox' });
+    const approval = (await pool.query(`SELECT id,blocking,detail FROM approvals WHERE thread_id=$1 AND detail->>'kind'='nested-containers'`, [t])).rows[0];
+    expect(approval.blocking).toBe(false); expect(approval.detail.reason).toBe('no-sysbox');
+    expect((await pool.query('SELECT needs_you FROM threads WHERE id=$1', [t])).rows[0].needs_you).toContain(approval.id);
+    expect((await pool.query(`SELECT payload FROM events WHERE thread_id=$1 AND kind='machine.nested_unavailable'`, [t])).rows[0].payload.message).toContain("Docker isn't available on this host:");
   });
   it('review: a machine kept awake by a preview is billed through the preview wind-down', async () => {
     const t = await thread(null); clock += HOUR;

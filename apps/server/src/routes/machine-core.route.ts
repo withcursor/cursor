@@ -23,7 +23,12 @@ export function createMachineCoreRoute(core: () => MachineCore = () => machineCo
   app.get('/machines/limits', (c) => c.json(core().limits()));
   app.get('/projects/:id/machine', async (c) => { const id = await core().ownedProject(userId(c), c.req.param('id')); return c.json({ projectId: id, size: await core().size(id) }); });
   app.put('/projects/:id/machine', async (c) => c.json(await core().setSize(await core().ownedProject(userId(c), c.req.param('id')), (await body(c)).size)));
-  app.get('/threads/:id/machine', async (c) => c.json(await core().state((await thread(c)).id)));
+  app.get('/threads/:id/machine', async (c) => {
+    const t = await thread(c); const state = await core().state(t.id);
+    const mode = (await core().pool.query('SELECT nested_containers FROM threads WHERE id=$1', [t.id])).rows[0]?.nested_containers ?? 'off';
+    const status = (driver() as WorkspaceDriver & { nestedContainerStatus?(threadId: string): unknown }).nestedContainerStatus?.(t.id) ?? { mode, active: false };
+    return c.json({ ...state, nestedContainers: { mode, ...(typeof status === 'object' && status ? status as object : {}) } });
+  });
   app.get('/threads/:id/machine/network', async (c) => c.json(await machineUxStore(core().databaseUrl).network((await thread(c)).id)));
   app.put('/threads/:id/machine/network', async (c) => c.json(await machineUxStore(core().databaseUrl).setNetwork((await thread(c)).id, (await body(c)).mode)));
   app.post('/threads/:id/machine/wake', async (c) => { const t = await thread(c); await runner().wakeMachine(t.id); return c.json(await core().state(t.id)); });
