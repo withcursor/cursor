@@ -239,18 +239,18 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-231 | Devices & desktop app | P2 | done | phase2-14 |  | Fixture scan links git folders by origin remote and authenticated device scan reports persist project folder metadata. |
 | CAPY-232 | Devices & desktop app | P2 | done | unblock-34 |  | paired-device runs write no machine-estimate cost entries (unblock-34). |
 | CAPY-233 | Devices & desktop app | P2 | done | unblock-34 |  | device event feed and browser reply seam reach fake device run (unblock-34). |
-| CAPY-234 | Devices & desktop app | P2 | blocked | phase2-14 |  | Device status and a 24 h wait-until timestamp are durable, but runner placement does not yet wait for device reconnect. |
-| CAPY-235 | Devices & desktop app | P2 | blocked | phase2-14 |  | The cloud-checkpoints setting is durable, but checkpoint capture/upload of device worktrees is not implemented. |
-| CAPY-236 | Devices & desktop app | P2 | blocked | phase2-14 |  | The move-to-cloud toggle is durable, but offline automatic migration is not implemented. |
+| CAPY-234 | Devices & desktop app | P2 | done | unblock-35 |  | offline device runs wait up to 24h, resume on reconnect, then fail clearly (unblock-35). |
+| CAPY-235 | Devices & desktop app | P2 | done | unblock-35 |  | post-run checkpoint bundles upload only when cloud checkpoints are enabled (unblock-35). |
+| CAPY-236 | Devices & desktop app | P2 | done | unblock-35 |  | move-to-cloud restores the latest checkpoint through the machine restoration seam (unblock-35). |
 | CAPY-237 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-238 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-239 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
-| CAPY-240 | Devices & desktop app | P2 | blocked | phase2-14 |  | The keep-awake setting is durable, but no flotilla-runner power-management enforcement exists yet. |
+| CAPY-240 | Devices & desktop app | P2 | done | unblock-35 |  | runner holds systemd-inhibit/caffeinate only while agents run (unblock-35). |
 | CAPY-241 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-242 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-243 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-244 | Devices & desktop app | P2 | done | unblock-34 |  | device runs use owner git identity and direct linked folder with sandbox none (unblock-34). |
-| CAPY-245 | Devices & desktop app | P2 | blocked | phase2-15 |  |  History import accepts explicit local-only requests but does not parse Claude Code/Codex histories or create threads.  |
+| CAPY-245 | Devices & desktop app | P2 | done | unblock-35 |  | explicit local Claude Code/Codex history fixtures import as threads with messages (unblock-35). |
 | CAPY-246 | Devices & desktop app | P2 | done | unblock-34 |  | no-plan device runs accept free models and refuse paid models (unblock-34). |
 | CAPY-247 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-248 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |

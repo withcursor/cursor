@@ -8,7 +8,7 @@ async function main() {
   if (code || !runner.config()?.token) await runner.pairInteractive({ code, email: value('--email') ?? process.env.FLOTILLA_EMAIL, password: process.env.FLOTILLA_PASSWORD, provider: value('--provider'), ssoToken: process.env.FLOTILLA_SSO_TOKEN });
   if (args.includes('--once')) {
     const fixture = value('--fixture');
-    const result = await runner.runOnce(value('--agent') ?? 'fake-agent', fixture ? [fixture] : [], process.cwd());
+    const result = await runner.runOnce(value('--agent') ?? 'fake-agent', fixture ? [fixture] : [], process.cwd(), value('--thread'));
     if (result.rePairRequired) throw new Error('device requires re-pairing');
     return;
   }

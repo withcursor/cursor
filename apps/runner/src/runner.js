@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { lstat, readFile } from 'node:fs/promises';
 import { hostname, platform, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import QRCode from 'qrcode';
@@ -88,17 +89,62 @@ export class FlotillaRunner {
     if (device.trust !== 'trusted') throw new Error('device was not approved in time');
     return { device, token: paired.token };
   }
-  async executeHeadless(command, args = [], cwd = process.cwd()) {
-    await this.heartbeat('online');
+  inhibitorCommand() {
+    return this.platform === 'darwin'
+      ? { command: 'caffeinate', args: ['-dimsu'] }
+      : { command: 'systemd-inhibit', args: ['--what=sleep:idle', '--why=flotilla agent running', 'sleep', 'infinity'] };
+  }
+  async capture(command, args, cwd) {
     const child = this.spawner(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = ''; let stderr = '';
     child.stdout.on('data', (d) => { stdout += d; }); child.stderr.on('data', (d) => { stderr += d; });
     const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', resolve); });
-    await this.heartbeat(code === 0 ? 'online' : 'offline').catch(() => undefined);
-    if (code !== 0) throw new Error(`agent exited ${code}: ${stderr.trim()}`);
-    return { stdout, stderr, exitCode: code };
+    if (code !== 0) throw new Error(stderr.trim() || `${command} exited ${code}`);
+    return stdout;
   }
-  async runOnce(command, args, cwd) {
+  async deviceRequest(path, body) {
+    const config = this.config(); if (!config?.token) throw new Error('device is not paired');
+    return (await this.req(path, { method: 'POST', token: config.token, body })).data;
+  }
+  async checkpointWork(cwd, threadId) {
+    const status = await this.capture('git', ['status', '--porcelain'], cwd).catch(() => '');
+    if (!status.trim()) return { uploaded: false, reason: 'no uncommitted work' };
+    const diff = await this.capture('git', ['diff', 'HEAD', '--'], cwd).catch(() => '');
+    const untrackedNames = (await this.capture('git', ['ls-files', '--others', '--exclude-standard'], cwd).catch(() => '')).split('\n').filter(Boolean).slice(0, 100);
+    const untracked = [];
+    for (const name of untrackedNames) {
+      try { const data = await readFile(join(cwd, name), 'utf8'); if (data.length <= 1_000_000) untracked.push({ name, data }); } catch { /* binary or unreadable files are represented by status only */ }
+    }
+    return this.deviceRequest('/device-resilience/checkpoints', { threadId, bundle: { status, diff, untracked, createdAt: new Date().toISOString() } });
+  }
+  async importHistory(source, path, messages, { explicitOptIn = false, localOnly = true } = {}) {
+    if (!messages) {
+      const text = await readFile(path, 'utf8');
+      messages = text.split('\n').filter((line) => line.trim()).map((line) => {
+        const x = JSON.parse(line);
+        return { role: x.role ?? (x.type === 'assistant' ? 'assistant' : 'user'), text: String(x.text ?? x.message ?? x.content ?? ''), at: x.at ?? x.timestamp };
+      }).filter((x) => x.text);
+    }
+    return this.deviceRequest('/device-resilience/import-history', { source, path, explicitOptIn, localOnly, messages });
+  }
+  async executeHeadless(command, args = [], cwd = process.cwd()) {
+    const device = await this.heartbeat('online');
+    let inhibitor;
+    if (device.settings?.keepAwakeWhileRunning) {
+      const hold = this.inhibitorCommand();
+      inhibitor = this.spawner(hold.command, hold.args, { cwd, stdio: 'ignore' }); inhibitor.on?.('error', () => {});
+    }
+    try {
+      const child = this.spawner(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+      let stdout = ''; let stderr = '';
+      child.stdout.on('data', (d) => { stdout += d; }); child.stderr.on('data', (d) => { stderr += d; });
+      const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', resolve); });
+      await this.heartbeat(code === 0 ? 'online' : 'offline').catch(() => undefined);
+      if (code !== 0) throw new Error(`agent exited ${code}: ${stderr.trim()}`);
+      return { stdout, stderr, exitCode: code };
+    } finally { inhibitor?.kill?.(); }
+  }
+  async runOnce(command, args, cwd, threadId) {
     if (!this.config()?.token) {
       const config = this.config();
       if (config?.auth) {
@@ -111,7 +157,11 @@ export class FlotillaRunner {
       }
       return { rePairRequired: true, pairingStarted: false, tokenCleared: true };
     }
-    try { return await this.executeHeadless(command, args, cwd); }
+    try {
+      const result = await this.executeHeadless(command, args, cwd);
+      if (threadId) result.checkpoint = await this.checkpointWork(cwd, threadId).catch(() => ({ uploaded: false, reason: 'checkpoint failed' }));
+      return result;
+    }
     catch (err) { if (err.status === 401) return { rePairRequired: true, tokenCleared: !existsSync(this.configPath) }; throw err; }
   }
 }
