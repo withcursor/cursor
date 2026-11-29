@@ -101,7 +101,7 @@ Counted in `docs/plan/PARITY.md`: done 483, blocked 110, needs-human-login 24, n
 | unblock-22-pwa-push-docs | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/170 | installable PWA fixture, signed encrypted per-device push, docs Markdown twins, server theme and project logos; see `docs/runlog/unblock-22.md` |
 | unblock-23-gemini-plugin-verify | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/171 | Gemini media adapter fixture and signed plugin verification; see `docs/runlog/unblock-23.md` |
 | unblock-24-github-gpg-depreader | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/172 | managed commit signing keys and scoped read-only dependency credentials; see `docs/runlog/unblock-24.md` |
-| unblock-25-vendor-connectors | in PR | 1 |  | Vercel preview ordering, Paper MCP design tools, named marketplace catalog, Firecrawl/Exa retrieval; see `docs/runlog/unblock-25.md` |
+| unblock-25-vendor-connectors | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/173 | Vercel preview ordering, Paper MCP design tools, named marketplace catalog, Firecrawl/Exa retrieval; see `docs/runlog/unblock-25.md` |
 
 ## Next action
 
