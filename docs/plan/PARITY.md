@@ -66,7 +66,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-058 | Subagents & forks | P2 | done | phase2-18 | https://github.com/flotilla-ai/flotilla/pull/44 | After-run hook queues `Subagent N "title" finished. Summary:` or `... is blocked and asks: <question>` on the parent inbox; `GET /subagents/:id/progress` reads state, tool calls and text (prose is buffered by the kernel scrubber until the run ends). |
 | CAPY-059 | Subagents & forks | P2 | done | phase2-18 | https://github.com/flotilla-ai/flotilla/pull/44 | `GET /subagents/:id/diff` (mirror `base...branch`, applies with `git apply`), `POST /subagents/:id/pr` (head = child branch), `POST /subagents/:id/feedback`. Applying the patch inside the parent workspace is left to the parent agent. |
 | CAPY-060 | Subagents & forks | P2 | done | phase2-18 | https://github.com/flotilla-ai/flotilla/pull/44 | Per-subagent engine resolved through the model catalog (`resolveEngine`); granted budget = min(request, parent cap − spent − sibling grants), 403 when nothing is left. |
-| CAPY-061 | Subagents & forks | P2 | blocked | phase2-18 | https://github.com/flotilla-ai/flotilla/pull/44 | No paired-device machine driver on `flotilla/p1`; needs the BYOM/device-pairing unit to add a placement target. |
+| CAPY-061 | Subagents & forks | P2 | done | unblock-34 | https://github.com/flotilla-ai/flotilla/pull/44 | named-device subagent run plane while parent remains cloud; fake executor fixture (unblock-34). |
 | CAPY-062 | Subagents & forks | P2 | done | unblock-10 | https://github.com/flotilla-ai/flotilla/pull/114 | Run-token `sibling.create`/`sibling.message` MCP tools use the budgeted subagent lifecycle for started parallel same-parent siblings and reject drafts, non-siblings and other owners. |
 | CAPY-063 | Subagents & forks | P2 | done | unblock-16 | https://github.com/flotilla-ai/flotilla/pull/149 | `/side` creates a copied child conversation, copies the workspace inside the source machine (including uncommitted files), resumes the copied fake session, runs from the private copied cwd, and the web action opens a thread tab. Fixture/local-mock proof; live vendor session files unverified. |
 | CAPY-064 | Subagents & forks | P2 | done | unblock-16 | https://github.com/flotilla-ai/flotilla/pull/149 | `/fork` copies conversation/workspace into an idle fresh-machine child titled `Fork of …`; `/fork-summary` copies the workspace but starts only from a deterministic local summary prompt. Fixture/local-mock proof; live vendor session files unverified. |
@@ -96,8 +96,8 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-088 | Captains | P2 | done | phase2-20 |  | Promotion preserves `owner_id` and crew membership requires matching owner, so Captain actions run as the owner identity; regression in `create-crew.test.ts`. |
 | CAPY-089 | Captains | P3 | done |  |  | Owner-only Captain actions cover rename, face/alias, crew placement, access transfer, demote and confirmed delete, with audit rows. |
 | CAPY-090 | Captains | P2 | done | phase2-20 |  | Crew admission requires exactly the same `project_id` as the Captain, including null/non-null separation; regression in `create-crew.test.ts`. |
-| CAPY-091 | Captains | P2 | blocked | phase2-21 |  | Captains default to pool placement, but paired-device Captain execution is unavailable because no paired-device plane exists. |
-| CAPY-092 | Captains | P2 | blocked | phase2-21 |  | Pool placement and per-thread machine-name metadata exist, but cloud-vs-device selection fails closed because paired devices are unavailable. |
+| CAPY-091 | Captains | P2 | done | unblock-34 |  | captain cloud default with sleeping-between-turns metadata or configured paired device (unblock-34). |
+| CAPY-092 | Captains | P2 | done | unblock-34 |  | crew default device and per-thread machine-name override (unblock-34). |
 | CAPY-093 | Captains | P3 | blocked |  |  | Command parser recognizes captain= and !queue/!steer, but Slack inbound command delivery does not exist. |
 | CAPY-094 | Captains | P2 | done | phase2-21 |  | Captain alias is durable profile metadata with validation. |
 | CAPY-095 | Captains | P2 | done | unblock-11 | https://github.com/flotilla-ai/flotilla/pull/121 | Automations can target an existing Captain thread; scheduled runs message it and Captain-targeted trigger context hands the ticket fields to it. |
@@ -237,8 +237,8 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-229 | Devices & desktop app | P2 | done | phase2-14 |  | Machine picker API returns cloud plus approved paired devices with status, platform, workspace policy and zero local machine metering metadata. |
 | CAPY-230 | Devices & desktop app | P2 | done | phase2-14 |  | Device workspace policy persists new-worktree default, existing-worktree or current-checkout paths with validation. |
 | CAPY-231 | Devices & desktop app | P2 | done | phase2-14 |  | Fixture scan links git folders by origin remote and authenticated device scan reports persist project folder metadata. |
-| CAPY-232 | Devices & desktop app | P2 | blocked | phase2-14 |  | Paired devices carry machineMetering=none metadata, but runner execution/billing does not yet place or meter threads on devices. |
-| CAPY-233 | Devices & desktop app | P2 | blocked | phase2-14 |  | The self-hosted API is central, but local threads cannot execute on paired devices yet, so browser follow/reply of a real local thread is unproven. |
+| CAPY-232 | Devices & desktop app | P2 | done | unblock-34 |  | paired-device runs write no machine-estimate cost entries (unblock-34). |
+| CAPY-233 | Devices & desktop app | P2 | done | unblock-34 |  | device event feed and browser reply seam reach fake device run (unblock-34). |
 | CAPY-234 | Devices & desktop app | P2 | blocked | phase2-14 |  | Device status and a 24 h wait-until timestamp are durable, but runner placement does not yet wait for device reconnect. |
 | CAPY-235 | Devices & desktop app | P2 | blocked | phase2-14 |  | The cloud-checkpoints setting is durable, but checkpoint capture/upload of device worktrees is not implemented. |
 | CAPY-236 | Devices & desktop app | P2 | blocked | phase2-14 |  | The move-to-cloud toggle is durable, but offline automatic migration is not implemented. |
@@ -249,9 +249,9 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-241 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-242 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-243 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
-| CAPY-244 | Devices & desktop app | P2 | blocked | phase2-15 |  |  Placement records container isolation and a git identity shape, but the runner does not yet execute on the paired device as the user or prove linked-folder sandboxing.  |
+| CAPY-244 | Devices & desktop app | P2 | done | unblock-34 |  | device runs use owner git identity and direct linked folder with sandbox none (unblock-34). |
 | CAPY-245 | Devices & desktop app | P2 | blocked | phase2-15 |  |  History import accepts explicit local-only requests but does not parse Claude Code/Codex histories or create threads.  |
-| CAPY-246 | Devices & desktop app | P2 | blocked | phase2-15 |  |  No free-model execution policy exists for This Mac/no-plan device runs.  |
+| CAPY-246 | Devices & desktop app | P2 | done | unblock-34 |  | no-plan device runs accept free models and refuse paid models (unblock-34). |
 | CAPY-247 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-248 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-249 | Devices & desktop app | P2 | done | phase2-15 |  |  Per-device worktree validation requires an absolute local folder with at least 1 GB free.  |
@@ -498,7 +498,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-487 | Usage & analytics | P3 | done | phase3-09 |  |  By-member analytics rank by cost or tokens while cached tokens are reported separately rather than double-counted.  |
 | CAPY-488 | Devices & desktop app | P2 | done | phase2-15 |  |  Worktree folder policy is stored per paired device and exposed by the API.  |
 | CAPY-489 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
-| CAPY-490 | Devices & desktop app | P2 | blocked | phase2-15 |  |  Placement API distinguishes cloud/paired device and waiting-reconnect, but thread rows do not yet render that placement or execute the reconnect handoff.  |
+| CAPY-490 | Devices & desktop app | P2 | done | unblock-34 |  | thread placement labels cloud/device and waiting reconnect resume (unblock-34). |
 | CAPY-491 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-492 | Captains | P2 | done | phase2-21 |  | API creates a crew thread in the Captain project and adds/removes crew membership. |
 | CAPY-493 | Captains | P2 | done | phase2-21 |  | Captain photo upload stores bounded png/jpeg/webp bytes and org library selection is supported. |
