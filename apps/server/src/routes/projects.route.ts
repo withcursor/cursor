@@ -83,7 +83,7 @@ export function createProjectsRoute(pool = new pg.Pool({ connectionString: proce
     if ((err as { code?: string }).code === '23505') return c.json({ error: 'project code already in use' }, 409);
     throw err;
   };
-  const visible = async (id: string, user: string) => (await pool.query("SELECT * FROM projects WHERE id=$1 AND (owner_id=$2 OR visibility='shared' OR EXISTS (SELECT 1 FROM org_resources r JOIN org_members om ON om.org_id=r.org_id AND om.user_id=$2 WHERE r.resource_id=projects.id AND r.type='project' AND r.visibility='shared'))", [id, user])).rows[0] as Row | undefined;
+  const visible = async (id: string, user: string) => (await pool.query("SELECT * FROM projects WHERE id=$1 AND (owner_id=$2 OR visibility='shared' OR EXISTS (SELECT 1 FROM org_resources r JOIN orgs o ON o.id=r.org_id AND o.deleted_at IS NULL JOIN org_members om ON om.org_id=r.org_id AND om.user_id=$2 WHERE r.resource_id=projects.id AND r.type='project' AND r.visibility='shared'))", [id, user])).rows[0] as Row | undefined;
   const owned = async (id: string, user: string) => (await pool.query('SELECT * FROM projects WHERE id=$1 AND owner_id=$2', [id, user])).rows[0] as Row | undefined;
   const isAdmin = async (user: string) => Boolean((await pool.query("SELECT 1 FROM users WHERE id=$1 AND role='admin'", [user])).rows[0]);
   const serverToken = (r: ProjectRepository) => Boolean(process.env.GITHUB_TOKEN) && r.provider !== 'local' && isGitHubRemote(r.fullName);
@@ -111,7 +111,7 @@ export function createProjectsRoute(pool = new pg.Pool({ connectionString: proce
   }
 
   app.get('/', async (c) => {
-    const rows = await pool.query("SELECT * FROM projects WHERE owner_id=$1 OR visibility='shared' OR EXISTS (SELECT 1 FROM org_resources r JOIN org_members om ON om.org_id=r.org_id AND om.user_id=$1 WHERE r.resource_id=projects.id AND r.type='project' AND r.visibility='shared') ORDER BY created_at,id", [userId(c)]);
+    const rows = await pool.query("SELECT * FROM projects WHERE owner_id=$1 OR visibility='shared' OR EXISTS (SELECT 1 FROM org_resources r JOIN orgs o ON o.id=r.org_id AND o.deleted_at IS NULL JOIN org_members om ON om.org_id=r.org_id AND om.user_id=$1 WHERE r.resource_id=projects.id AND r.type='project' AND r.visibility='shared') ORDER BY created_at,id", [userId(c)]);
     return c.json(rows.rows.map(view));
   });
   app.get('/suggestions', async (c) => {

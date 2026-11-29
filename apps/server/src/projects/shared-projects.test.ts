@@ -31,5 +31,5 @@ it('CAPY-182: org members start threads and Captains in shared projects but priv
  const captain=await call('/',{projectId:'prj_shared',title:'Member captain'},'usr_member');
  expect(captain.status).toBe(201);expect(captain.json).toMatchObject({project_id:'prj_shared',owner_id:'usr_member',role:'captain'});
  expect((await call('/',{projectId:'prj_private',title:'Denied captain'},'usr_member')).status).toBe(404);
- expect((await call('/',{projectId:'prj_shared',title:'Outsider captain'},'usr_out')).status).toBe(404);
+ expect((await call('/',{projectId:'prj_shared',title:'Outsider captain'},'usr_out')).status).toBe(404);await pool.query(`UPDATE orgs SET deleted_at=now() WHERE id='org_share'`);expect((await call('/',{projectId:'prj_shared',title:'Deleted org captain'},'usr_member')).status).toBe(404);
 });
