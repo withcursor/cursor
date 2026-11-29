@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS device_run_events (
   direction text NOT NULL CHECK (direction IN ('device','browser')),
   kind text NOT NULL,
   payload jsonb NOT NULL DEFAULT '{}'::jsonb,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  delivered_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS device_run_events_thread ON device_run_events(thread_id,id);
