@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type pg from 'pg';
+import type pg from 'pg';import type { SlackToolsStore } from '../slack-tools/index.js';
 import { ApiFailure } from '../api-platform/types.js';
 
 export type FetchLike = typeof fetch;
@@ -66,13 +66,23 @@ export class WebRetrievalConnector{
   const p=this.provider(providerName);const r=await this.fetchImpl(`${p.baseUrl}/retrieve`,{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${p.apiKey}`},body:JSON.stringify({url})});if(!r.ok)throw new ApiFailure('ValidationFailed',`${providerName} retrieval failed with ${r.status}`);return r.json() as Promise<SearchResult>;
  }
 }
-export type ConnectorToolDeps={paper?:PaperConnector;web?:WebRetrievalConnector};
-export const connectorToolNames=['paper.read','paper.edit','web.search','web.retrieve'] as const;
+export type ConnectorToolDeps={paper?:PaperConnector;web?:WebRetrievalConnector;slack?:SlackToolsStore};
+export const connectorToolNames=['paper.read','paper.edit','web.search','web.retrieve','slack.read','slack.send','slack.react','slack.listChannels','slack.dmYou','slack.waitReactions','slack.edit','slack.delete','slack.readAsUser','slack.postAgentReply'] as const;
 export const connectorToolSchemas:Record<string,unknown>={
  'paper.read':{type:'object',properties:{fileId:{type:'string'}},required:['fileId']},
  'paper.edit':{type:'object',properties:{fileId:{type:'string'},content:{type:'string'},mode:{type:'string',enum:['replace','append']}},required:['fileId','content']},
  'web.search':{type:'object',properties:{provider:{type:'string',enum:['firecrawl','exa']},query:{type:'string'}},required:['provider','query']},
- 'web.retrieve':{type:'object',properties:{provider:{type:'string',enum:['firecrawl','exa']},url:{type:'string'}},required:['provider','url']}
+ 'web.retrieve':{type:'object',properties:{provider:{type:'string',enum:['firecrawl','exa']},url:{type:'string'}},required:['provider','url']},
+ 'slack.read':{type:'object',properties:{teamId:{type:'string'},channel:{type:'string'},ts:{type:'string'}},required:['teamId','channel']},
+ 'slack.send':{type:'object',properties:{teamId:{type:'string'},channel:{type:'string'},threadTs:{type:'string'},text:{type:'string'},files:{type:'array'}},required:['teamId','channel','text']},
+ 'slack.react':{type:'object',properties:{teamId:{type:'string'},channel:{type:'string'},ts:{type:'string'},name:{type:'string'}},required:['teamId','channel','ts','name']},
+ 'slack.listChannels':{type:'object',properties:{teamId:{type:'string'}},required:['teamId']},
+ 'slack.dmYou':{type:'object',properties:{teamId:{type:'string'},user:{type:'string'},text:{type:'string'}},required:['teamId','user','text']},
+ 'slack.waitReactions':{type:'object',properties:{teamId:{type:'string'},channel:{type:'string'},ts:{type:'string'}},required:['teamId','channel','ts']},
+ 'slack.edit':{type:'object',properties:{teamId:{type:'string'},channel:{type:'string'},ts:{type:'string'},text:{type:'string'}},required:['teamId','channel','ts','text']},
+ 'slack.delete':{type:'object',properties:{teamId:{type:'string'},channel:{type:'string'},ts:{type:'string'}},required:['teamId','channel','ts']},
+ 'slack.readAsUser':{type:'object',properties:{teamId:{type:'string'},threadId:{type:'string'},channelId:{type:'string'},privateChannel:{type:'boolean'}},required:['teamId','threadId','channelId']},
+ 'slack.postAgentReply':{type:'object',properties:{teamId:{type:'string'},channelId:{type:'string'},threadTs:{type:'string'},text:{type:'string'}},required:['teamId','channelId','threadTs','text']}
 };
 export async function handleConnectorTool(name:string,args:Record<string,unknown>,deps:ConnectorToolDeps,ownerId?:string):Promise<{handled:boolean;result?:unknown}>{
  if(name==='paper.read'&&deps.paper){if(!ownerId)throw new ApiFailure('ValidationFailed','Paper caller identity is required');return{handled:true,result:await deps.paper.read(String(args.fileId??''),ownerId)}};
@@ -84,5 +94,10 @@ export async function handleConnectorTool(name:string,args:Record<string,unknown
  }
  if(name==='web.search'&&deps.web)return{handled:true,result:await deps.web.search(args.provider==='exa'?'exa':'firecrawl',String(args.query??''))};
  if(name==='web.retrieve'&&deps.web)return{handled:true,result:await deps.web.retrieve(args.provider==='exa'?'exa':'firecrawl',String(args.url??''))};
- return{handled:['paper.read','paper.edit','web.search','web.retrieve'].includes(name),result:undefined};
+ if(name.startsWith('slack.')&&deps.slack){
+  if(name==='slack.readAsUser'){if(!ownerId)throw new ApiFailure('ValidationFailed','Slack caller identity is required');return{handled:true,result:await deps.slack.readAsUser(ownerId,String(args.teamId??''),String(args.threadId??''),String(args.channelId??''),args.privateChannel!==false)}}
+  if(name==='slack.postAgentReply')return{handled:true,result:await deps.slack.postAgentReply(String(args.teamId??''),String(args.channelId??''),String(args.threadTs??''),String(args.text??''),args.botToken==null?undefined:String(args.botToken),ownerId)}
+  const tool=name.slice('slack.'.length);return{handled:true,result:await deps.slack.agentTool(tool,{...args,botUserId:String(args.botUserId??''),authorId:String(args.authorId??args.botUserId??'')},ownerId)}
+ }
+ return{handled:['paper.read','paper.edit','web.search','web.retrieve','slack.read','slack.send','slack.react','slack.listChannels','slack.dmYou','slack.waitReactions','slack.edit','slack.delete','slack.readAsUser','slack.postAgentReply'].includes(name),result:undefined};
 }

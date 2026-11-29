@@ -20,13 +20,14 @@ import { subagentCore } from '../subagent-core/store.js';
 import { modelsCatalogStore } from '../models-catalog/store.js';
 import { playbookPromptPrefix } from '../captain-playbook/index.js';
 import { PaperConnector, WebRetrievalConnector, type WebProviderConfig } from '../connectors/index.js';
+import { slackToolsStore } from '../routes/slack-tools.route.js';
 
 export default { name:'captain-tools', async start(){
  if(process.env.FLOTILLA_CAPTAIN_TOOLS==='0')return async()=>undefined;
  const tokens=new RunTokenService();setRunTokenService(tokens);
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL??'postgres://postgres@postgres:5432/flotilla'});
  const providers:WebProviderConfig[]=['firecrawl','exa'].map((provider)=>({provider:provider as 'firecrawl'|'exa',baseUrl:process.env[`FLOTILLA_${provider.toUpperCase()}_URL`]??'',apiKey:process.env[`FLOTILLA_${provider.toUpperCase()}_API_KEY`]})).filter((x)=>x.baseUrl);
- const connectors={...(process.env.FLOTILLA_PAPER_MCP_URL?{paper:new PaperConnector(process.env.FLOTILLA_PAPER_MCP_URL,process.env.FLOTILLA_PAPER_TOKEN??'')}:{}),...(providers.length?{web:new WebRetrievalConnector(providers)}:{})};
+ const connectors={slack:slackToolsStore(),...(process.env.FLOTILLA_PAPER_MCP_URL?{paper:new PaperConnector(process.env.FLOTILLA_PAPER_MCP_URL,process.env.FLOTILLA_PAPER_TOKEN??'')}:{}),...(providers.length?{web:new WebRetrievalConnector(providers)}:{})};
  const service=new CaptainToolService({pool,tokens,runner:defaultRunner(),environments:environmentStore(),mcp:mcpStore(),subagents:subagentCore(),resolveEngine:(user,engine)=>modelsCatalogStore().resolve(user,engine),connectors});
  const memory=new MemoryV2Service({pool,tokens});
  const dburl=process.env.DATABASE_URL??'postgres://postgres@postgres:5432/flotilla';

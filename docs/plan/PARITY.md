@@ -32,7 +32,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-026 | Threads | P2 | done | unblock-02 | https://github.com/flotilla-ai/flotilla/pull/97 | Server: runner-queue.test.ts (GET/PATCH `/threads/:id/context`). Web: `ContextMeter` shows used / context-window tokens and a Compact at input that PATCHes, disabled when the adapter lacks `compaction` (queue-model.test.ts, apps/web/e2e/composer-queue.spec.ts). Org default is the server `FLOTILLA_COMPACT_AT` value; no org setting UI. |
 | CAPY-027 | Threads | P2 | done | phase2-06 | https://github.com/flotilla-ai/flotilla/pull/40 | Agent replies split into heading sections with a Reply button that quotes the section into the composer; tool calls and other work between messages fold into one `Worked · N tool calls` line (unit + browser). |
 | CAPY-028 | Threads | P3 | done | phase3-01 |  | fenced chart/HTML visuals and inline thread rendering are fixture-tested.  |
-| CAPY-029 | Threads | P3 | blocked | phase3-01 |  | inline Mermaid flowchart fixture exists, but Slack image posting is not implemented.  |
+| CAPY-029 | Threads | P3 | done | unblock-41 |  | Mermaid blocks in agent replies are rendered and uploaded to Slack threads (unblock-41). |
 | CAPY-030 | Threads | P3 | done | phase3-01 |  | durable owner-scoped pin/box media annotations are fixture-tested.  |
 | CAPY-031 | Threads | P3 | done | unblock-23 | https://github.com/flotilla-ai/flotilla/pull/171 | Gemini adapter fixture declares audio/video, passes a video file to a fake `gemini` CLI, parses JSONL events, and rejects video for Claude Code/Codex manifests; live vendor CLI unverified.  |
 | CAPY-032 | Threads | P2 | done | phase2-06 | https://github.com/flotilla-ai/flotilla/pull/40 | Composer `No project` creates a thread with `projectId: null` (browser); the fake adapter runs it in `/workspace` with no repo or branch (thread-composer.test.ts). This Mac pairing belongs to the host adapter units. |
@@ -418,9 +418,9 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-409 | Slack | P3 | done | unblock-39 |  | channel project mapping routes mentions to mapped project (unblock-39). |
 | CAPY-410 | Slack | P3 | done | unblock-40 |  | Slack directives populate project folder channel title model reasoning machine captain (unblock-40). |
 | CAPY-411 | Slack | P3 | done | unblock-40 |  | Slack bang flags parse and apply while unknown flags stay in text (unblock-40). |
-| CAPY-412 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
+| CAPY-412 | Slack | P3 | done | unblock-41 |  | Personal Slack links store token references and Read Slack as you is read-only (unblock-41). |
 | CAPY-413 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
-| CAPY-414 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
+| CAPY-414 | Slack | P3 | done | unblock-41 |  | Agent Slack tools cover read send files react list DM wait and own-message edit delete (unblock-41). |
 | CAPY-415 | Slack | P3 | done | unblock-39 |  | configurable aside prefix prevents agent submission (unblock-39). |
 | CAPY-416 | Linear | P3 | blocked | phase3-13-linear-integrations |  | Blocked: the Linear connector, native agent sessions, routing maps, progress sync, and stop-signal webhook handling are not implemented. |
 | CAPY-417 | Linear | P3 | blocked | phase3-13-linear-integrations |  | Blocked: the Linear connector, native agent sessions, routing maps, progress sync, and stop-signal webhook handling are not implemented. |
@@ -524,7 +524,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-513 | UI surfaces | P3 | done | phase3-15 |  | single-HTML generated page shell uses viewport and baseline Flotilla styling.  |
 | CAPY-514 | SSO & sign-in | P3 | done | unblock-27 |  | Passkeys are named and renamed; Security page/API expose sign-in method, passkeys and account emails; a second email is verified and made primary. |
 | CAPY-515 | Slack | P3 | done | unblock-39 |  | admins can disable thread links and confirmation posts (unblock-39). |
-| CAPY-516 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
+| CAPY-516 | Slack | P3 | done | unblock-41 |  | Private Slack reads require a per-thread allow before succeeding (unblock-41). |
 | CAPY-517 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
 | CAPY-518 | GitHub | P2 | done | phase2-35 |  | Admin `DELETE /github/accounts/:id` revokes the account and installations; non-owner members get 404 (`github-integration.test.ts`). |
 | CAPY-519 | MCP & plugins | P2 | done | phase2-34 | https://github.com/flotilla-ai/flotilla/pull/55 | rename / enable / widen proposals answered via `/approvals/:id/answer` apply in one click; decline leaves the server unchanged. |
