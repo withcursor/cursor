@@ -121,18 +121,18 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-113 | Pull requests & autofix | P2 | done | unblock-08-pr-page-wiring |  | Implemented with Postgres fixture and local web unit tests; live GitHub behavior unverified. |
 | CAPY-114 | Pull requests & autofix | P2 | done | unblock-08-pr-page-wiring |  | Implemented with Postgres fixture and local web unit tests; live GitHub behavior unverified. |
 | CAPY-115 | Pull requests & autofix | P2 | needs-human-login | phase2-23 |  | Fixture gateway proves merge methods/comment/update/auto-merge and blocked reasons; live GitHub mutation still requires a connected account. |
-| CAPY-116 | Pull requests & autofix | P3 | blocked | phase3-04-pr-advanced |  | Blocked: this requires live GitHub/desktop PR workspaces and a browser or mobile visual-check runner that Flotilla does not yet have. |
+| CAPY-116 | Pull requests & autofix | P3 | done | unblock-31 |  | Force merge calls the gateway with user identity and bypass flag, and is forbidden unless bypass permission exists. |
 | CAPY-117 | Pull requests & autofix | P2 | needs-human-login | phase2-23 |  | Fixture gateway receives the connected-login actor vs flotilla fallback; live posting identity needs GitHub verification. |
 | CAPY-118 | Pull requests & autofix | P1 | needs-human-login | phase1 | https://github.com/flotilla-ai/flotilla/pull/1 | validate with live GitHub CI: failing and passing checks wake the owning thread. |
 | CAPY-119 | Pull requests & autofix | P1 | done | phase1 | https://github.com/flotilla-ai/flotilla/pull/1 | Covered by merged phase 1 scope; row-specific proof is in the linked phase-1 runlog where available. |
 | CAPY-120 | Pull requests & autofix | P2 | done | phase2-23 |  | Open PRs with no CI wake their owning thread once about 30 minutes after the last push. |
-| CAPY-121 | Pull requests & autofix | P3 | blocked | phase3-04-pr-advanced |  | Blocked: this requires live GitHub/desktop PR workspaces and a browser or mobile visual-check runner that Flotilla does not yet have. |
-| CAPY-122 | Pull requests & autofix | P3 | blocked | phase3-04-pr-advanced |  | Blocked: this requires live GitHub/desktop PR workspaces and a browser or mobile visual-check runner that Flotilla does not yet have. |
+| CAPY-121 | Pull requests & autofix | P3 | done | unblock-31 |  | Base-branch PR stacks are detected, render position chips such as 2/3, and merge only from the bottom. |
+| CAPY-122 | Pull requests & autofix | P3 | done | unblock-31 |  | Fork PRs check out from the fork remote while pushing uses a Flotilla-owned branch rather than the fork. |
 | CAPY-123 | Pull requests & autofix | P2 | needs-human-login | phase2-23 |  | Fixture gateway proves summary/comment/request-changes/approve actor selection; live review submission needs GitHub verification. |
-| CAPY-124 | Pull requests & autofix | P3 | blocked | phase3-04-pr-advanced |  | Blocked: this requires live GitHub/desktop PR workspaces and a browser or mobile visual-check runner that Flotilla does not yet have. |
+| CAPY-124 | Pull requests & autofix | P3 | done | unblock-31 |  | Labels add/remove through the gateway; Preview chips parse Vercel, Cloudflare and other deploy comments. |
 | CAPY-125 | Pull requests & autofix | P2 | done | phase2-23 |  | /pulls lists installed-repository PRs and supports author:/repo:/status:/label:/since: filters. |
 | CAPY-126 | Pull requests & autofix | P2 | done | unblock-08-pr-page-wiring |  | Implemented with Postgres fixture and local web unit tests; live GitHub behavior unverified. |
-| CAPY-127 | Pull requests & autofix | P3 | blocked | phase3-04-pr-advanced |  | Blocked: this requires live GitHub/desktop PR workspaces and a browser or mobile visual-check runner that Flotilla does not yet have. |
+| CAPY-127 | Pull requests & autofix | P3 | done | unblock-31 |  | Local PRs expose a Diff tab and ready/draft/close/reopen/merge transitions on the local fixture. |
 | CAPY-128 | Pull requests & autofix | P1 | needs-human-login | phase1 | https://github.com/flotilla-ai/flotilla/pull/1 | measure live CI pickup latency with a real GitHub check suite. |
 | CAPY-129 | Pull requests & autofix | P1 | needs-human-login | phase1 | https://github.com/flotilla-ai/flotilla/pull/1 | validate Actions log reading and rerun permissions with a real GitHub token. |
 | CAPY-130 | Review | P2 | done | unblock-14 |  | Fixture-proven: dedicated review machine boots, clones a real git fixture, verifies exact PR head, and runs fake review agent there; live private GitHub cloning unverified. |
