@@ -1,12 +1,12 @@
 # Flotilla progress
 
 Current phase: unblock run (clearing the 199 rows that were `blocked` at `f08de2a`). Units run serially in the parent session (no child sessions: no free/SWE 2.1 child mode can be selected).
-Last unit: unblock-17-org-core (merged). Unblock units merged or blocked: 17 of 52.
+Last unit: unblock-18-org-admin (merged). Unblock units merged or blocked: 18 of 52.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Row counts
 
-Counted in `docs/plan/PARITY.md`: done 468, blocked 125, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
+Counted in `docs/plan/PARITY.md`: done 469, blocked 124, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
 
 ## Unit table
 
@@ -94,13 +94,14 @@ Counted in `docs/plan/PARITY.md`: done 468, blocked 125, needs-human-login 24, n
 | unblock-15-env-pool-machine | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/148 | pool initialize/refresh/commands, Ask-to-set-up, WIP capture/push and failed-wake rebuild; see `docs/runlog/unblock-15.md` |
 | unblock-16-forks-side-chat | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/149 | fork/side-chat workspace and fake-session copies, fresh fork summaries, passage actions; see `docs/runlog/unblock-16.md` |
 | unblock-17-org-core | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/165 | org roles, hashed invites, DNS domain proof/join, member administration, active-org switching; see `docs/runlog/unblock-17.md` |
-| unblock-18-org-admin | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/166 | service users, visibility, sharing settings, lifecycle, transfers, audit log; see `docs/runlog/unblock-18.md` |
+| unblock-18-org-admin | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/166 | service users, visibility, sharing settings, lifecycle, transfers, audit log; see `docs/runlog/unblock-18.md` |
+| unblock-19-shared-projects | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/167 | org-shared project thread and Captain creation; see `docs/runlog/unblock-19.md` |
 
 ## Next action
 
-1. Merge unblock-18-org-admin after gates
-2. unblock-19
-3. unblock-20
+1. Merge unblock-19-shared-projects after gates
+2. unblock-20
+3. unblock-21
 
 Do not merge `flotilla/p1` into `main`.
 
@@ -121,7 +122,7 @@ See `docs/runlog/P1-EXIT.md` and phase-2 runlogs (phase2-33: `docs/runlog/phase2
 
 ## Final summary
 
-Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 468; blocked 125; needs-human-login 24; n-a 22; pending 0. P2: 258 done, 79 blocked, 16 needs-human-login. P3: 97 done, 95 blocked. P4: 22 blocked.
+Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 469; blocked 124; needs-human-login 24; n-a 22; pending 0. P2: 258 done, 79 blocked, 16 needs-human-login. P3: 97 done, 95 blocked. P4: 22 blocked.
 
 Blocked causes are grouped in `docs/runlog/P3-EXIT.md` and `docs/runlog/P4-EXIT.md`; exact row-level causes are in `docs/plan/PARITY.md`. The large groups are external Slack/Linear/vendor connectors, cloud phones/OIDC/SSO, desktop/mobile runtimes, organization administration, advanced issue/PR UI, and deeper model/machine integrations.
 

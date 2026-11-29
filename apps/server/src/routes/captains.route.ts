@@ -44,7 +44,7 @@ export function createCaptainsRoute(pool = new pg.Pool({ connectionString: proce
   app.get('/', async (c) => c.json({ items: await api.list(userId(c)) }));
   app.post('/', async (c) => {
     const b = await jsonBody(c);
-    if (b.projectId && !(await pool.query('SELECT 1 FROM projects WHERE id=$1 AND owner_id=$2', [b.projectId, userId(c)])).rows[0]) return c.json({ error: 'project not found' }, 404);
+    if (b.projectId && !(await pool.query(`SELECT 1 FROM projects p WHERE p.id=$1 AND (p.owner_id=$2 OR p.visibility='shared' OR EXISTS (SELECT 1 FROM org_resources r JOIN orgs o ON o.id=r.org_id AND o.deleted_at IS NULL JOIN org_members om ON om.org_id=r.org_id AND om.user_id=$2 WHERE r.resource_id=p.id AND r.type='project' AND r.visibility='shared'))`, [b.projectId, userId(c)])).rows[0]) return c.json({ error: 'project not found' }, 404);
     const maxConcurrentCrew = b.maxConcurrentCrew == null ? 5 : Number(b.maxConcurrentCrew);
     if (!Number.isInteger(maxConcurrentCrew) || maxConcurrentCrew < 1 || maxConcurrentCrew > 5) throw new ApiFailure('ValidationFailed', 'maxConcurrentCrew must be an integer from 1 to 5');
     const rows = await pool.query(`INSERT INTO threads (id,code,project_id,role,owner_id,title,status,engine,budget,spent) VALUES ('thr_'||gen_random_uuid(),'FLO-'||upper(substr(gen_random_uuid()::text,1,4)),$1,'captain',$2,$3,'idle',$4,$5,$6) RETURNING *`, [b.projectId ?? null, userId(c), b.title ?? 'Captain', JSON.stringify(b.engine ?? { adapter: 'fake' }), JSON.stringify(b.budget ?? budget), JSON.stringify(zero)]);

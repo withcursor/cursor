@@ -236,7 +236,7 @@ export class ThreadRunner {
 
   private async thread(threadId: string): Promise<Row | null> { return (await this.pool.query('SELECT * FROM threads WHERE id=$1', [threadId])).rows[0] ?? null; }
   private async projectAllowed(userId:string,projectId:string):Promise<Row|null>{
-    const row=(await this.pool.query(`SELECT p.* FROM projects p WHERE p.id=$1 AND (p.owner_id=$2 OR p.visibility='shared' OR EXISTS (SELECT 1 FROM org_resources r JOIN org_members om ON om.org_id=r.org_id AND om.user_id=$2 WHERE r.resource_id=p.id AND r.type='project' AND r.visibility='shared'))`,[projectId,userId])).rows[0] as Row|undefined;
+    const row=(await this.pool.query(`SELECT p.* FROM projects p WHERE p.id=$1 AND (p.owner_id=$2 OR p.visibility='shared' OR EXISTS (SELECT 1 FROM org_resources r JOIN orgs o ON o.id=r.org_id AND o.deleted_at IS NULL JOIN org_members om ON om.org_id=r.org_id AND om.user_id=$2 WHERE r.resource_id=p.id AND r.type='project' AND r.visibility='shared'))`,[projectId,userId])).rows[0] as Row|undefined;
     if(!row)return null;
     const primary=row.repo&&typeof row.repo==='object'?row.repo as Row:null;
     const serverToken=Boolean(process.env.GITHUB_TOKEN)&&primary&&typeof primary.fullName==='string'&&isGitHubRemote(primary.fullName);
