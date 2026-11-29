@@ -98,7 +98,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-090 | Captains | P2 | done | phase2-20 |  | Crew admission requires exactly the same `project_id` as the Captain, including null/non-null separation; regression in `create-crew.test.ts`. |
 | CAPY-091 | Captains | P2 | done | unblock-34 |  | captain cloud default with sleeping-between-turns metadata or configured paired device (unblock-34). |
 | CAPY-092 | Captains | P2 | done | unblock-34 |  | crew default device and per-thread machine-name override (unblock-34). |
-| CAPY-093 | Captains | P3 | blocked |  |  | Command parser recognizes captain= and !queue/!steer, but Slack inbound command delivery does not exist. |
+| CAPY-093 | Captains | P3 | done | unblock-40 |  | Slack captain directive and queue/steer modes deliver to named captain fixture (unblock-40). |
 | CAPY-094 | Captains | P2 | done | phase2-21 |  | Captain alias is durable profile metadata with validation. |
 | CAPY-095 | Captains | P2 | done | unblock-11 | https://github.com/flotilla-ai/flotilla/pull/121 | Automations can target an existing Captain thread; scheduled runs message it and Captain-targeted trigger context hands the ticket fields to it. |
 | CAPY-096 | Captains | P2 | done | phase2-22 |  | Captain-to-captain messages are durable and suppressed when an active suppress-chatter rule matches. |
@@ -414,10 +414,10 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-405 | GitHub | P2 | done | phase2-35 |  | Installations fail closed unless contents/write, pull-requests/write, checks/read, issues/write and metadata/read are present (`github-integration.test.ts`). |
 | CAPY-406 | Slack | P3 | done | unblock-39 |  | org-wide Slack OAuth install stores default project against local mock (unblock-39). |
 | CAPY-407 | Slack | P3 | done | unblock-39 |  | signed mentions start/continue one thread and reply in Slack thread (unblock-39). |
-| CAPY-408 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
+| CAPY-408 | Slack | P3 | done | unblock-40 |  | Slack thread controls help/aside/mute/archive/stop/unlink/web act on linked thread (unblock-40). |
 | CAPY-409 | Slack | P3 | done | unblock-39 |  | channel project mapping routes mentions to mapped project (unblock-39). |
-| CAPY-410 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
-| CAPY-411 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
+| CAPY-410 | Slack | P3 | done | unblock-40 |  | Slack directives populate project folder channel title model reasoning machine captain (unblock-40). |
+| CAPY-411 | Slack | P3 | done | unblock-40 |  | Slack bang flags parse and apply while unknown flags stay in text (unblock-40). |
 | CAPY-412 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
 | CAPY-413 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
 | CAPY-414 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
