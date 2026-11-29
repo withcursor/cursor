@@ -270,12 +270,12 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-262 | Cloud phones | P4 | done | unblock-45 |  | Revyl auto-connects on first use and existing accounts require admin approval (unblock-45). |
 | CAPY-263 | Cloud phones | P4 | done | unblock-45 |  | Admins can disconnect provider and toggle mobile builds/devices with enforcement (unblock-45). |
 | CAPY-264 | Cloud phones | P4 | done | unblock-45 |  | Phone device models come from the provider and unknown models are rejected (unblock-45). |
-| CAPY-265 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
-| CAPY-266 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
-| CAPY-267 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
-| CAPY-268 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
-| CAPY-269 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
-| CAPY-270 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
+| CAPY-265 | Cloud phones | P4 | done | unblock-46 |  | Mobile Expo RN native iOS and native Android builds run on provider runner with thread build rows (unblock-46). |
+| CAPY-266 | Cloud phones | P4 | done | unblock-46 |  | Queued mobile builds cancel after two hours and infra failures retry exactly once (unblock-46). |
+| CAPY-267 | Cloud phones | P4 | done | unblock-46 |  | iOS runner macOS and Xcode spec is read from provider rather than hard-coded live claims (unblock-46). |
+| CAPY-268 | Cloud phones | P4 | done | unblock-46 |  | Phone control bridge sends Home Back Rotate Open URL and streams live frames (unblock-46). |
+| CAPY-269 | Cloud phones | P4 | done | unblock-46 |  | Phone sessions end at sixty minutes sleep preserves build not app data and shared-slot waits are visible (unblock-46). |
+| CAPY-270 | Cloud phones | P4 | done | unblock-46 |  | Android logcat and iOS os_log app logs are readable through agent tool seam (unblock-46). |
 | CAPY-271 | Cloud phones | P4 | done | unblock-45 |  | Cloud phone usage is metered hourly by platform rates into the cost ledger (unblock-45). |
 | CAPY-272 | Drive | P2 | done | phase2-30 | https://github.com/flotilla-ai/flotilla/pull/51 | Scopes `org`, `user`, `project`, `project-user`, `automation`, `captain` in `drive_items` (Postgres) + content-addressed blobs in `FLOTILLA_DRIVE_DIR`; access: org read all/write admin, personal owner, project owner, automation admin, Captain owner (drive-core.test.ts). |
 | CAPY-273 | Drive | P2 | done | phase2-30 | https://github.com/flotilla-ai/flotilla/pull/51 | Each thread mount copies its Drives to `/run/flotilla/drive/<scope>` before the agent starts (`onBeforeRun`); root `AGENTS.md` text is appended to the prompt (drive-core.test.ts, fake driver + fake adapter). |
