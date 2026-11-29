@@ -1,0 +1,6 @@
+import{execFile}from'node:child_process';import{promisify}from'node:util';import{Hono,type Context}from'hono';import pg from'pg';import{ByomTransferStore,type TransferExecutor}from'../byom/index.js';
+const exec=promisify(execFile);const user=(c:Context)=>c.get('userId')as string;const body=async(c:Context)=>(await c.req.json().catch(()=>({})))as Record<string,never>;let one:ByomTransferStore|null=null;
+const shellRsync:TransferExecutor={async run(argv){const[command,...args]=argv;try{await exec(command,args,{timeout:10*60_000});return{code:0,stderr:''}}catch(err){const e=err as{code?:number;stderr?:string};return{code:typeof e.code==='number'?e.code:1,stderr:e.stderr??String(err)}}}};
+export function byomTransferStore(databaseUrl=process.env.DATABASE_URL??'postgres://postgres:5432/flotilla'){one??=new ByomTransferStore(new pg.Pool({connectionString:databaseUrl}),shellRsync);return one}
+export function createByomRoute(getStore=()=>byomTransferStore()){const app=new Hono();app.post('/machine-transfers',async c=>c.json(await getStore().start(user(c),await body(c)as never),201));app.get('/machine-transfers/:id',async c=>c.json(await getStore().get(user(c),c.req.param('id'))));return{basePath:'/api/v1',app,public:false}}
+export default createByomRoute();

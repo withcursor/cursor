@@ -117,6 +117,15 @@ export class FlotillaRunner {
     }
     return this.deviceRequest('/device-resilience/checkpoints', { threadId, bundle: { status, diff, untracked, createdAt: new Date().toISOString() } });
   }
+  async unpackDriveCopy(tarPath, homeDir = process.env.HOME ?? this.dataDir) {
+    const target = join(homeDir, '.flotilla', 'drive');
+    const marker = join(target, '.copy-complete');
+    if (existsSync(marker)) return { unpacked: false, target, reason: 'copy already unpacked; background sync is not performed' };
+    mkdirSync(target, { recursive: true });
+    await this.capture('tar', ['-xf', tarPath, '-C', target], process.cwd());
+    writeFileSync(marker, new Date().toISOString(), { mode: 0o600 });
+    return { unpacked: true, target };
+  }
   async importHistory(source, path, messages, { explicitOptIn = false, localOnly = true } = {}) {
     if (!messages) {
       const text = await readFile(path, 'utf8');
