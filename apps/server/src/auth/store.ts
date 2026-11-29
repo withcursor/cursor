@@ -66,6 +66,9 @@ export class AuthStore {
     await this.ensure();
     const rows = await this.pool.query('SELECT u.id,c.password_hash FROM users u JOIN flotilla_auth_credentials c ON c.user_id=u.id WHERE u.email=$1 AND u.deleted_at IS NULL', [email]);
     if (!rows.rows[0] || !(await this.verify(password, rows.rows[0].password_hash))) return null;
+    const domain = email.split('@')[1]?.toLowerCase();
+    const required = await this.pool.query('SELECT 1 FROM sso_domains WHERE domain=$1 AND verified_at IS NOT NULL AND require_sso', [domain]);
+    if (required.rows[0]) return null;
     return this.createSession(rows.rows[0].id);
   }
   async createSession(userId: string): Promise<Session> {
@@ -76,7 +79,7 @@ export class AuthStore {
   async session(id: string | undefined): Promise<Session | null> {
     if (!id) return null;
     await this.ensure();
-    const rows = await this.pool.query('SELECT id,user_id,csrf_token,expires_at FROM sessions WHERE id=$1 AND expires_at > now()', [id]);
+    const rows = await this.pool.query('SELECT s.id,s.user_id,s.csrf_token,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND s.expires_at > now() AND u.deleted_at IS NULL', [id]);
     const row = rows.rows[0];
     return row ? { id: row.id, userId: row.user_id, csrfToken: row.csrf_token, expiresAt: row.expires_at } : null;
   }
