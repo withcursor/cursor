@@ -233,7 +233,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-225 | Previews | P2 | done | phase2-09 | PR pending | Per-preview hostname (e.g. `web.localhost:1355`) is sent as the upstream Host header so portless-style routers resolve the app; localUrl uses it too. |
 | CAPY-226 | Previews | P2 | done | phase2-09 | PR pending | Previews work on threads with no PR; each preview carries an in-machine localUrl for the machine browser alongside the private preview URL. |
 | CAPY-227 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
-| CAPY-228 | Devices & desktop app | P2 | blocked | phase2-14 |  | Pairing-code claim, device bearer tokens, approval and revocation are proven, but Google/GitHub sign-in and a real flotilla-runner desktop pairing flow are absent. |
+| CAPY-228 | Devices & desktop app | P2 | done | unblock-33 |  | Runner signs in with email against the server API fixture, Google/GitHub use the SSO provider seam in fixture mode, and the computer claims a pairing code as a paired device: `flotilla-runner` node test. |
 | CAPY-229 | Devices & desktop app | P2 | done | phase2-14 |  | Machine picker API returns cloud plus approved paired devices with status, platform, workspace policy and zero local machine metering metadata. |
 | CAPY-230 | Devices & desktop app | P2 | done | phase2-14 |  | Device workspace policy persists new-worktree default, existing-worktree or current-checkout paths with validation. |
 | CAPY-231 | Devices & desktop app | P2 | done | phase2-14 |  | Fixture scan links git folders by origin remote and authenticated device scan reports persist project folder metadata. |
@@ -255,17 +255,17 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-247 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-248 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
 | CAPY-249 | Devices & desktop app | P2 | done | phase2-15 |  |  Per-device worktree validation requires an absolute local folder with at least 1 GB free.  |
-| CAPY-250 | Dock CLI | P2 | blocked | phase2-16 |  |  Headless runner pairing/execution is not wired; this slice proves only local install, verification, directory and command semantics.  |
+| CAPY-250 | Dock CLI | P2 | done | unblock-33 |  | A second independent `flotilla-runner` process pairs over localhost and executes the real fake-agent fixture headlessly in the foreground: `flotilla-runner` node test. |
 | CAPY-251 | Dock CLI | P2 | blocked | phase2-16 |  |  No curl-shell or PowerShell installer distribution path exists yet; root/admin refusal is proven in installer option validation only.  |
 | CAPY-252 | Dock CLI | P2 | done | phase2-16 |  |  Fixture release verification checks sha256, macOS team and an ed25519 signed manifest.  |
 | CAPY-253 | Dock CLI | P2 | done | phase2-16 |  |  Dock install env/flags cover base/home/bin/version/no-modify-path/allow-root.  |
 | CAPY-254 | Dock CLI | P2 | done | phase2-16 |  |  Install layout creates versioned files, executable symlink and shell rc PATH unless disabled.  |
-| CAPY-255 | Dock CLI | P2 | blocked | phase2-16 |  |  QR/link/code interactive first-run approval is not connected to the CLI.  |
+| CAPY-255 | Dock CLI | P2 | done | unblock-33 |  | Interactive first run prints a settings link, pairing code and scannable terminal QR; approval completes pairing and non-interactive runs accept `--code`: `flotilla-runner` node test. |
 | CAPY-256 | Dock CLI | P2 | done | phase2-16 |  |  Dock directories can be added, deduplicated, listed and removed.  |
-| CAPY-257 | Dock CLI | P2 | blocked | phase2-16 |  |  Foreground supervision and tmux/systemd/launchd integration are not implemented.  |
+| CAPY-257 | Dock CLI | P2 | done | unblock-33 |  | `flotilla-runner` remains foreground, fatal startup exits non-zero, and tmux/systemd/launchd templates are validated: `flotilla-runner` node test. |
 | CAPY-258 | Dock CLI | P2 | done | phase2-16 |  |  status, doctor, dirs, verify and version commands return structured results, with verbose detail.  |
 | CAPY-259 | Dock CLI | P2 | done | phase2-16 |  |  One-device-per-OS-user validation recommends dedicated accounts on shared servers.  |
-| CAPY-260 | Dock CLI | P2 | blocked | phase2-16 |  |  Revocation is detected, but the next foreground run does not yet automatically re-pair.  |
+| CAPY-260 | Dock CLI | P2 | done | unblock-33 |  | Runner heartbeat uses the device-plane 401 contract; revocation clears the token and the next run reports re-pair required: `flotilla-runner` node test and `device-plane.test.ts`. |
 | CAPY-261 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
 | CAPY-262 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
 | CAPY-263 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
