@@ -1,6 +1,6 @@
 # Unblock exit report
 
-Date: 2026-11-29. Branch under audit: `flotilla/p1` at `e78fa7f` plus this documentation-only exit branch.
+Date: 2026-11-29. Final integration commit audited: `flotilla/p1` at `cbb25a6` after merging unblock-52.
 
 ## Required check output
 
@@ -22,7 +22,7 @@ Final ledger after unblock-01 through unblock-51: 639 rows: 592 done, 1 blocked,
 | P4 | 22 | 0 | 0 | 0 | 0 |
 | n/a | 0 | 0 | 0 | 22 | 0 |
 
-All 52 unblock units were attempted serially. Units 01-51 are merged in `flotilla/p1`; this is unit 52. No unblock unit was abandoned as a whole-unit blocker.
+All 52 unblock units were attempted serially. Units 01-52 are merged in `flotilla/p1`. No unblock unit was abandoned as a whole-unit blocker.
 
 ## Remaining blocked row
 

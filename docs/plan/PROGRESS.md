@@ -1,7 +1,7 @@
 # Flotilla progress
 
-Current phase: unblock exit. Units 01-51 are merged into `flotilla/p1`; unblock-52 is the final exit-audit PR.
-Last unit: unblock-52-unblock-exit (in PR). Unblock units merged or blocked: 51 of 52 implementation/triage units; unblock-52 in PR.
+Current phase: unblock exit. Units 01-52 are merged into `flotilla/p1`; the unblock run is complete.
+Last unit: unblock-52-unblock-exit (merged). Unblock units merged or blocked: 52 of 52.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Rows by status
@@ -69,13 +69,13 @@ Counted in `docs/plan/PARITY.md`: done 592, blocked 1, needs-human-login 24, n-a
 | unblock-49-desktop-shell | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/196 | merged into `flotilla/p1` after PR gates |
 | unblock-50-desktop-transfer | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/197 | merged into `flotilla/p1` after PR gates |
 | unblock-51-slack-linear-tails | merged | 1+ | https://github.com/flotilla-ai/flotilla/pull/198 | merged into `flotilla/p1` after PR gates |
-| unblock-52-unblock-exit | in PR | 1 | pending | final unblock exit audit and live-check handoff |
+| unblock-52-unblock-exit | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/200 | final unblock exit audit and live-check handoff |
 
 ## Next 3 actions
 
-1. Merge unblock-52 after CI and Devin Review pass.
-2. Human vendor-login live checks listed in `docs/runlog/UNBLOCK-EXIT.md`.
-3. Decide the one remaining CAPY-208 machine-isolation design question.
+1. Human vendor-login live checks listed in `docs/runlog/UNBLOCK-EXIT.md`.
+2. Decide the one remaining CAPY-208 machine-isolation design question.
+3. Review `flotilla/p1` manually before any future merge decision; never merge it automatically.
 
 ## Final summary
 
