@@ -172,8 +172,8 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-164 | Automations | P2 | done | phase2-26 |  | Pinned models fail closed when unavailable; unpinned models may resolve to the free default. |
 | CAPY-165 | Automations | P2 | done | phase2-26 |  | Thread mode supports new threads and a single standing thread. |
 | CAPY-166 | Automations | P2 | done | phase2-26 |  | Runs may target an existing thread or create private threads. |
-| CAPY-167 | Automations | P3 | blocked | phase3-05-automations-external |  | Blocked: durable automations exist, but vendor inbound triggers, Slack posting behavior, and run-as-principal enforcement connectors are not implemented. |
-| CAPY-168 | Automations | P3 | blocked | phase3-05-automations-external |  | Blocked: durable automations exist, but vendor inbound triggers, Slack posting behavior, and run-as-principal enforcement connectors are not implemented. |
+| CAPY-167 | Automations | P3 | done | unblock-48 |  | Automation run-as principals are reverified and offboarded principals disable automations visibly (unblock-48). |
+| CAPY-168 | Automations | P3 | done | unblock-48 |  | Any project member can run project automations while non-members are refused (unblock-48). |
 | CAPY-169 | Automations | P2 | done | phase2-27 |  | Webhook payloads are stored as data in automation runs and never concatenated into the stored prompt; prompt remains the only instruction source. |
 | CAPY-170 | Automations | P2 | done | phase2-27 |  | max_runs_per_day is validated and enforced atomically before thread creation; over-cap events are durable skipped runs. |
 | CAPY-171 | Automations | P2 | done | unblock-13-machine-jobs | https://github.com/flotilla-ai/flotilla/pull/142 | Nonempty automation `drive_scope` mounts the automation Drive at an automation-id-isolated path before runs and writes writable changes back after runs; fixture proves run 2 reads state written in run 1 and stale cross-automation files are ignored. `drive_scope.path` is not interpreted as a filter. |
