@@ -1,12 +1,12 @@
 # Flotilla progress
 
 Current phase: unblock run (clearing the 199 rows that were `blocked` at `f08de2a`). Units run serially in the parent session (no child sessions: no free/SWE 2.1 child mode can be selected).
-Last unit: unblock-32-visual-check (in PR). Unblock units merged or blocked: 31 of 52; unblock-32 in PR.
+Last unit: unblock-33-runner-device-plane (in PR). Unblock units merged or blocked: 32 of 52; unblock-33 in PR.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Row counts
 
-Counted in `docs/plan/PARITY.md`: done 505, blocked 79, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
+Counted in `docs/plan/PARITY.md`: done 510, blocked 74, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
 
 ## Unit table
 
@@ -109,7 +109,8 @@ Counted in `docs/plan/PARITY.md`: done 505, blocked 79, needs-human-login 24, n-
 | unblock-30-dictation | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/178 | composer microphone/STT insertion, ten-minute auto-accept and undo; see `docs/runlog/unblock-30.md` |
 | unblock-31-pr-advanced | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/179 | force merge, stacks, fork checkout/push, labels, previews, local PR transitions; see `docs/runlog/unblock-31.md` |
 | unblock-37-thread-image-tools | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/180 | thread image toolchain and nvm node selection; CAPY-208 re-blocked for machine-runtime/sidecar design decision; see `docs/runlog/unblock-37.md` |
-| unblock-32-visual-check | in PR | 1 | pending | Playwright web visual checks, screenshot/video PR fixture attachments, fake cloud-phone mobile seam; see `docs/runlog/unblock-32.md` |
+| unblock-32-visual-check | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/181 | Playwright web visual checks, screenshot/video PR fixture attachments, fake cloud-phone mobile seam; see `docs/runlog/unblock-32.md` |
+| unblock-33-runner-device-plane | in PR | 1 | pending | foreground runner pairing/sign-in/headless fake execution and revocation re-pair contract; see `docs/runlog/unblock-33.md` |
 
 ## Next action
 
