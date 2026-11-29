@@ -1,12 +1,12 @@
 # Flotilla progress
 
 Current phase: unblock run (clearing the 199 rows that were `blocked` at `f08de2a`). Units run serially in the parent session (no child sessions: no free/SWE 2.1 child mode can be selected).
-Last unit: unblock-16-forks-side-chat (in PR). Unblock units merged or blocked: 15 of 52.
+Last unit: unblock-16-forks-side-chat (merged). Unblock units merged or blocked: 16 of 52.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Row counts
 
-Counted in `docs/plan/PARITY.md`: done 454, blocked 139, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
+Counted in `docs/plan/PARITY.md`: done 462, blocked 131, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
 
 ## Unit table
 
@@ -92,13 +92,14 @@ Counted in `docs/plan/PARITY.md`: done 454, blocked 139, needs-human-login 24, n
 | unblock-13-machine-jobs | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/142 | machine job executor/keep-awake, automation Drive state, per-run machine size, failed-run output; see `docs/runlog/unblock-13.md` |
 | unblock-14-review-machine | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/147 | exact-head review checkout/agent, org-only review connections, read-only 4 GB machine; see `docs/runlog/unblock-14.md` |
 | unblock-15-env-pool-machine | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/148 | pool initialize/refresh/commands, Ask-to-set-up, WIP capture/push and failed-wake rebuild; see `docs/runlog/unblock-15.md` |
-| unblock-16-forks-side-chat | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/149 | fork/side-chat workspace and fake-session copies, fresh fork summaries, passage actions; see `docs/runlog/unblock-16.md` |
+| unblock-16-forks-side-chat | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/149 | fork/side-chat workspace and fake-session copies, fresh fork summaries, passage actions; see `docs/runlog/unblock-16.md` |
+| unblock-17-org-core | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/165 | org roles, hashed invites, DNS domain proof/join, member administration, active-org switching; see `docs/runlog/unblock-17.md` |
 
 ## Next action
 
-1. Merge unblock-16-forks-side-chat after gates
-2. unblock-17-machine-executor
-3. unblock-18
+1. Merge unblock-17-org-core after gates
+2. unblock-18
+3. unblock-19
 
 Do not merge `flotilla/p1` into `main`.
 
@@ -119,7 +120,7 @@ See `docs/runlog/P1-EXIT.md` and phase-2 runlogs (phase2-33: `docs/runlog/phase2
 
 ## Final summary
 
-Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 457; blocked 136; needs-human-login 24; n-a 22; pending 0. P2: 258 done, 79 blocked, 16 needs-human-login. P3: 97 done, 95 blocked. P4: 22 blocked.
+Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 462; blocked 131; needs-human-login 24; n-a 22; pending 0. P2: 258 done, 79 blocked, 16 needs-human-login. P3: 97 done, 95 blocked. P4: 22 blocked.
 
 Blocked causes are grouped in `docs/runlog/P3-EXIT.md` and `docs/runlog/P4-EXIT.md`; exact row-level causes are in `docs/plan/PARITY.md`. The large groups are external Slack/Linear/vendor connectors, cloud phones/OIDC/SSO, desktop/mobile runtimes, organization administration, advanced issue/PR UI, and deeper model/machine integrations.
 
@@ -127,4 +128,4 @@ Live checks for a human with vendor logins: configure each vendor connector or p
 
 Safety audit: no secrets were committed; `.env.example` contains names only; no AGPL/GPL/SSPL dependency was added; `main` was never pushed or merged; after the phase-2 rules took effect, `flotilla/p1` moved only through squash-merged PRs.
 
-`flotilla/p1` is **not** ready to open against `main` as a complete Capy-parity implementation because 136 rows remain blocked. It is ready for human review as a large foundational implementation with an explicit, complete parity ledger.
+`flotilla/p1` is **not** ready to open against `main` as a complete Capy-parity implementation because 131 rows remain blocked. It is ready for human review as a large foundational implementation with an explicit, complete parity ledger.
