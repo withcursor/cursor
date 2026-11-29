@@ -62,18 +62,23 @@ export class AuthStore {
       return { userId };
     } catch (err) { await client.query('ROLLBACK'); throw err; } finally { client.release(); }
   }
-  async login(email: string, password: string): Promise<Session | null> {
+  async verifyLogin(email: string, password: string): Promise<string | null> {
     await this.ensure();
     const rows = await this.pool.query('SELECT u.id,c.password_hash FROM users u JOIN flotilla_auth_credentials c ON c.user_id=u.id WHERE u.email=$1 AND u.deleted_at IS NULL', [email]);
     if (!rows.rows[0] || !(await this.verify(password, rows.rows[0].password_hash))) return null;
     const domain = email.split('@')[1]?.toLowerCase();
-    const required = await this.pool.query('SELECT 1 FROM sso_domains WHERE domain=$1 AND verified_at IS NOT NULL AND require_sso', [domain]);
-    if (required.rows[0]) return null;
-    return this.createSession(rows.rows[0].id);
+    const required = await this.pool.query(`SELECT 1 FROM sso_domains WHERE domain=$1 AND verified_at IS NOT NULL AND require_sso
+      UNION SELECT 1 FROM sso_identities i JOIN sso_providers p ON p.id=i.provider_id JOIN sso_domains d ON d.domain=p.domain
+      WHERE i.user_id=$2 AND d.verified_at IS NOT NULL AND d.require_sso LIMIT 1`, [domain, rows.rows[0].id]);
+    return required.rows[0] ? null : rows.rows[0].id;
   }
-  async createSession(userId: string): Promise<Session> {
+  async login(email: string, password: string): Promise<Session | null> {
+    const userId = await this.verifyLogin(email, password);
+    return userId ? this.createSession(userId) : null;
+  }
+  async createSession(userId: string, signInMethod = 'password'): Promise<Session> {
     const session = { id: `ses_${randomBytes(16).toString('hex')}`, userId, csrfToken: randomBytes(24).toString('base64url'), expiresAt: new Date(Date.now() + 30 * 86400_000) };
-    await this.pool.query('INSERT INTO sessions (id,user_id,csrf_token,expires_at) VALUES ($1,$2,$3,$4)', [session.id, userId, session.csrfToken, session.expiresAt]);
+    await this.pool.query('INSERT INTO sessions (id,user_id,csrf_token,expires_at,sign_in_method) VALUES ($1,$2,$3,$4,$5)', [session.id, userId, session.csrfToken, session.expiresAt, signInMethod]);
     return session;
   }
   async session(id: string | undefined): Promise<Session | null> {

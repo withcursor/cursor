@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { authStore, cookieSession } from '../auth/store.js';
+import { TwoStepService } from '../two-step/index.js';
 
 export function sessionCookie(id: string, secure: boolean): string {
   return `flotilla_session=${id}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
@@ -17,9 +18,11 @@ export function createAuthRoute(store = authStore()) {
   });
   app.post('/login', async (c) => {
     const body = await c.req.json().catch(() => ({}));
-    const session = await store.login(body.email ?? '', body.password ?? '');
-    if (!session) return c.json({ error: 'invalid credentials' }, 401);
+    const site=c.req.header('sec-fetch-site');const origin=c.req.header('origin');const rawHost=(c.req.header('x-forwarded-host')??c.req.header('host')??'').split(',')[0].trim();const host=rawHost.startsWith('[')?rawHost.slice(1,rawHost.indexOf(']')):rawHost.split(':')[0];if(site==='cross-site'||(origin&&new URL(origin).hostname!==host))return c.text('forbidden',403);
+    let out;try{out=await new TwoStepService(store.pool,store).beginPasswordLogin(body.email ?? '', body.password ?? '')}catch(e){const msg=e instanceof Error?e.message:String(e);return c.json({error:msg},msg==='invalid credentials'?401:403)}
     const secure = c.req.header('x-forwarded-proto') === 'https' || c.req.url.startsWith('https://');
+    if(!out.complete){c.header('set-cookie',`flotilla_two_step=${out.challengeId}.${out.browserSecret}; Path=/api/v1/two-step/challenges; HttpOnly; SameSite=Strict; Max-Age=300${secure?'; Secure':''}`);return c.json({twoStepRequired:true,challengeId:out.challengeId,challenge:out.challenge,methods:out.methods})}
+    const session=out.session;
     c.header('set-cookie', sessionCookie(session.id, secure));
     const user=(await store.pool.query('SELECT role FROM users WHERE id=$1',[session.userId])).rows[0];return c.json({ userId: session.userId, role:user?.role, csrfToken: session.csrfToken });
   });
@@ -34,7 +37,7 @@ export function createAuthRoute(store = authStore()) {
   app.get('/me', async (c) => {
     const session = await csrf(c);
     if (!session) return c.text('unauthorized', 401);
-    const user=(await store.pool.query('SELECT role FROM users WHERE id=$1',[session.userId])).rows[0];return c.json({ userId: session.userId, role:user?.role, csrfToken: session.csrfToken });
+    const user=(await store.pool.query('SELECT u.role,s.sign_in_method FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.id=$1',[session.id])).rows[0];return c.json({ userId: session.userId, role:user?.role, signInMethod:user?.sign_in_method, csrfToken: session.csrfToken });
   });
   return { basePath: '/api/v1/auth', app, public: true };
 }
