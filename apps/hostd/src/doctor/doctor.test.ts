@@ -14,5 +14,5 @@ describe('nested containers capability probe',()=>{
 });
 
 describe('flotilla cli',()=>{
- it('dispatches doctor and resolves a captain shell without executing in fixture mode',()=>{const out:string[]=[];expect(runFlotillaCli(['doctor'],{out:x=>out.push(x),err:x=>out.push(x),exec:()=>({status:1,stdout:''})})).toBe(0);expect(out.join('\n')).toContain('tailscale');out.length=0;expect(runFlotillaCli(['computer','shell','cap one'],{out:x=>out.push(x),err:x=>out.push(x)})).toBe(0);expect(out.join('\n')).toContain('cmp_cap-one')});
+ it('dispatches doctor and resolves a captain shell without executing in fixture mode',()=>{const out:string[]=[];expect(runFlotillaCli(['doctor'],{out:x=>out.push(x),err:x=>out.push(x),exec:()=>({status:1,stdout:''})})).toBe(0);expect(out.join('\n')).toContain('tailscale');expect(out.join('\n')).toContain('nested-containers');out.length=0;expect(runFlotillaCli(['computer','shell','cap one'],{out:x=>out.push(x),err:x=>out.push(x)})).toBe(0);expect(out.join('\n')).toContain('cmp_cap-one')});
 });
