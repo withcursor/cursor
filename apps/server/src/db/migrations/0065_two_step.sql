@@ -19,10 +19,16 @@ CREATE TABLE IF NOT EXISTS two_step_challenges (
   id text PRIMARY KEY,
   user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   challenge text NOT NULL,
+  browser_hash text NOT NULL,
   allowed_methods text[] NOT NULL,
   attempts integer NOT NULL DEFAULT 0,
   expires_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS two_step_user_attempts (
+  user_id text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  attempts integer NOT NULL,
+  reset_at timestamptz NOT NULL
 );
 CREATE TABLE IF NOT EXISTS org_two_step_settings (
   org_id text PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE,
