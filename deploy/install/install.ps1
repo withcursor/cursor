@@ -5,4 +5,8 @@ if($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
 if(-not [System.IO.Path]::IsPathRooted($Dir)){Write-Error '--Dir must be absolute';exit 2}
 if($DryRun -or $env:FLOTILLA_DRY_RUN -eq '1'){Write-Output "would install flotilla-runner $Version into $Dir";exit 0}
 New-Item -ItemType Directory -Force $Dir|Out-Null
+$archive=Join-Path $Dir 'flotilla-runner.zip'
+$url=if($env:FLOTILLA_INSTALL_URL){$env:FLOTILLA_INSTALL_URL}else{"https://github.com/flotilla-ai/flotilla/releases/download/v$Version/flotilla-runner.zip"}
+Invoke-WebRequest -Uri $url -OutFile $archive
+Expand-Archive -Force $archive $Dir
 Write-Output "install flotilla-runner $Version into $Dir"

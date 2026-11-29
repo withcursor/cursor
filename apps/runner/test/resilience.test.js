@@ -31,7 +31,7 @@ test('CAPY-235/240/245: runner holds a keep-awake inhibitor only during executio
   assert.deepEqual(spawned[0].args.slice(0, 2), ['--what=sleep:idle', '--why=flotilla agent running']);
   assert.equal(spawned[1].command, '/bin/sh');
 
-  const repo = join(dir, 'repo'); execFileSync('git', ['init', repo]); execFileSync('git', ['-C', repo, 'config', 'user.email', 'r@example.invalid']); execFileSync('git', ['-C', repo, 'config', 'user.name', 'Runner']); writeFileSync(join(repo, 'x.txt'), 'one\n'); execFileSync('git', ['-C', repo, 'add', 'x.txt']); execFileSync('git', ['-C', repo, 'commit', '-m', 'init'], { stdio: 'ignore' }); writeFileSync(join(repo, 'x.txt'), 'two\n');writeFileSync(join(repo, 'new.txt'), 'new work\n');
+  const repo = join(dir, 'repo'); execFileSync('git', ['init', '-b', 'main', repo]); execFileSync('git', ['-C', repo, 'config', 'user.email', 'r@example.invalid']); execFileSync('git', ['-C', repo, 'config', 'user.name', 'Runner']); writeFileSync(join(repo, 'x.txt'), 'one\n'); execFileSync('git', ['-C', repo, 'add', 'x.txt']); execFileSync('git', ['-C', repo, 'commit', '-m', 'init'], { stdio: 'ignore' }); writeFileSync(join(repo, 'x.txt'), 'two\n');writeFileSync(join(repo, 'new.txt'), 'new work\n');
   const beforeAuto = posts.filter((x) => x.path.includes('/checkpoints')).length;const auto = await runner.runOnce('/bin/sh', ['-c', 'printf again'], repo, 'thr_dr');assert.equal(auto.checkpoint.uploaded, true);assert.ok(posts.filter((x) => x.path.includes('/checkpoints')).length > beforeAuto);
   const cp = await runner.checkpointWork(repo, 'thr_dr');
   assert.equal(cp.uploaded, true);

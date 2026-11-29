@@ -12,7 +12,7 @@ test('CAPY-251/277: installers validate arguments/refuse admin and Drive copies 
   assert.match(readFileSync(join(root, 'install.ps1'), 'utf8'), /\[System\.IO\.Path\]::IsPathRooted\(\$Dir\)/);
   assert.throws(() => execFileSync(join(root, 'install.sh'), ['--version'], { encoding: 'utf8', stdio: 'pipe' }), /--version needs a value/);
   assert.throws(() => execFileSync(join(root, 'install.sh'), ['--version', 'x', '--dir', 'relative'], { encoding: 'utf8', env: { ...process.env, FLOTILLA_TEST_UID: '1000', HOME: '/tmp/u' }, stdio: 'pipe' }), /--dir must be absolute/);
-  assert.throws(() => execFileSync(join(root, 'install.sh'), ['--version', 'x'], { encoding: 'utf8', env: { ...process.env, FLOTILLA_TEST_UID: '0', HOME: '/tmp/u' }, stdio: 'pipe' }), /refuses to run as root/);
+  assert.throws(() => execFileSync(join(root, 'install.sh'), ['--version', 'x'], { encoding: 'utf8', env: { ...process.env, FLOTILLA_TEST_UID: '0', FLOTILLA_DRY_RUN: '1', HOME: '/tmp/u' }, stdio: 'pipe' }), /refuses to run as root/);
   const dry = execFileSync(join(root, 'install.sh'), ['--version', 'v1.2.3', '--dir', '/tmp/flotilla-install'], { encoding: 'utf8', env: { ...process.env, FLOTILLA_TEST_UID: '1000', FLOTILLA_DRY_RUN: '1', HOME: '/tmp/u' } });
   assert.match(dry, /would install flotilla-runner v1\.2\.3 into \/tmp\/flotilla-install/);
 
