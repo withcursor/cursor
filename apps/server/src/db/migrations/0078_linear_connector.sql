@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS linear_connections (
   workspace_id text NOT NULL UNIQUE,
   token_ref text NOT NULL,
   default_project_id text REFERENCES projects(id) ON DELETE SET NULL,
+  created_by text REFERENCES users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS linear_personal_links (
