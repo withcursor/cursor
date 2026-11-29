@@ -1,12 +1,12 @@
 # Flotilla progress
 
 Current phase: unblock run (clearing the 199 rows that were `blocked` at `f08de2a`). Units run serially in the parent session (no child sessions: no free/SWE 2.1 child mode can be selected).
-Last unit: unblock-22-pwa-push-docs (in PR). Unblock units merged or blocked: 21 of 52; unblock-22 in PR.
+Last unit: unblock-29-cloud-federation (in PR). Unblock units merged or blocked: 28 of 52; unblock-29 in PR.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Row counts
 
-Counted in `docs/plan/PARITY.md`: done 483, blocked 110, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
+Counted in `docs/plan/PARITY.md`: done 496, blocked 88, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
 
 ## Unit table
 
@@ -104,13 +104,14 @@ Counted in `docs/plan/PARITY.md`: done 483, blocked 110, needs-human-login 24, n
 | unblock-25-vendor-connectors | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/173 | Vercel preview ordering, Paper MCP design tools, named marketplace catalog, Firecrawl/Exa retrieval; see `docs/runlog/unblock-25.md` |
 | unblock-26-sso-oidc-saml | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/174 | local OIDC/SAML IdP, DNS verification, require-SSO and post-SSO passkeys; see `docs/runlog/unblock-26.md` |
 | unblock-27-two-step | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/175 | TOTP, WebAuthn software assertions, recovery codes, org policy, security page and emails; see `docs/runlog/unblock-27.md` |
-| unblock-28-oidc-issuer | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/176 | per-org OIDC issuer/JWKS, workload token claims/audit, cloud-access file lifecycle; see `docs/runlog/unblock-28.md` |
+| unblock-28-oidc-issuer | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/176 | per-org OIDC issuer/JWKS, workload token claims/audit, cloud-access file lifecycle; see `docs/runlog/unblock-28.md` |
+| unblock-29-cloud-federation | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/177 | AWS/Azure/Google/Vault workload identity federation fixture exchanges; see `docs/runlog/unblock-29.md` |
 
 ## Next action
 
-1. unblock-28-oidc-issuer gates
-2. unblock-29
-3. unblock-30
+1. unblock-29-cloud-federation gates
+2. unblock-30
+3. unblock-31
 
 Do not merge `flotilla/p1` into `main`.
 
