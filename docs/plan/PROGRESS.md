@@ -1,7 +1,7 @@
 # Flotilla progress
 
 Current phase: unblock run (clearing the 199 rows that were `blocked` at `f08de2a`). Units run serially in the parent session (no child sessions: no free/SWE 2.1 child mode can be selected).
-Last unit: unblock-35-device-resilience (in PR). Unblock units merged or blocked: 32 of 52; unblock-34/unblock-35 in PR.
+Last unit: unblock-35-device-resilience (in PR). Unblock units merged or blocked: 33 of 52; unblock-35 in PR.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Row counts
@@ -111,12 +111,12 @@ Counted in `docs/plan/PARITY.md`: done 523, blocked 61, needs-human-login 24, n-
 | unblock-37-thread-image-tools | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/180 | thread image toolchain and nvm node selection; CAPY-208 re-blocked for machine-runtime/sidecar design decision; see `docs/runlog/unblock-37.md` |
 | unblock-32-visual-check | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/181 | Playwright web visual checks, screenshot/video PR fixture attachments, fake cloud-phone mobile seam; see `docs/runlog/unblock-32.md` |
 | unblock-33-runner-device-plane | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/182 | foreground runner pairing/sign-in/headless fake execution and revocation re-pair contract; see `docs/runlog/unblock-33.md` |
-| unblock-34-device-execution | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/183 | device run placement/execution seam, free-model policy, browser replies and reconnect resume; see `docs/runlog/unblock-34.md` |
+| unblock-34-device-execution | done | 8 | https://github.com/flotilla-ai/flotilla/pull/183 | device run placement/execution seam, free-model policy, browser replies and reconnect resume; see `docs/runlog/unblock-34.md` |
 | unblock-35-device-resilience | in PR | 1 | pending | offline waiting, checkpoints, cloud move restoration, keep-awake and history import fixtures; see `docs/runlog/unblock-35.md` |
 
 ## Next action
 
-1. unblock-34/unblock-35 gates
+1. unblock-35 gates
 2. unblock-36
 3. unblock-38
 
