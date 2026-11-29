@@ -21,3 +21,11 @@ CREATE TABLE IF NOT EXISTS slack_thread_links (
   thread_id text NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
   PRIMARY KEY (team_id,channel_id,slack_ts)
 );
+
+CREATE TABLE IF NOT EXISTS slack_user_links (
+  team_id text NOT NULL,
+  slack_user_id text NOT NULL,
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (team_id,slack_user_id)
+);
