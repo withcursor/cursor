@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import type pg from 'pg';
 import { ApiFailure } from '../api-platform/types.js';
 
-type Row = Record<string, any>;
 export type FetchLike = typeof fetch;
 export type PreviewUrl = { url: string; kind: 'branch-alias' | 'deployment'; source: 'comment' | 'status' };
 export type MarketplacePlugin = { key: string; name: string; description: string; server: { command?: string[]; url?: string; env?: Record<string,string> } };

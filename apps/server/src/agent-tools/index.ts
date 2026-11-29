@@ -27,7 +27,7 @@ export const agentToolSchemas: Record<string, unknown> = {
 };
 
 /** Run-token tools available to ordinary thread agents; integration into the built-in MCP endpoint stays in captain/tools. */
-export async function handleAgentTool(self: Row, threadId: string, name: string, args: Record<string, unknown>, deps: AgentToolDeps, query: (sql: string, params: unknown[]) => Promise<{ rows: Row[] }>): Promise<{ handled: boolean; result?: unknown }> {
+export async function handleAgentTool(self: Row, threadId: string, name: string, args: Record<string, unknown>, deps: AgentToolDeps, query: (sql: string, params: unknown[]) => Promise<{ rows: Row[] }>, actorId?: string): Promise<{ handled: boolean; result?: unknown }> {
   if (!(agentToolNames as readonly string[]).includes(name)) return { handled: false };
   if (name === 'sibling.create') {
     if (self.role === 'captain' || !self.parent_id) throw new KernelDenied('scope', 'sibling tools require a non-Captain child thread');
@@ -74,7 +74,7 @@ export async function handleAgentTool(self: Row, threadId: string, name: string,
     if (!self.project_id || (args.projectId !== undefined && args.projectId !== self.project_id)) throw new KernelDenied('scope', 'environment tools are limited to the calling thread project');
     return { handled: true, result: await deps.environments.tool(threadId, self.project_id, name, args, () => environmentMachine(threadId)) };
   }
-  const connector = await handleConnectorTool(name, args, deps.connectors ?? {}, self.owner_id);
+  const connector = await handleConnectorTool(name, args, deps.connectors ?? {}, actorId ?? self.owner_id);
   if (connector.handled) {
     if (connector.result === undefined) throw new KernelDenied('scope', 'connector tool is not configured');
     return connector;
