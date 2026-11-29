@@ -1,0 +1,5 @@
+import{Hono}from'hono';import pg from'pg';import{SlackPrStore,type GithubGateway,type SlackApi}from'../slack-pr/index.js';
+let one:SlackPrStore|null=null;const slack:SlackApi=async(method,body)=>{const r=await fetch(`https://slack.com/api/${method}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});return r.json()};const github:GithubGateway={async setAutoMerge(){throw new Error('GitHub gateway unconfigured')}};
+export function slackPrStore(databaseUrl=process.env.DATABASE_URL??'postgres://postgres@postgres:5432/flotilla'){one??=new SlackPrStore(new pg.Pool({connectionString:databaseUrl}),slack,github);return one}
+export function createSlackPrRoute(getStore=()=>slackPrStore()){const app=new Hono();app.post('/slack-pr/cards',async c=>c.json(await getStore().postCard(await c.req.json()),201));app.post('/slack-pr/cards/:id/merge',async c=>c.json(await getStore().mergeFromCard(c.req.param('id'))));return{basePath:'/api/v1',app,public:false}}
+export default createSlackPrRoute();
