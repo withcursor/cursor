@@ -56,18 +56,31 @@ export class DevicesPairingStore {
   private readonly pool: pg.Pool;
   constructor(readonly databaseUrl: string) { this.pool = new pg.Pool({ connectionString: databaseUrl, max: 3 }); }
   private async q(sql: string, params: unknown[] = []): Promise<Row[]> { return (await this.pool.query(sql, params)).rows; }
-  async createPairing(ownerId: string): Promise<DevicePairing> {
+  async createPairing(ownerId: string, orgId?: string): Promise<DevicePairing> {
+    let assignedOrg = orgId ?? null;
+    if (assignedOrg) {
+      const [member] = await this.q(`SELECT 1 FROM org_members om JOIN orgs o ON o.id=om.org_id WHERE om.org_id=$1 AND om.user_id=$2 AND o.deleted_at IS NULL`, [assignedOrg, ownerId]);
+      if (!member) throw new ApiFailure('Forbidden', 'org membership required for device pairing');
+    } else {
+      const orgs = await this.q(`SELECT om.org_id FROM org_members om JOIN orgs o ON o.id=om.org_id WHERE om.user_id=$1 AND o.deleted_at IS NULL ORDER BY om.org_id`, [ownerId]);
+      if (orgs.length === 1) assignedOrg = String(orgs[0].org_id);
+
+    }
     const code = randomBytes(9).toString('base64url');
     const id = rid('dpc'); const expires = new Date(Date.now() + 10 * 60_000);
-    await this.q('INSERT INTO device_pairing_codes (id,owner_id,code_hash,expires_at) VALUES ($1,$2,$3,$4)', [id, ownerId, sha256(code), expires]);
+    await this.q('INSERT INTO device_pairing_codes (id,owner_id,org_id,code_hash,expires_at) VALUES ($1,$2,$3,$4,$5)', [id, ownerId, assignedOrg, sha256(code), expires]);
     return { id, code, expiresAt: expires.toISOString() };
   }
   async claimPairing(code: string, input: { name?: unknown; platform?: unknown }): Promise<{ device: PairedDevice; token: string }> {
     if (typeof input.name !== 'string' || !input.name.trim() || input.name.length > 80 || typeof input.platform !== 'string' || !/^[a-z0-9._-]{2,40}$/i.test(input.platform)) throw new ApiFailure('ValidationFailed', 'device name and platform are required');
-    const rows = await this.q(`UPDATE device_pairing_codes SET claimed_at=now() WHERE code_hash=$1 AND claimed_at IS NULL AND expires_at>now() RETURNING owner_id`, [sha256(code)]);
+    const rows = await this.q(`UPDATE device_pairing_codes SET claimed_at=now() WHERE code_hash=$1 AND claimed_at IS NULL AND expires_at>now() RETURNING owner_id,org_id`, [sha256(code)]);
     if (!rows[0]) throw new ApiFailure('Forbidden', 'invalid or expired pairing code');
+    if (rows[0].org_id) {
+      const [member] = await this.q(`SELECT 1 FROM org_members om JOIN orgs o ON o.id=om.org_id WHERE om.org_id=$1 AND om.user_id=$2 AND o.deleted_at IS NULL`, [rows[0].org_id, rows[0].owner_id]);
+      if (!member) throw new ApiFailure('Forbidden', 'pairing code organization membership is no longer valid');
+    }
     const token = randomBytes(24).toString('base64url'); const id = rid('dev');
-    const [r] = await this.q('INSERT INTO paired_devices (id,owner_id,name,platform,token_hash) VALUES ($1,$2,$3,$4,$5) RETURNING *', [id, rows[0].owner_id, input.name.trim(), input.platform, sha256(token)]);
+    const [r] = await this.q('INSERT INTO paired_devices (id,owner_id,org_id,name,platform,token_hash) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [id, rows[0].owner_id, rows[0].org_id, input.name.trim(), input.platform, sha256(token)]);
     return { device: toDevice(r), token };
   }
   async list(ownerId: string): Promise<PairedDevice[]> { return (await this.q('SELECT * FROM paired_devices WHERE owner_id=$1 ORDER BY created_at', [ownerId])).map((r) => toDevice(r)); }
