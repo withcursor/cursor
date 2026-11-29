@@ -28,9 +28,9 @@ export function CommandPalette(){
 }
 
 function Composer({value,setValue,onSend,threadId,attach=true,onUploaded}:{value:string;setValue:(v:string)=>void;onSend:(text:string,files:Attachment[],mode:'queue'|'interrupt')=>Promise<void>;threadId?:string;attach?:boolean;onUploaded?:()=>void}){
- const[keymap,setKeymap]=useState<ComposerKeymap>(()=>loadKeymap(localStorage));const[files,setFiles]=useState<Attachment[]>([]);const[hits,setHits]=useState<Ref[]>([]);const[uploading,setUploading]=useState(0);const[dictation,setDictation]=useState<DictationInsertion|null>(null);const ta=useRef<HTMLTextAreaElement>(null);
+ const[keymap,setKeymap]=useState<ComposerKeymap>(()=>loadKeymap(localStorage));const[files,setFiles]=useState<Attachment[]>([]);const[hits,setHits]=useState<Ref[]>([]);const[uploading,setUploading]=useState(0);const[dictation,setDictation]=useState<DictationInsertion|null>(null);const ta=useRef<HTMLTextAreaElement>(null);const valueRef=useRef(value);valueRef.current=value;
  useEffect(()=>{if(!dictation)return;const wait=Math.max(0,dictation.createdAt+10*60*1000-Date.now());const t=setTimeout(()=>setDictation(d=>d?acceptDueDictation(d,Date.now()):d),wait);return()=>clearTimeout(t)},[dictation]);
- const dictated=(text:string)=>{const caret=ta.current?.selectionStart??value.length;const x=insertDictation(value,caret,text,Date.now());setValue(x.value);setDictation(x.insertion)};
+ const dictated=(text:string)=>{const caret=ta.current?.selectionStart??value.length;const x=insertDictation(valueRef.current,caret,text,Date.now());setValue(x.value);setDictation(x.insertion)};
  const undoDictated=()=>{if(!dictation)return;const x=undoDictation(value,dictation,Date.now());setValue(x.value);setDictation(x.undone?null:x.insertion)};
  const send=async(mode:'queue'|'interrupt'='queue')=>{if(uploading||!value.trim()&&!files.length)return;await onSend(value,files,mode);setValue('');setFiles([])};
  const changed=(v:string,caret:number)=>{setValue(v);const m=mentionQuery(v,caret);if(m)void lookup(m).then(setHits);else setHits([])};
