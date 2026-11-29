@@ -106,7 +106,7 @@ Counted in `docs/plan/PARITY.md`: done 497, blocked 87, needs-human-login 24, n-
 | unblock-27-two-step | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/175 | TOTP, WebAuthn software assertions, recovery codes, org policy, security page and emails; see `docs/runlog/unblock-27.md` |
 | unblock-28-oidc-issuer | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/176 | per-org OIDC issuer/JWKS, workload token claims/audit, cloud-access file lifecycle; see `docs/runlog/unblock-28.md` |
 | unblock-29-cloud-federation | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/177 | AWS/Azure/Google/Vault workload identity federation fixture exchanges; see `docs/runlog/unblock-29.md` |
-| unblock-30-dictation | in PR | 1 |  | composer microphone/STT insertion, ten-minute auto-accept and undo; see `docs/runlog/unblock-30.md` |
+| unblock-30-dictation | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/178 | composer microphone/STT insertion, ten-minute auto-accept and undo; see `docs/runlog/unblock-30.md` |
 
 ## Next action
 
