@@ -1,12 +1,12 @@
 # Flotilla progress
 
 Current phase: unblock run (clearing the 199 rows that were `blocked` at `f08de2a`). Units run serially in the parent session (no child sessions: no free/SWE 2.1 child mode can be selected).
-Last unit: unblock-36-byom-transfer-installers (in PR). Unblock units merged or blocked: 34 of 52; unblock-36 in PR.
+Last unit: unblock-43-linear-connector (in PR). Unblock units merged or blocked: 35 of 52; unblock-43 in PR.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Row counts
 
-Counted in `docs/plan/PARITY.md`: done 526, blocked 58, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
+Counted in `docs/plan/PARITY.md`: done 530, blocked 54, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
 
 ## Unit table
 
@@ -113,12 +113,13 @@ Counted in `docs/plan/PARITY.md`: done 526, blocked 58, needs-human-login 24, n-
 | unblock-33-runner-device-plane | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/182 | foreground runner pairing/sign-in/headless fake execution and revocation re-pair contract; see `docs/runlog/unblock-33.md` |
 | unblock-34-device-execution | done | 8 | https://github.com/flotilla-ai/flotilla/pull/183 | device run placement/execution seam, free-model policy, browser replies and reconnect resume; see `docs/runlog/unblock-34.md` |
 | unblock-35-device-resilience | in PR | 1 | pending | offline waiting, checkpoints, cloud move restoration, keep-awake and history import fixtures; see `docs/runlog/unblock-35.md` |
+| unblock-43-linear-connector | in PR | 1 | pending | one-workspace OAuth, signed idempotent delegation, deterministic routing and per-repo branches; see `docs/runlog/unblock-43.md` |
 
 ## Next action
 
-1. unblock-36 gates
-2. unblock-38
-3. unblock-39
+1. unblock-43 gates
+2. unblock-44
+3. unblock-45
 
 Do not merge `flotilla/p1` into `main`.
 
