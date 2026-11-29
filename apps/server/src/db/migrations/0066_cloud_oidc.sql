@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS cloud_oidc_files (
   thread_id text NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
   credential_id text NOT NULL REFERENCES cloud_oidc_credentials(id) ON DELETE CASCADE,
   path text NOT NULL,
+  container_id text,
   expires_at timestamptz NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(thread_id,credential_id)
