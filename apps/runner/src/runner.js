@@ -147,7 +147,7 @@ export class FlotillaRunner {
       const child = this.spawner(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
       let stdout = ''; let stderr = '';
       child.stdout.on('data', (d) => { stdout += d; }); child.stderr.on('data', (d) => { stderr += d; });
-      const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('close', resolve); });
+      const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', resolve); });
       await this.heartbeat(code === 0 ? 'online' : 'offline').catch(() => undefined);
       if (code !== 0) throw new Error(`agent exited ${code}: ${stderr.trim()}`);
       return { stdout, stderr, exitCode: code };
