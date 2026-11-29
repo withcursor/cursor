@@ -99,7 +99,7 @@ Counted in `docs/plan/PARITY.md`: done 483, blocked 110, needs-human-login 24, n
 | unblock-20-org-models | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/168 | org Azure connections, modes/fallback, org model policy, shared credit approvals; see `docs/runlog/unblock-20.md` |
 | unblock-21-viewers | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/169 | file viewer fixtures, DOCX pages/diff, multi-track audio, persisted 3D notes; see `docs/runlog/unblock-21.md` |
 | unblock-22-pwa-push-docs | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/170 | installable PWA fixture, signed encrypted per-device push, docs Markdown twins, server theme and project logos; see `docs/runlog/unblock-22.md` |
-| unblock-23-gemini-plugin-verify | in PR | 1 |  | Gemini media adapter fixture and signed plugin verification; see `docs/runlog/unblock-23.md` |
+| unblock-23-gemini-plugin-verify | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/171 | Gemini media adapter fixture and signed plugin verification; see `docs/runlog/unblock-23.md` |
 
 ## Next action
 
