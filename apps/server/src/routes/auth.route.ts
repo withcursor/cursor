@@ -18,9 +18,11 @@ export function createAuthRoute(store = authStore()) {
   });
   app.post('/login', async (c) => {
     const body = await c.req.json().catch(() => ({}));
+    const site=c.req.header('sec-fetch-site');const origin=c.req.header('origin');const host=(c.req.header('x-forwarded-host')??c.req.header('host')??'').split(',')[0].trim().split(':')[0];if(site==='cross-site'||(origin&&new URL(origin).hostname!==host))return c.text('forbidden',403);
     let out;try{out=await new TwoStepService(store.pool,store).beginPasswordLogin(body.email ?? '', body.password ?? '')}catch(e){const msg=e instanceof Error?e.message:String(e);return c.json({error:msg},msg==='invalid credentials'?401:403)}
-    if(!out.complete)return c.json({twoStepRequired:true,challengeId:out.challengeId,challenge:out.challenge,methods:out.methods});
-    const session=out.session;const secure = c.req.header('x-forwarded-proto') === 'https' || c.req.url.startsWith('https://');
+    const secure = c.req.header('x-forwarded-proto') === 'https' || c.req.url.startsWith('https://');
+    if(!out.complete){c.header('set-cookie',`flotilla_two_step=${out.challengeId}.${out.browserSecret}; Path=/api/v1/two-step/challenges; HttpOnly; SameSite=Strict; Max-Age=300${secure?'; Secure':''}`);return c.json({twoStepRequired:true,challengeId:out.challengeId,challenge:out.challenge,methods:out.methods})}
+    const session=out.session;
     c.header('set-cookie', sessionCookie(session.id, secure));
     const user=(await store.pool.query('SELECT role FROM users WHERE id=$1',[session.userId])).rows[0];return c.json({ userId: session.userId, role:user?.role, csrfToken: session.csrfToken });
   });
