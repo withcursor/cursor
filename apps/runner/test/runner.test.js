@@ -34,7 +34,8 @@ const close = (server) => new Promise((r) => server.close(r));
 test('CAPY-228/250/255/257/260: runner pairs, prints link/code/QR, runs fake adapter headlessly, foreground fatal exit and re-pairs after revoke', async (t) => {
   const mock = apiMock(); const port = await listen(mock.server); const base = `http://127.0.0.1:${port}`; const dir = mkdtempSync(join(tmpdir(), 'flt-runner-'));
   t.after(async () => { await close(mock.server); rmSync(dir, { recursive: true, force: true }); });
-  const approveAll = () => { const t = setInterval(() => { for (const d of mock.devices.values()) d.trust = 'trusted'; if ([...mock.devices.values()].every((d) => d.trust === 'trusted') && mock.devices.size) clearInterval(t); }, 2); };
+  const approveTimer = setInterval(() => { for (const d of mock.devices.values()) if (d.trust === 'pending') d.trust = 'trusted'; }, 2); approveTimer.unref();
+  const approveAll = () => {};
   const lines = []; const one = new FlotillaRunner({ server: base, dataDir: join(dir, 'one'), name: 'runner-one', platform: 'linux', out: (x) => lines.push(x) });
   const firstPair = one.pairInteractive({ email: 'a@example.com', password: 'pw', approvePollMs: 5 });
   approveAll();
