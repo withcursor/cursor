@@ -95,7 +95,7 @@ export class ModelsCatalogStore {
   }
   /** Owner's connections in their order, then org connections, then the free models. */
   async list(userId: string): Promise<Connection[]> {
-    const rows = await this.q(`SELECT * FROM model_connections WHERE owner_id=$1 OR scope='org' ORDER BY (scope='org'), position, created_at`, [userId]);
+    const rows = await this.q(`SELECT * FROM model_connections WHERE owner_id=$1 OR (scope='org' AND (org_id IS NULL OR EXISTS(SELECT 1 FROM org_members om WHERE om.org_id=model_connections.org_id AND om.user_id=$1))) ORDER BY (scope='org'), position, created_at`, [userId]);
     return [...rows.map((r) => this.toConnection(r)), this.free()];
   }
   private async owned(userId: string, id: string): Promise<Row> {
@@ -194,7 +194,7 @@ export class ModelsCatalogStore {
     if (sel.effort) {
       if (!entry?.efforts.includes(sel.effort)) throw new ApiFailure('ValidationFailed', `${sel.model ?? `${sel.adapter} default model`} does not support effort ${sel.effort}; no fallback`);
     }
-    const org=await this.orgModelSettings(userId);const disabled=(org?.disabled_models??[]) as string[];if(org?.only_connection_id&&conn.id!==org.only_connection_id)throw new ApiFailure('Forbidden','organization model settings allow only the selected connection');if(disabled.includes(sel.model??'')||disabled.includes(`${sel.adapter}:${sel.model??''}`)||disabled.includes(sel.adapter))throw new ApiFailure('Forbidden','model is turned off by organization settings');return { ...sel, connectionId: conn.id, badge: badgeOf(conn.kind), connectionLabel: conn.label, ...(entry?.contextWindow ? { contextWindow: entry.contextWindow } : {}) };
+    const org=await this.orgModelSettings(userId);const disabled=(org?.disabled_models??[]) as string[];if(org&&!org.members_connect_own&&conn.scope==='user')throw new ApiFailure('Forbidden','organization settings forbid personal connections');if(org?.only_connection_id&&conn.id!==org.only_connection_id)throw new ApiFailure('Forbidden','organization model settings allow only the selected connection');if(disabled.includes(sel.model??'')||disabled.includes(`${sel.adapter}:${sel.model??''}`)||disabled.includes(sel.adapter))throw new ApiFailure('Forbidden','model is turned off by organization settings');return { ...sel, connectionId: conn.id, badge: badgeOf(conn.kind), connectionLabel: conn.label, ...(entry?.contextWindow ? { contextWindow: entry.contextWindow } : {}) };
   }
 
   async policy(userId: string): Promise<ModelPolicy> {
@@ -215,14 +215,15 @@ export class ModelsCatalogStore {
   /** Usable connections in run order: enabled, not failing, allowed by policy; subscriptions run first (CAPY-484), otherwise owner → org → free. */
   async candidates(userId: string, policy?: ModelPolicy): Promise<Connection[]> {
     const p = policy ?? await this.policy(userId);
-    const org=await this.orgModelSettings(userId);const ok = (await this.list(userId)).filter((c) => c.enabled && c.status !== 'failed' && !p.excludedAdapters.includes(c.adapter) && !(p.neverFree && c.kind === 'free') && !(org&&!org.members_connect_own&&c.scope==='user'));
+    const org=await this.orgModelSettings(userId);const ok = (await this.list(userId)).filter((c) => c.enabled && c.status !== 'failed' && !p.excludedAdapters.includes(c.adapter) && !(p.neverFree && c.kind === 'free') && !(org&&!org.members_connect_own&&c.scope==='user') && !(org?.only_connection_id&&c.id!==org.only_connection_id));
     return [...ok.filter((c) => c.kind === 'subscription'), ...ok.filter((c) => c.kind !== 'subscription')];
   }
 
   async picker(userId: string): Promise<PickerItem[]> {
     const favorites = ((await this.q('SELECT models FROM model_favorites WHERE user_id=$1', [userId]))[0]?.models ?? []) as string[];
     const seen = new Map<string, PickerItem>();
-    for (const c of await this.candidates(userId)) for (const model of c.models) {
+    const orgSettings=await this.orgModelSettings(userId);const off=new Set((orgSettings?.disabled_models??[]) as string[]);for (const c of await this.candidates(userId)) for (const model of c.models) {
+      if(off.has(model)||off.has(`${c.adapter}:${model}`)||off.has(c.adapter))continue;
       const key = `${c.adapter}:${model}`;
       if (seen.has(key)) continue;
       const entry = this.catalog.models.find((m) => m.adapter === c.adapter && m.model === model);
