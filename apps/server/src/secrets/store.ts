@@ -52,6 +52,12 @@ export class SecretsStore {
   async list(scope: SecretScope, scopeId: string): Promise<SecretRef[]> {
     return (await this.q('SELECT name,scope,updated_at,updated_by FROM secrets WHERE scope=$1 AND scope_id=$2 ORDER BY name', [scope, scopeId])).map(toRef);
   }
+  /** Server-side connector use only: returns a personal secret plaintext; never expose through an API route. */
+  async openPersonal(userId: string, name: string): Promise<string> {
+    const [r] = await this.q('SELECT scope,scope_id,name,sealed FROM secrets WHERE scope=$1 AND scope_id=$2 AND name=$3', ['personal', userId, name]);
+    if (!r) throw new ApiFailure('NotFound', 'personal secret not found');
+    return this.open(r);
+  }
   async mutate(scope: SecretScope, scopeId: string, mutations: EnvVarMutation[], actor: string): Promise<SecretRef[]> {
     for (const m of mutations) {
       if (m.op === 'delete') { await this.q('DELETE FROM secrets WHERE scope=$1 AND scope_id=$2 AND name=$3', [scope, scopeId, m.name]); continue; }

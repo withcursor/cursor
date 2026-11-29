@@ -96,8 +96,8 @@ export async function handleConnectorTool(name:string,args:Record<string,unknown
  if(name==='web.retrieve'&&deps.web)return{handled:true,result:await deps.web.retrieve(args.provider==='exa'?'exa':'firecrawl',String(args.url??''))};
  if(name.startsWith('slack.')&&deps.slack){
   if(name==='slack.readAsUser'){if(!ownerId)throw new ApiFailure('ValidationFailed','Slack caller identity is required');return{handled:true,result:await deps.slack.readAsUser(ownerId,String(args.teamId??''),String(args.threadId??''),String(args.channelId??''),args.privateChannel!==false)}}
-  if(name==='slack.postAgentReply')return{handled:true,result:await deps.slack.postAgentReply(String(args.teamId??''),String(args.channelId??''),String(args.threadTs??''),String(args.text??''),String(args.botToken??'bot'))}
-  const tool=name.slice('slack.'.length);return{handled:true,result:await deps.slack.agentTool(tool,{...args,botUserId:String(args.botUserId??'bot'),authorId:String(args.authorId??args.botUserId??'bot')})}
+  if(name==='slack.postAgentReply')return{handled:true,result:await deps.slack.postAgentReply(String(args.teamId??''),String(args.channelId??''),String(args.threadTs??''),String(args.text??''),args.botToken==null?undefined:String(args.botToken))}
+  const tool=name.slice('slack.'.length);return{handled:true,result:await deps.slack.agentTool(tool,{...args,botUserId:String(args.botUserId??''),authorId:String(args.authorId??args.botUserId??'')})}
  }
  return{handled:['paper.read','paper.edit','web.search','web.retrieve','slack.read','slack.send','slack.react','slack.listChannels','slack.dmYou','slack.waitReactions','slack.edit','slack.delete','slack.readAsUser','slack.postAgentReply'].includes(name),result:undefined};
 }
