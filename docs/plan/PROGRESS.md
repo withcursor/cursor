@@ -1,12 +1,12 @@
 # Flotilla progress
 
 Current phase: unblock run (clearing the 199 rows that were `blocked` at `f08de2a`). Units run serially in the parent session (no child sessions: no free/SWE 2.1 child mode can be selected).
-Last unit: unblock-40-slack-commands (in PR). Unblock units merged or blocked: 36 of 52; unblock-40 in PR.
+Last unit: unblock-41-slack-tools-read (in PR). Unblock units merged or blocked: 36 of 52; unblock-40/unblock-41 in PR.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Row counts
 
-Counted in `docs/plan/PARITY.md`: done 543, blocked 41, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
+Counted in `docs/plan/PARITY.md`: done 547, blocked 37, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
 
 ## Unit table
 
@@ -117,12 +117,13 @@ Counted in `docs/plan/PARITY.md`: done 543, blocked 41, needs-human-login 24, n-
 | unblock-38-desktop-stream-transfer | merged | 3 | https://github.com/flotilla-ai/flotilla/pull/186 | wayvnc desktop websocket proxy, shortcuts and server-mediated file transfer fixtures; see `docs/runlog/unblock-38.md` |
 | unblock-39-slack-connector | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/187 | Slack install, threaded replies, mappings, asides and posting controls; see `docs/runlog/unblock-39.md` |
 | unblock-40-slack-commands | in PR | 1 | pending | Slack captain steering, controls, directives and bang parsing; see `docs/runlog/unblock-40.md` |
+| unblock-41-slack-tools-read | in PR | 1 | pending | Mermaid Slack uploads, read-as-you controls and Slack agent tools; see `docs/runlog/unblock-41.md` |
 
 ## Next action
 
-1. unblock-40 gates
-2. unblock-41
-3. unblock-42
+1. unblock-40/unblock-41 gates
+2. unblock-42
+3. unblock-43
 
 Do not merge `flotilla/p1` into `main`.
 
