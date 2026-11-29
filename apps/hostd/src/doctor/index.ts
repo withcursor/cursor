@@ -1,5 +1,5 @@
-export type HostNestedCapability={ok:true;runtime:'sysbox-runc';kernel:string;cgroupVersion:'v2'}|{ok:false;reason:'no-sysbox'|'cgroup-v1'|'kernel-too-old'|'docker-unreachable';detail?:string};
-export type NestedProbeInput={dockerReachable:boolean;dockerRuntimes:string[];kernelRelease:string;cgroupVersion:'v1'|'v2'|'unknown';minimumKernel?:[major:number,minor:number]};
+export type HostNestedCapability={ok:true;runtime:'sysbox-runc';kernel:string;cgroupVersion:'v2'}|{ok:false;reason:'no-sysbox'|'no-shiftfs'|'cgroup-v1'|'kernel-too-old'|'docker-unreachable';detail?:string};
+export type NestedProbeInput={dockerReachable:boolean;dockerRuntimes:string[];kernelRelease:string;cgroupVersion:'v1'|'v2'|'unknown';shiftfs?:boolean;minimumKernel?:[major:number,minor:number]};
 export type DoctorCheck={id:'tailscale'|'tailnet-serve'|'public-bind'|'ssh'|'hostd'|'nested-containers';state:'pass'|'warn'|'fail'|'unknown';message:string};
 export type DoctorReport={checks:DoctorCheck[];ok:boolean};
 export type DoctorInput={tailscaleInstalled:boolean;tailscaleStatus?:string;serveConfig?:string;uiBind?:string;sshReachable?:boolean;hostdHealthy?:boolean;nested?:HostNestedCapability};
@@ -11,11 +11,13 @@ export function probeNestedCapability(input:NestedProbeInput):HostNestedCapabili
  if(input.cgroupVersion!=='v2')return{ok:false,reason:'cgroup-v1',detail:`cgroup version is ${input.cgroupVersion}`};
  const minimum=input.minimumKernel??[5,4];const got=kernelTuple(input.kernelRelease);
  if(got[0]<minimum[0]||(got[0]===minimum[0]&&got[1]<minimum[1]))return{ok:false,reason:'kernel-too-old',detail:`kernel ${input.kernelRelease} is older than ${minimum.join('.')}`};
+ if(got[0]===5&&got[1]<12&&input.shiftfs!==true)return{ok:false,reason:'no-shiftfs',detail:`kernel ${input.kernelRelease} requires shiftfs support`};
  return{ok:true,runtime:'sysbox-runc',kernel:input.kernelRelease,cgroupVersion:'v2'};
 }
 function nestedFix(cap:HostNestedCapability):string{
  if(cap.ok)return`nested containers available through ${cap.runtime}`;
  if(cap.reason==='no-sysbox')return'nested containers unavailable: install sysbox and register sysbox-runc with Docker, then restart Docker';
+ if(cap.reason==='no-shiftfs')return'nested containers unavailable: kernel 5.4-5.11 needs shiftfs support; use kernel 5.12+ or enable shiftfs on the Docker host';
  if(cap.reason==='cgroup-v1')return'nested containers unavailable: boot the Docker host with cgroup v2';
  if(cap.reason==='kernel-too-old')return`nested containers unavailable: upgrade the Docker host kernel (${cap.detail??'kernel too old'})`;
  return'nested containers unavailable: start Docker and ensure the host Docker API is reachable';

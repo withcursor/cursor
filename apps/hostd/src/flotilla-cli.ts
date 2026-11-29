@@ -6,9 +6,9 @@ import { computerShellCommand, doctorReport, probeNestedCapability, renderDoctor
 
 export type CliIO={out(text:string):void;err(text:string):void;exec?(cmd:string,args:string[]):{status:number|null};spawn?(argv:string[]):number};
 function nestedFromSystem(exec:(cmd:string,args:string[])=>{status:number|null;stdout?:string}){
- const info=exec('docker',['info','--format','{{json .Runtimes}} {{.CgroupVersion}}']);const kernel=exec('uname',['-r']);const text=(info.stdout??'').trim();const cut=text.lastIndexOf(' ');let runtimes:string[]=[];
- try{runtimes=Object.keys(JSON.parse(cut>0?text.slice(0,cut):'{}'))}catch{runtimes=[]}
- return probeNestedCapability({dockerReachable:info.status===0,dockerRuntimes:runtimes,kernelRelease:(kernel.stdout??'unknown').trim()||'unknown',cgroupVersion:text.endsWith('2')?'v2':text.endsWith('1')?'v1':'unknown'});
+ const info=exec('docker',['info','--format','{{json .Runtimes}} {{.CgroupVersion}} {{.KernelVersion}}']);const fs=exec('sh',['-c','grep -qw shiftfs /proc/filesystems']);const text=(info.stdout??'').trim();const parts=text.split(' ').filter(Boolean);const kernel=parts.pop()??'unknown';const cgroup=parts.pop()??'';let runtimes:string[]=[];
+ try{runtimes=Object.keys(JSON.parse(parts.join(' ')||'{}'))}catch{runtimes=[]}
+ return probeNestedCapability({dockerReachable:info.status===0,dockerRuntimes:runtimes,kernelRelease:kernel,cgroupVersion:cgroup==='2'?'v2':cgroup==='1'?'v1':'unknown',shiftfs:fs.status===0});
 }
 export function doctorInputFromSystem(exec:(cmd:string,args:string[])=>{status:number|null;stdout?:string}):DoctorInput{
  const which=exec('sh',['-c','command -v tailscale >/dev/null 2>&1']);const installed=which.status===0;const status=installed?exec('tailscale',['status']):{status:1,stdout:''};
