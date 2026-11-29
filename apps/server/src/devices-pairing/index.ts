@@ -64,7 +64,7 @@ export class DevicesPairingStore {
     } else {
       const orgs = await this.q(`SELECT om.org_id FROM org_members om JOIN orgs o ON o.id=om.org_id WHERE om.user_id=$1 AND o.deleted_at IS NULL ORDER BY om.org_id`, [ownerId]);
       if (orgs.length === 1) assignedOrg = String(orgs[0].org_id);
-      else if (orgs.length > 1) throw new ApiFailure('ValidationFailed', 'orgId is required when the user belongs to multiple organizations');
+
     }
     const code = randomBytes(9).toString('base64url');
     const id = rid('dpc'); const expires = new Date(Date.now() + 10 * 60_000);
@@ -75,6 +75,10 @@ export class DevicesPairingStore {
     if (typeof input.name !== 'string' || !input.name.trim() || input.name.length > 80 || typeof input.platform !== 'string' || !/^[a-z0-9._-]{2,40}$/i.test(input.platform)) throw new ApiFailure('ValidationFailed', 'device name and platform are required');
     const rows = await this.q(`UPDATE device_pairing_codes SET claimed_at=now() WHERE code_hash=$1 AND claimed_at IS NULL AND expires_at>now() RETURNING owner_id,org_id`, [sha256(code)]);
     if (!rows[0]) throw new ApiFailure('Forbidden', 'invalid or expired pairing code');
+    if (rows[0].org_id) {
+      const [member] = await this.q(`SELECT 1 FROM org_members om JOIN orgs o ON o.id=om.org_id WHERE om.org_id=$1 AND om.user_id=$2 AND o.deleted_at IS NULL`, [rows[0].org_id, rows[0].owner_id]);
+      if (!member) throw new ApiFailure('Forbidden', 'pairing code organization membership is no longer valid');
+    }
     const token = randomBytes(24).toString('base64url'); const id = rid('dev');
     const [r] = await this.q('INSERT INTO paired_devices (id,owner_id,org_id,name,platform,token_hash) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [id, rows[0].owner_id, rows[0].org_id, input.name.trim(), input.platform, sha256(token)]);
     return { device: toDevice(r), token };
