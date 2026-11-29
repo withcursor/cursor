@@ -19,6 +19,7 @@ export type PluginVerification = {
 type Row = Record<string, unknown>;
 const id = () => `plv_${randomBytes(8).toString('hex')}`;
 export function canonicalJson(value: unknown): string {
+  if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('manifest contains a non-finite number');
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
   if (value && typeof value === 'object') return `{${Object.keys(value as Row).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson((value as Row)[k])}`).join(',')}}`;
   return JSON.stringify(value);
@@ -53,7 +54,7 @@ export function verifyPluginManifest(manifest: PluginManifestEnvelope, publisher
   const key = publishers[sig.keyId];
   if (!key) return { pluginKey, version, hash: actualHash, keyId: sig.keyId, verified: false, error: 'publisher key is not configured' };
   let verified = false;
-  try { verified = verifySignature(null, Buffer.from(actualHash, 'hex'), publicKey(key), Buffer.from(sig.signature, 'base64url')) } catch { verified = false }
+  try { const keyObject = publicKey(key); verified = keyObject.asymmetricKeyType === 'ed25519' && verifySignature(null, Buffer.from(actualHash, 'hex'), keyObject, Buffer.from(sig.signature, 'base64url')) } catch { verified = false }
   return { pluginKey, version, hash: actualHash, keyId: sig.keyId, verified, ...(verified ? {} : { error: 'signature verification failed' }) };
 }
 export function publisherKeysFromEnv(env = process.env): PublisherKeys {
