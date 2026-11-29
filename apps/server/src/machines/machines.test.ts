@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { KernelDenied } from '@flotilla/core/types';
 import { copyCliHome } from './cliHome.js';
 import { DockerMachineDriver } from './dockerDriver.js';
-import { assertIsolated } from './isolation.js';
+import { assertIsolated, assertSidecarIsolated } from './isolation.js';
 import { reconcile } from './reaper.js';
 
 const goodContainer = {
@@ -37,6 +37,27 @@ describe('machine isolation unit checks', () => {
   it('rejects non-internal networks and extra members', () => {
     expect(() => assertIsolated(goodContainer, { ...goodNetwork, Internal: false })).toThrow('internal');
     expect(() => assertIsolated(goodContainer, { Internal: true, Containers: { a: { Name: 'evil' }, b: { Name: 'flt-x' }, c: { Name: 'gate' } } })).toThrow('member');
+  });
+
+  it('CAPY-208: allows exactly one matching sidecar member but rejects other extra members',()=>{
+    expect(()=>assertIsolated(goodContainer,{Internal:true,Containers:{a:{Name:'flt-x'},b:{Name:'gate'},c:{Name:'flt-x-dockerd'}}})).not.toThrow();
+    expect(()=>assertIsolated(goodContainer,{Internal:true,Containers:{a:{Name:'flt-x'},b:{Name:'gate'},c:{Name:'flt-other-dockerd'}}})).toThrow('member');
+  });
+  it('CAPY-208: sidecar guard accepts sysbox shape and rejects relaxed or host shapes',()=>{
+    const sidecar={Name:'/flt-x-dockerd',Config:{Labels:{'flotilla.thread':'thr_x','flotilla.sidecar':'dockerd'}},HostConfig:{Runtime:'sysbox-runc',Privileged:false,NetworkMode:'flt-thr_x',CapAdd:[],Binds:[],Mounts:[{Type:'volume',Source:'v',Destination:'/var/lib/docker'}],Memory:1,NanoCpus:1,PidsLimit:128},NetworkSettings:{Networks:{'flt-thr_x':{}}}};
+    const net={Internal:true,Containers:{a:{Name:'flt-x'},b:{Name:'gate'},c:{Name:'flt-x-dockerd'}}};
+    expect(()=>assertSidecarIsolated(sidecar,net)).not.toThrow();
+    const badSidecars:[Record<string,unknown>,string][]=[
+      [{HostConfig:{...sidecar.HostConfig,Privileged:true}},'privileged'],
+      [{HostConfig:{...sidecar.HostConfig,Runtime:'runc'}},'sysbox-runc'],
+      [{HostConfig:{...sidecar.HostConfig,NetworkMode:'host'}},'host network'],
+      [{HostConfig:{...sidecar.HostConfig,CapAdd:['SYS_ADMIN']}},'capability'],
+      [{HostConfig:{...sidecar.HostConfig,Binds:['/var/run/docker.sock:/var/run/docker.sock']}},'docker socket'],
+      [{Config:{Labels:{'flotilla.thread':'thr_x'}}},'label'],
+      [{HostConfig:{...sidecar.HostConfig,Memory:0}},'memory'],
+      [{NetworkSettings:{Networks:{a:{},b:{}}}},'exactly one network']
+    ];
+    for(const [patch,text] of badSidecars)expect(()=>assertSidecarIsolated({...sidecar,...patch} as never,net)).toThrow(text);
   });
   it('review: removing the old container does not disconnect a waking replacement', async () => {
     const disconnected: string[] = []; const removed: string[] = [];
