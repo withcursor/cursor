@@ -242,13 +242,13 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-234 | Devices & desktop app | P2 | done | unblock-35 |  | offline device runs wait up to 24h, resume on reconnect, then fail clearly (unblock-35). |
 | CAPY-235 | Devices & desktop app | P2 | done | unblock-35 |  | post-run checkpoint bundles upload only when cloud checkpoints are enabled (unblock-35). |
 | CAPY-236 | Devices & desktop app | P2 | done | unblock-35 |  | move-to-cloud restores the latest checkpoint through the machine restoration seam (unblock-35). |
-| CAPY-237 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
-| CAPY-238 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
-| CAPY-239 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
+| CAPY-237 | Devices & desktop app | P3 | done | unblock-50 |  | Continue on Move to device Return to device moves threads cloud to device device to cloud and device to device through cloud using fake devices (unblock-50). |
+| CAPY-238 | Devices & desktop app | P3 | done | unblock-50 |  | Device moves carry branch commits staged unstaged and untracked files while gitignored large untracked files and processes stay (unblock-50). |
+| CAPY-239 | Devices & desktop app | P3 | done | unblock-50 |  | Moves refuse repositories mid-merge or rebase and machines used by other threads (unblock-50). |
 | CAPY-240 | Devices & desktop app | P2 | done | unblock-35 |  | runner holds systemd-inhibit/caffeinate only while agents run (unblock-35). |
 | CAPY-241 | Devices & desktop app | P3 | done | unblock-49 |  | Windows Linux tray model keeps runner online after window close (unblock-49). |
-| CAPY-242 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
-| CAPY-243 | Devices & desktop app | P3 | blocked | phase3-06-machine-device-advanced |  | Blocked: the desktop application shell, OS packaging/updater, tray integration, multi-window UI, and device transfer runtime are not implemented. |
+| CAPY-242 | Devices & desktop app | P3 | done | unblock-50 |  | Personal device access requires approval while shared access allows team and org API keys and Always allow skips prompts (unblock-50). |
+| CAPY-243 | Devices & desktop app | P3 | done | unblock-50 |  | Admins list rename and revoke every paired org device (unblock-50). |
 | CAPY-244 | Devices & desktop app | P2 | done | unblock-34 |  | device runs use owner git identity and direct linked folder with sandbox none (unblock-34). |
 | CAPY-245 | Devices & desktop app | P2 | done | unblock-35 |  | explicit local Claude Code/Codex history fixtures import as threads with messages (unblock-35). |
 | CAPY-246 | Devices & desktop app | P2 | done | unblock-34 |  | no-plan device runs accept free models and refuse paid models (unblock-34). |
