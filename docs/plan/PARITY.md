@@ -419,7 +419,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-410 | Slack | P3 | done | unblock-40 |  | Slack directives populate project folder channel title model reasoning machine captain (unblock-40). |
 | CAPY-411 | Slack | P3 | done | unblock-40 |  | Slack bang flags parse and apply while unknown flags stay in text (unblock-40). |
 | CAPY-412 | Slack | P3 | done | unblock-41 |  | Personal Slack links store token references and Read Slack as you is read-only (unblock-41). |
-| CAPY-413 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
+| CAPY-413 | Slack | P3 | done | unblock-42 |  | Slack PR cards update from GitHub events and card merge enables auto-merge (unblock-42). |
 | CAPY-414 | Slack | P3 | done | unblock-41 |  | Agent Slack tools cover read send files react list DM wait and own-message edit delete (unblock-41). |
 | CAPY-415 | Slack | P3 | done | unblock-39 |  | configurable aside prefix prevents agent submission (unblock-39). |
 | CAPY-416 | Linear | P3 | blocked | phase3-13-linear-integrations |  | Blocked: the Linear connector, native agent sessions, routing maps, progress sync, and stop-signal webhook handling are not implemented. |
@@ -458,7 +458,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-449 | Notifications | P3 | done | unblock-22-pwa-push-docs | https://github.com/flotilla-ai/flotilla/pull/170 | mention/failure scan sends signed encrypted Web Push per device to local mock; live push service unverified |
 | CAPY-450 | Notifications | P3 | done | phase3-16 |  | Captain/user @-mentions create durable mention notifications for matching users.  |
 | CAPY-451 | Notifications | P3 | done | phase3-16 |  | Unread-count API and web badge/title helper are fixture-tested.  |
-| CAPY-452 | Notifications | P3 | blocked | phase3-16 |  | Blocked: deterministic PR follow-up copy exists, but Slack DM delivery needs the missing Slack vendor integration.  |
+| CAPY-452 | Notifications | P3 | done | unblock-42 |  | Slack DM PR merge close follow-up sentence is fixture-proven (unblock-42). |
 
 | CAPY-453 | API (platform) | P2 | done | phase2-01 | https://github.com/flotilla-ai/flotilla/pull/25 | flt_ bearer keys minted only from a session; optional expiresAt; no rotate verb (api-platform.test.ts). |
 | CAPY-454 | API (platform) | P2 | done | phase2-01 | https://github.com/flotilla-ai/flotilla/pull/25 | Keys resolve to user or service principal; authorId = minting human; service-key project owned by service user. |
@@ -525,7 +525,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-514 | SSO & sign-in | P3 | done | unblock-27 |  | Passkeys are named and renamed; Security page/API expose sign-in method, passkeys and account emails; a second email is verified and made primary. |
 | CAPY-515 | Slack | P3 | done | unblock-39 |  | admins can disable thread links and confirmation posts (unblock-39). |
 | CAPY-516 | Slack | P3 | done | unblock-41 |  | Private Slack reads require a per-thread allow before succeeding (unblock-41). |
-| CAPY-517 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
+| CAPY-517 | Slack | P3 | done | unblock-42 |  | Thread owners receive Slack DMs when thread PRs merge (unblock-42). |
 | CAPY-518 | GitHub | P2 | done | phase2-35 |  | Admin `DELETE /github/accounts/:id` revokes the account and installations; non-owner members get 404 (`github-integration.test.ts`). |
 | CAPY-519 | MCP & plugins | P2 | done | phase2-34 | https://github.com/flotilla-ai/flotilla/pull/55 | rename / enable / widen proposals answered via `/approvals/:id/answer` apply in one click; decline leaves the server unchanged. |
 | CAPY-520 | MCP & plugins | P2 | done | phase2-34 | https://github.com/flotilla-ai/flotilla/pull/55 | OAuth start returns "Finish in your browser"; row shows Cancel; cancelled flows cannot complete (404). |
