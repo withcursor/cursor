@@ -239,7 +239,7 @@ export class ThreadRunner {
     const row=(await this.pool.query(`SELECT p.* FROM projects p WHERE p.id=$1 AND (p.owner_id=$2 OR p.visibility='shared' OR EXISTS (SELECT 1 FROM org_resources r JOIN org_members om ON om.org_id=r.org_id AND om.user_id=$2 WHERE r.resource_id=p.id AND r.type='project' AND r.visibility='shared'))`,[projectId,userId])).rows[0] as Row|undefined;
     if(!row)return null;
     const primary=row.repo&&typeof row.repo==='object'?row.repo as Row:null;
-    const serverToken=Boolean(process.env.GITHUB_TOKEN)&&primary&&primary.provider!=='local'&&typeof primary.fullName==='string'&&isGitHubRemote(primary.fullName);
+    const serverToken=Boolean(process.env.GITHUB_TOKEN)&&primary&&typeof primary.fullName==='string'&&isGitHubRemote(primary.fullName);
     const admin=(await this.pool.query("SELECT 1 FROM users WHERE id=$1 AND role='admin'",[userId])).rows[0];
     return serverToken&&!admin?null:row;
   }
