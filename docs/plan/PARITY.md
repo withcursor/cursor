@@ -422,10 +422,10 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-413 | Slack | P3 | done | unblock-42 |  | Slack PR cards update from GitHub events and card merge enables auto-merge (unblock-42). |
 | CAPY-414 | Slack | P3 | done | unblock-41 |  | Agent Slack tools cover read send files react list DM wait and own-message edit delete (unblock-41). |
 | CAPY-415 | Slack | P3 | done | unblock-39 |  | configurable aside prefix prevents agent submission (unblock-39). |
-| CAPY-416 | Linear | P3 | blocked | phase3-13-linear-integrations |  | Blocked: the Linear connector, native agent sessions, routing maps, progress sync, and stop-signal webhook handling are not implemented. |
-| CAPY-417 | Linear | P3 | blocked | phase3-13-linear-integrations |  | Blocked: the Linear connector, native agent sessions, routing maps, progress sync, and stop-signal webhook handling are not implemented. |
-| CAPY-418 | Linear | P3 | blocked | phase3-13-linear-integrations |  | Blocked: the Linear connector, native agent sessions, routing maps, progress sync, and stop-signal webhook handling are not implemented. |
-| CAPY-419 | Linear | P3 | blocked | phase3-13-linear-integrations |  | Blocked: the Linear connector, native agent sessions, routing maps, progress sync, and stop-signal webhook handling are not implemented. |
+| CAPY-416 | Linear | P3 | done | unblock-43 |  | Linear workspace OAuth is one-per-org and personal account links are stored (unblock-43). |
+| CAPY-417 | Linear | P3 | done | unblock-43 |  | Signed Linear issue delegation creates a 1:1 native thread session idempotently (unblock-43). |
+| CAPY-418 | Linear | P3 | done | unblock-43 |  | Linear routing deterministically uses team map then default project with clear refusal (unblock-43). |
+| CAPY-419 | Linear | P3 | done | unblock-43 |  | Linear-origin threads use per-repo configured default branches (unblock-43). |
 | CAPY-420 | Linear | P3 | blocked | phase3-13-linear-integrations |  | Blocked: the Linear connector, native agent sessions, routing maps, progress sync, and stop-signal webhook handling are not implemented. |
 | CAPY-421 | Linear | P3 | blocked | phase3-13-linear-integrations |  | Blocked: the Linear connector, native agent sessions, routing maps, progress sync, and stop-signal webhook handling are not implemented. |
 | CAPY-422 | Other integrations | P3 | done | unblock-25 | https://github.com/flotilla-ai/flotilla/pull/173 | Vercel fixture connector reads PR comments and deployment statuses, dedupes and orders branch aliases before deployment URLs; live Vercel unverified. |
