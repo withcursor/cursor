@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS sso_challenges (
   provider_id text NOT NULL REFERENCES sso_providers(id) ON DELETE CASCADE,
   nonce text NOT NULL,
   verifier text NOT NULL,
+  redirect_uri text NOT NULL,
   expires_at timestamptz NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sso_sessions (
@@ -47,4 +48,12 @@ CREATE TABLE IF NOT EXISTS passkeys (
   credential_id text NOT NULL UNIQUE,
   public_key jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sso_saml_assertions (
+  provider_id text NOT NULL REFERENCES sso_providers(id) ON DELETE CASCADE,
+  assertion_id text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(provider_id,assertion_id)
 );
