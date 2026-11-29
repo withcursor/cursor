@@ -98,7 +98,7 @@ export class FlotillaRunner {
     const child = this.spawner(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = ''; let stderr = '';
     child.stdout.on('data', (d) => { stdout += d; }); child.stderr.on('data', (d) => { stderr += d; });
-    const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', resolve); });
+    const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('close', resolve); });
     if (code !== 0) throw new Error(stderr.trim() || `${command} exited ${code}`);
     return stdout;
   }
@@ -116,6 +116,15 @@ export class FlotillaRunner {
       try { const data = await readFile(join(cwd, name), 'utf8'); if (data.length <= 1_000_000) untracked.push({ name, data }); } catch { /* binary or unreadable files are represented by status only */ }
     }
     return this.deviceRequest('/device-resilience/checkpoints', { threadId, bundle: { status, diff, untracked, createdAt: new Date().toISOString() } });
+  }
+  async unpackDriveCopy(tarPath, homeDir = process.env.HOME ?? this.dataDir) {
+    const target = join(homeDir, '.flotilla', 'drive');
+    const marker = join(target, '.copy-complete');
+    if (existsSync(marker)) return { unpacked: false, target, reason: 'copy already unpacked; background sync is not performed' };
+    mkdirSync(target, { recursive: true });
+    await this.capture('tar', ['-xf', tarPath, '-C', target], process.cwd());
+    writeFileSync(marker, new Date().toISOString(), { mode: 0o600 });
+    return { unpacked: true, target };
   }
   async importHistory(source, path, messages, { explicitOptIn = false, localOnly = true } = {}) {
     if (!messages) {
