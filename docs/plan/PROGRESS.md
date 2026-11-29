@@ -2,16 +2,16 @@
 
 Current phase: unblock exit. Units 01-52 are merged into `flotilla/p1`; the unblock run is complete.
 Last unit: unblock-52-unblock-exit (merged). Unblock units merged or blocked: 52 of 52.
-CAPY-208 redesign: plan merged in PR #202; 208-01 merged in PR #203; 208-02 merged in PR #204; 208-03-sidecar-orchestration in PR. CAPY-208 remains blocked until the proof/exit unit.
+CAPY-208 redesign: plan merged in PR #202; 208-01 merged in PR #203; 208-02 merged in PR #204; 208-03 merged in PR #205; 208-04 proof/exit in PR. CAPY-208 is done with sysbox sidecar isolation.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Rows by status
 
-Counted in `docs/plan/PARITY.md`: done 592, blocked 1, needs-human-login 24, n-a 22, pending 0. Total rows 639. At the start of the unblock run (`f08de2a`): done 394, blocked 199, needs-human-login 24, n-a 22, pending 0 (639 rows).
+Counted in `docs/plan/PARITY.md`: done 593, blocked 0, needs-human-login 24, n-a 22, pending 0. Total rows 639. At the start of the unblock run (`f08de2a`): done 394, blocked 199, needs-human-login 24, n-a 22, pending 0 (639 rows).
 
 - P1: 42 done, 0 blocked, 8 needs-human-login, 0 n-a, 0 pending
 - P2: 337 done, 0 blocked, 16 needs-human-login, 0 n-a, 0 pending
-- P3: 191 done, 1 blocked, 0 needs-human-login, 0 n-a, 0 pending
+- P3: 192 done, 0 blocked, 0 needs-human-login, 0 n-a, 0 pending
 - P4: 22 done, 0 blocked, 0 needs-human-login, 0 n-a, 0 pending
 - n/a: 0 done, 0 blocked, 0 needs-human-login, 22 n-a, 0 pending
 
@@ -75,15 +75,15 @@ Counted in `docs/plan/PARITY.md`: done 592, blocked 1, needs-human-login 24, n-a
 ## Next 3 actions
 
 1. Human vendor-login live checks listed in `docs/runlog/UNBLOCK-EXIT.md`.
-2. Decide the one remaining CAPY-208 machine-isolation design question.
+2. Install sysbox-runc on real Docker hosts before enabling nested containers there.
 3. Review `flotilla/p1` manually before any future merge decision; never merge it automatically.
 
 ## Final summary
 
-Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 592; blocked 1; needs-human-login 24; n-a 22; pending 0. P2: 337 done, 0 blocked, 16 needs-human-login. P3: 191 done, 1 blocked. P4: 22 done, 0 blocked.
+Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 593; blocked 0; needs-human-login 24; n-a 22; pending 0. P2: 337 done, 0 blocked, 16 needs-human-login. P3: 192 done, 0 blocked. P4: 22 done, 0 blocked.
 
-The only remaining blocked row is CAPY-208. It needs a security/design decision: relax pool isolation for an explicit machine option or redesign machine runtime/sidecar orchestration; measured rootless Docker inside the current nested runtime fails because user-namespace UID mapping is not permitted.
+CAPY-208 is now done using the approved sysbox sidecar redesign. No parity row remains blocked; remaining unverified rows are the explicit needs-human-login live checks.
 
 Safety audit: no secrets were committed; `.env.example` contains names only; no AGPL/GPL/SSPL dependency was added; `main` was never pushed or merged; `flotilla/p1` moved only through squash-merged PRs during this unblock run.
 
-`flotilla/p1` is not ready to merge to `main` as complete parity because CAPY-208 remains blocked and live vendor behavior remains unverified. It is ready for human review with a complete row-level ledger and explicit live-check list.
+`flotilla/p1` has no blocked parity rows, but it is still not proven as complete live Capy parity because vendor login and production-runtime behavior remains unverified. It is ready for human review with a complete row-level ledger and explicit live-check list.
