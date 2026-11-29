@@ -66,6 +66,9 @@ export class AuthStore {
     await this.ensure();
     const rows = await this.pool.query('SELECT u.id,c.password_hash FROM users u JOIN flotilla_auth_credentials c ON c.user_id=u.id WHERE u.email=$1 AND u.deleted_at IS NULL', [email]);
     if (!rows.rows[0] || !(await this.verify(password, rows.rows[0].password_hash))) return null;
+    const domain = email.split('@')[1]?.toLowerCase();
+    const required = await this.pool.query('SELECT 1 FROM sso_domains WHERE domain=$1 AND verified_at IS NOT NULL AND require_sso', [domain]).catch(() => ({ rows: [] }));
+    if (required.rows[0]) return null;
     return this.createSession(rows.rows[0].id);
   }
   async createSession(userId: string): Promise<Session> {
