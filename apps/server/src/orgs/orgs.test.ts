@@ -54,6 +54,9 @@ describe('organization core', () => {
     expect((await call('POST', '/invites/accept', { token: invite.json.token }, users.member[0])).json).toMatchObject({ orgId: org, role: 'member' });
     expect((await pool.query('SELECT accepted_at IS NOT NULL done FROM org_invites WHERE id=$1', [invite.json.id])).rows[0].done).toBe(true);
     expect((await call('POST', '/invites/accept', { token: invite.json.token }, users.member[0])).status).toBe(404);
+    expect((await call('POST', `/orgs/${org}/invites`, { email: users.second[1], role: 'owner' }, users.admin[0])).status).toBe(403);
+    const duplicate = await call('POST', `/orgs/${org}/invites`, { email: users.member[1], role: 'member' }, users.admin[0]);
+    expect((await call('POST', '/invites/accept', { token: duplicate.json.token }, users.member[0])).status).toBe(200);
     const revoked = await call('POST', `/orgs/${org}/invites`, { email: users.second[1], role: 'member' }, users.admin[0]);
     expect((await call('POST', `/orgs/${org}/invites/${revoked.json.id}/revoke`, undefined, users.admin[0])).status).toBe(204);
     expect((await call('POST', '/invites/accept', { token: revoked.json.token }, users.second[0])).status).toBe(404);
@@ -66,6 +69,9 @@ describe('organization core', () => {
     expect((await call('POST', `/orgs/${org}/domains/verify`, { domain: 'example.com' })).status).toBe(403);
     txt['_flotilla.example.com'] = [[`flotilla-verification=${added.json.verificationToken}`]];
     expect((await call('POST', `/orgs/${org}/domains/verify`, { domain: 'example.com' })).json.verified).toBe(true);
+    const duplicate = await call('POST', `/orgs/${org}/domains`, { domain: 'example.com' });
+    expect(duplicate.json).toMatchObject({ verified: true, verificationToken: null });
+    expect((await call('GET', '/orgs/joinable', undefined, users.second[0])).json.items.map((x: any) => x.id)).toContain(org);
     expect((await call('POST', `/orgs/${org}/join-domain`, undefined, users.second[0])).status).toBe(201);
     expect((await call('POST', `/orgs/${org}/join-domain`, undefined, users.unverified[0])).status).toBe(403);
     expect((await call('POST', `/orgs/${org}/join-domain`, undefined, users.outsider[0])).status).toBe(403);

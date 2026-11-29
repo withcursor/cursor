@@ -10,6 +10,7 @@ export function createOrgsRoute(store = () => orgStore()) {
   app.post('/orgs', async (c) => c.json(await store().create(userId(c), await body(c)), 201));
   app.get('/orgs', async (c) => c.json(await store().list(userId(c))));
   app.get('/orgs/active', async (c) => c.json(await store().active(userId(c))));
+  app.get('/orgs/joinable', async (c) => c.json(await store().joinable(userId(c))));
   app.post('/orgs/:id/switch', async (c) => c.json(await store().switch(c.req.param('id'), userId(c))));
   app.post('/orgs/:id/invites', async (c) => c.json(await store().invite(c.req.param('id'), userId(c), await body(c)), 201));
   app.post('/orgs/:id/invites/:invite/revoke', async (c) => { await store().revokeInvite(c.req.param('id'), c.req.param('invite'), userId(c)); return c.body(null, 204); });

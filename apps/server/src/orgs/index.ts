@@ -94,8 +94,9 @@ export class OrgStore {
   }
 
   async invite(orgId: string, userId: string, input: { email?: unknown; role?: unknown }): Promise<OrgInvite & { token: string }> {
-    await this.requireRole(orgId, userId, ['owner', 'admin']);
+    const actor = await this.requireRole(orgId, userId, ['owner', 'admin']);
     const email = emailOf(input.email); const role = roleOf(input.role);
+    if (role === 'owner' && actor !== 'owner') throw new ApiFailure('Forbidden', 'only an owner can invite another owner');
     const token = `oi_${randomBytes(24).toString('base64url')}`; const inviteId = id('oin');
     const row = (await this.q(`INSERT INTO org_invites (id,org_id,email,role,token_hash,created_by,expires_at) VALUES ($1,$2,$3,$4,$5,$6,now()+interval '7 days') RETURNING *`, [inviteId, orgId, email, role, hashToken(token), userId]))[0];
     return { ...this.inviteView(row), token };
@@ -117,19 +118,21 @@ export class OrgStore {
       const invite = (await client.query(`UPDATE org_invites SET accepted_at=now() WHERE token_hash=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now() RETURNING *`, [hashToken(token)])).rows[0];
       if (!invite || invite.email !== user.email.toLowerCase()) throw new ApiFailure('NotFound', 'pending invite not found');
       await this.lockOrg(client, invite.org_id);
-      await client.query('INSERT INTO org_members (org_id,user_id,role) VALUES ($1,$2,$3)', [invite.org_id, userId, invite.role]);
+      await client.query('INSERT INTO org_members (org_id,user_id,role) VALUES ($1,$2,$3) ON CONFLICT (org_id,user_id) DO NOTHING', [invite.org_id, userId, invite.role]);
       await client.query('INSERT INTO user_org_states (user_id,active_org_id) VALUES ($1,$2) ON CONFLICT (user_id) DO NOTHING', [userId, invite.org_id]);
       await client.query('COMMIT');
       return { orgId: invite.org_id, role: invite.role };
     } catch (err) { await client.query('ROLLBACK'); throw err; } finally { client.release(); }
   }
 
-  async addDomain(orgId: string, userId: string, raw: unknown): Promise<{ domain: string; verified: boolean; verificationToken: string }> {
+  async addDomain(orgId: string, userId: string, raw: unknown): Promise<{ domain: string; verified: boolean; verificationToken: string | null }> {
     await this.requireRole(orgId, userId, ['owner', 'admin']);
     const domain = String(raw ?? '').trim().toLowerCase();
     if (!/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(domain) || domain.length > 253) throw new ApiFailure('ValidationFailed', 'domain must be a DNS name');
+    const existing = (await this.q('SELECT verified FROM org_domains WHERE org_id=$1 AND domain=$2', [orgId, domain]))[0];
+    if (existing) return { domain, verified: existing.verified, verificationToken: null };
     const token = `odv_${randomBytes(20).toString('base64url')}`;
-    await this.q('INSERT INTO org_domains (org_id,domain,verification_token_hash) VALUES ($1,$2,$3) ON CONFLICT (org_id,domain) DO UPDATE SET verification_token_hash=$3,verified=false,verified_at=NULL', [orgId, domain, hashToken(token)]);
+    await this.q('INSERT INTO org_domains (org_id,domain,verification_token_hash) VALUES ($1,$2,$3)', [orgId, domain, hashToken(token)]);
     return { domain, verified: false, verificationToken: token };
   }
 
@@ -143,6 +146,14 @@ export class OrgStore {
     if (!ok) throw new ApiFailure('Forbidden', 'publish the flotilla-verification TXT record before verifying this domain');
     await this.q('UPDATE org_domains SET verified=true,verified_at=now() WHERE org_id=$1 AND domain=$2', [orgId, domain]);
     return { domain, verified: true };
+  }
+
+  async joinable(userId: string): Promise<{ items: { id: string; name: string; domain: string }[] }> {
+    const user = (await this.q('SELECT email,email_verified FROM users WHERE id=$1', [userId]))[0];
+    if (!user?.email_verified) return { items: [] };
+    const domain = user.email.toLowerCase().split('@').pop();
+    const rows = await this.q(`SELECT o.id,o.name,d.domain FROM org_domains d JOIN orgs o ON o.id=d.org_id WHERE d.domain=$1 AND d.verified=true AND NOT EXISTS (SELECT 1 FROM org_members m WHERE m.org_id=o.id AND m.user_id=$2) ORDER BY o.name`, [domain, userId]);
+    return { items: rows.map((r) => ({ id: r.id, name: r.name, domain: r.domain })) };
   }
 
   async joinByDomain(orgId: string, userId: string): Promise<{ orgId: string; role: 'member' }> {
@@ -166,7 +177,12 @@ export class OrgStore {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN'); await this.lockOrg(client, orgId);
-      if (target.role === 'owner' && role !== 'owner' && (await client.query(`SELECT count(*)::int n FROM org_members WHERE org_id=$1 AND role='owner'`, [orgId])).rows[0].n <= 1) throw new ApiFailure('Conflict', 'the last owner cannot be demoted');
+      const actorNow = (await client.query('SELECT role FROM org_members WHERE org_id=$1 AND user_id=$2', [orgId, actorId])).rows[0]?.role;
+      const targetNow = (await client.query('SELECT role FROM org_members WHERE org_id=$1 AND user_id=$2', [orgId, targetId])).rows[0];
+      if (!actorNow || !['owner','admin'].includes(actorNow)) throw new ApiFailure('Forbidden', 'organization admin required');
+      if (!targetNow) throw new ApiFailure('NotFound', 'member not found');
+      if (actorNow !== 'owner' && (targetNow.role === 'owner' || role === 'owner')) throw new ApiFailure('Forbidden', 'only an owner can change owner roles');
+      if (targetNow.role === 'owner' && role !== 'owner' && (await client.query(`SELECT count(*)::int n FROM org_members WHERE org_id=$1 AND role='owner'`, [orgId])).rows[0].n <= 1) throw new ApiFailure('Conflict', 'the last owner cannot be demoted');
       const row = (await client.query('UPDATE org_members SET role=$3 WHERE org_id=$1 AND user_id=$2 RETURNING user_id,role', [orgId, targetId, role])).rows[0];
       await client.query('COMMIT');
       return { userId: row.user_id, role: row.role };
@@ -182,7 +198,9 @@ export class OrgStore {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN'); await this.lockOrg(client, orgId);
-      if (target.role === 'owner' && (await client.query(`SELECT count(*)::int n FROM org_members WHERE org_id=$1 AND role='owner'`, [orgId])).rows[0].n <= 1) throw new ApiFailure('Conflict', 'the last owner cannot be removed');
+      const targetNow = (await client.query('SELECT role FROM org_members WHERE org_id=$1 AND user_id=$2', [orgId, targetId])).rows[0];
+      if (!targetNow) throw new ApiFailure('NotFound', 'member not found');
+      if (targetNow.role === 'owner' && (await client.query(`SELECT count(*)::int n FROM org_members WHERE org_id=$1 AND role='owner'`, [orgId])).rows[0].n <= 1) throw new ApiFailure('Conflict', 'the last owner cannot be removed');
       const gone = (await client.query('DELETE FROM org_members WHERE org_id=$1 AND user_id=$2 RETURNING user_id', [orgId, targetId])).rows[0];
       if (!gone) throw new ApiFailure('NotFound', 'member not found');
       await client.query('DELETE FROM user_org_states WHERE user_id=$1 AND active_org_id=$2', [targetId, orgId]);

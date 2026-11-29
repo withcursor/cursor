@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { activeOnly, canManageMembers, memberRoleChoices, MemberRows, OrgDirectory, type OrgDetail, type OrgSummary } from './index.js';
+import { activeOnly, canManageMembers, JoinableOrgRows, memberRoleChoices, MemberRows, OrgDirectory, type OrgDetail, type OrgSummary } from './index.js';
 
 const items: OrgSummary[] = [
   { id: 'org_a', name: 'First', role: 'owner', active: false },
@@ -16,6 +16,10 @@ describe('organization web core', () => {
     expect(activeOnly(items).map((x) => x.id)).toEqual(['org_b']);
     const html = renderToStaticMarkup(<OrgDirectory items={items} onSwitch={() => undefined}/>);
     expect(html).toContain('First'); expect(html).toContain('Second · owner · active'); expect(html).toContain('Switch');
+  });
+  it('CAPY-359: eligible nonmember organizations render a domain join action', () => {
+    const html = renderToStaticMarkup(<JoinableOrgRows items={[{ id: 'org_j', name: 'Joinable', domain: 'example.com' }]} onJoin={() => undefined}/>);
+    expect(html).toContain('Join with verified email domain'); expect(html).toContain('Joinable · example.com'); expect(html).toContain('Join');
   });
   it('CAPY-357/360: owner/admin/member role choices and management controls follow the actor role', () => {
     expect(memberRoleChoices('owner')).toEqual(['owner', 'admin', 'member']);

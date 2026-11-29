@@ -6,7 +6,7 @@ Rows: CAPY-357, CAPY-358, CAPY-359, CAPY-360, CAPY-364.
 
 - Added migration `0056_org_core.sql` with organizations, owner/admin/member memberships, hashed single-use expiring invitations, DNS-verified organization domains, per-user active organization state, and user email-verification state.
 - Added `OrgStore` and `/api/v1` organization routes for create/list/switch/active organization, invites, invite acceptance/revocation, domain proof/verification/join, role changes, and member removal.
-- Added `#/orgs` web UI for creating and switching organizations plus active-org members, invites, domain proof, roles, and removal controls.
+- Added `#/orgs` web UI for creating and switching organizations, joinable verified-domain organizations, active-org members, invites, domain proof, roles, and removal controls.
 
 ## Row proof (measured)
 
@@ -41,9 +41,9 @@ pnpm --filter @flotilla/web exec vitest run src/features/orgs/orgs.test.tsx
 Result:
 
 ```text
-✓ src/features/orgs/orgs.test.tsx (2 tests)
+✓ src/features/orgs/orgs.test.tsx (3 tests)
 Test Files  1 passed (1)
-Tests  2 passed (2)
+Tests  3 passed (3)
 ```
 
 Typecheck:
