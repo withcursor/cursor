@@ -76,7 +76,7 @@ export const connectorToolSchemas:Record<string,unknown>={
  'slack.read':{type:'object',properties:{channel:{type:'string'},ts:{type:'string'}},required:['channel']},
  'slack.send':{type:'object',properties:{channel:{type:'string'},threadTs:{type:'string'},text:{type:'string'},files:{type:'array'}},required:['channel','text']},
  'slack.react':{type:'object',properties:{channel:{type:'string'},ts:{type:'string'},name:{type:'string'}},required:['channel','ts','name']},
- 'slack.listChannels':{type:'object',properties:{}},
+ 'slack.listChannels':{type:'object',properties:{teamId:{type:'string'}},required:['teamId']},
  'slack.dmYou':{type:'object',properties:{user:{type:'string'},text:{type:'string'}},required:['user','text']},
  'slack.waitReactions':{type:'object',properties:{channel:{type:'string'},ts:{type:'string'}},required:['channel','ts']},
  'slack.edit':{type:'object',properties:{channel:{type:'string'},ts:{type:'string'},text:{type:'string'}},required:['channel','ts','text']},

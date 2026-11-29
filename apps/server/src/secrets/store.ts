@@ -88,7 +88,7 @@ export class SecretsStore {
     const env: Record<string, string> = {}; const grants: SecretGrant[] = [];
     for (const r of rows) {
       const value = this.open(r);
-      if (isGitHubCredential(r.name, value) || r.name.startsWith('SLACK_USER_TOKEN')) continue;
+      if (isGitHubCredential(r.name, value) || r.name.startsWith('SLACK_CONNECTOR_SLACK_TOKEN')) continue;
       env[r.name] = value; grants.push({ threadId, name: r.name, scope: r.scope, configured: true });
     }
     return { env, grants };
