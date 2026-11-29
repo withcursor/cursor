@@ -36,8 +36,8 @@ export function verifySamlResponse(xml:string,configuredCert:string,input:{audie
  const element=signedElement(xml,ref);const assertionId=element.match(/(?:ID|Id)="([^"]+)"/)?.[1];if(!assertionId)throw new ApiFailure('ValidationFailed','SAML signed element is missing an ID');const withoutSignature=element.replace(/<(?:\w+:)?Signature[\s\S]*?<\/(?:\w+:)?Signature>/,'');
  if(createHash('sha256').update(canon(withoutSignature)).digest('base64')!==digest)throw new ApiFailure('ValidationFailed','SAML assertion digest is invalid');
  const expiry=withoutSignature.match(/NotOnOrAfter="([^"]+)"/)?.[1];if(!expiry||new Date(expiry).getTime()<=Date.now())throw new ApiFailure('ValidationFailed','SAML assertion is expired or missing expiry');
- const audience=withoutSignature.match(/<(?:\w+:)?Audience[^>]*>([^<]+)<\/(?:\w+:)?Audience>/)?.[1];const recipient=withoutSignature.match(/Recipient="([^"]+)"/)?.[1];
- if(audience!==input.audience||recipient!==input.recipient)throw new ApiFailure('ValidationFailed','SAML audience or recipient does not match this deployment');
+ const audiences=[...withoutSignature.matchAll(/<(?:\w+:)?Audience[^>]*>([^<]+)<\/(?:\w+:)?Audience>/g)].map((x)=>x[1]);const recipient=withoutSignature.match(/Recipient="([^"]+)"/)?.[1];
+ if(!audiences.includes(input.audience)||recipient!==input.recipient)throw new ApiFailure('ValidationFailed','SAML audience or recipient does not match this deployment');
  const email=withoutSignature.match(/<(?:\w+:)?NameID[^>]*>([^<]+)<\/(?:\w+:)?NameID>/)?.[1];
  if(!email||!email.includes('@'))throw new ApiFailure('ValidationFailed','SAML NameID must be an email address');
  return{subject:email,email,assertionId,expiresAt:new Date(expiry)};
@@ -61,7 +61,16 @@ export class SsoService{
  async upsertProvider(input:{id?:string;domain:string;kind:'oidc'|'saml';name:string;config:Record<string,unknown>;enabled?:boolean}):Promise<SsoProvider>{
   const d=input.domain.toLowerCase();const dom=(await this.pool.query('SELECT 1 FROM sso_domains WHERE domain=$1 AND verified_at IS NOT NULL',[d])).rows[0];if(!dom)throw new ApiFailure('ValidationFailed','domain must be verified before configuring SSO');
   if(input.kind==='saml'&&(!input.config.certificate||!input.config.audience||!input.config.recipient))throw new ApiFailure('ValidationFailed','SAML providers require certificate, audience and recipient');
-  const id=input.id??rid('sso');await this.pool.query('INSERT INTO sso_providers (id,domain,kind,name,config,enabled) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO UPDATE SET domain=$2,kind=$3,name=$4,config=$5,enabled=$6',[id,d,input.kind,input.name,JSON.stringify(input.config),input.enabled!==false]);
+  const id=input.id??rid('sso');const prior=input.id?(await this.pool.query('SELECT config FROM sso_providers WHERE id=$1',[id])).rows[0]:null;
+  const client=await this.pool.connect();try{await client.query('BEGIN');
+   await client.query('INSERT INTO sso_providers (id,domain,kind,name,config,enabled) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO UPDATE SET domain=$2,kind=$3,name=$4,config=$5,enabled=$6',[id,d,input.kind,input.name,JSON.stringify(input.config),input.enabled!==false]);
+   const oldConfig=(prior?.config??{}) as Record<string,unknown>;const trustChanged=oldConfig.issuer!==undefined&&oldConfig.issuer!==input.config.issuer||oldConfig.certificate!==undefined&&oldConfig.certificate!==input.config.certificate;
+   if(trustChanged){
+    await client.query('DELETE FROM sessions WHERE id IN (SELECT session_id FROM sso_sessions WHERE provider_id=$1)',[id]);
+    await client.query('DELETE FROM sso_identities WHERE provider_id=$1',[id]);
+   }
+   await client.query('COMMIT');
+  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
   return{id,domain:d,kind:input.kind,name:input.name,config:input.config,enabled:input.enabled!==false};
  }
  async provider(id:string):Promise<SsoProvider>{const r=(await this.pool.query('SELECT * FROM sso_providers WHERE id=$1 AND enabled',[id])).rows[0];if(!r)throw new ApiFailure('NotFound','SSO provider not found');return{id:r.id,domain:r.domain,kind:r.kind,name:r.name,config:r.config,enabled:r.enabled}}
