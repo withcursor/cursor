@@ -49,7 +49,8 @@ it('CAPY-312: verifies a signed MCP+skills plugin manifest hash with the configu
   (wrongAlgorithm.signature as Record<string, unknown>).signature = sign(null, Buffer.from(manifestHash(baseManifest), 'hex'), ed448.privateKey).toString('base64url');
   expect(verifyPluginManifest(wrongAlgorithm, { 'capy-release': ed448.publicKey.export({ format: 'der', type: 'spki' }).toString('base64url') })).toMatchObject({ verified: false });
   expect(() => canonicalJson({ limit: Number.POSITIVE_INFINITY })).toThrow('non-finite');
-  await expect(service.verify({ ...baseManifest, limit: Number.POSITIVE_INFINITY })).resolves.toMatchObject({ verified: false, status: 'Unverified', error: 'manifest contains a non-finite number' });
+  const overflow = signed() as Record<string, unknown>; overflow.limit = Number.POSITIVE_INFINITY;
+  await expect(service.verify(overflow)).resolves.toMatchObject({ verified: false, status: 'Unverified', error: 'manifest contains a non-finite number' });
   const missing = await call('POST', '/mcp/plugins/verify', {});
   expect(missing.status).toBe(400); expect(missing.json).toMatchObject({ code: 'flotilla/ValidationFailed' });
   const rows = await pool.query('SELECT verified,count(*)::int AS count FROM plugin_verifications GROUP BY verified');
