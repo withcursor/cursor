@@ -2,6 +2,7 @@ import pg from'pg';import{ApiFailure}from'../api-platform/types.js';
 export type DeviceRunKind='thread'|'subagent'|'captain'|'crew';export type DeviceExecutor={start(run:{threadId:string;deviceId:string;linkedFolder:string|null;gitIdentity:{name:string;email:string};kind:DeviceRunKind;sleepsBetweenTurns:boolean}):Promise<void>;reply(threadId:string,text:string):Promise<void>};
 export type DeviceRunInput={threadId:string;kind:DeviceRunKind;parentThreadId?:string;deviceId?:string;machineName?:string;captainDeviceId?:string;crewRunsOn?:string;threadMachine?:string;modelTier?:'free'|'paid';hasPaidConnection?:boolean;linkedFolder?:string};
 type Row=Record<string,any>;
+export type DeviceReconnectHandler=(ownerId:string,deviceId:string)=>Promise<unknown>;export const deviceReconnectHandlers=new Set<DeviceReconnectHandler>();
 export class DeviceRunPlane{constructor(private pool:pg.Pool,private executor:DeviceExecutor){}
  private async one(sql:string,args:unknown[]){return(await this.pool.query(sql,args)).rows[0]as Row|undefined}
  private target(input:DeviceRunInput){if(input.machineName||input.threadMachine)return{name:input.machineName??input.threadMachine};if(input.kind==='captain')return{id:input.captainDeviceId};if(input.kind==='crew')return{id:input.crewRunsOn};return{id:input.deviceId}}
