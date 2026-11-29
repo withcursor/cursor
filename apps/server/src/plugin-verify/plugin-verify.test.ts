@@ -54,5 +54,5 @@ it('CAPY-312: verifies a signed MCP+skills plugin manifest hash with the configu
   const missing = await call('POST', '/mcp/plugins/verify', {});
   expect(missing.status).toBe(400); expect(missing.json).toMatchObject({ code: 'flotilla/ValidationFailed' });
   const rows = await pool.query('SELECT verified,count(*)::int AS count FROM plugin_verifications GROUP BY verified');
-  expect(rows.rows).toEqual(expect.arrayContaining([{ verified: true, count: 1 }, { verified: false, count: 2 }]));
+  expect(rows.rows).toEqual(expect.arrayContaining([{ verified: true, count: 1 }, { verified: false, count: 3 }]));
 }, 30_000);
