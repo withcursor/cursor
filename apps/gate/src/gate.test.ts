@@ -1,4 +1,5 @@
 import { createServer, request } from 'node:http';
+import { connect } from 'node:net';
 import { once } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import { createGate, type GateState } from './main.js';
@@ -14,6 +15,17 @@ describe('gate servers', () => {
     const ok=await fetch(`http://127.0.0.1:${port}/networks/flt-x`,{method:'PUT',headers:{authorization:'Bearer test-token','content-type':'application/json'},body:JSON.stringify({allow:['api.github.com'],gateIp:'10.1.0.1'})});
     expect(ok.status).toBe(204); expect(gate.state.byInterface.get('10.1.0.1')?.allow).toEqual(['api.github.com']);
     gate.admin.close();
+  });
+  it('CONNECT proxy survives an abrupt client reset', async () => {
+    const gateState=state(); gateState.byInterface.set('127.0.0.1',{allow:['example.com']});
+    const gate=createGate(gateState,async()=>['192.0.2.1']); const port=await listen(gate.proxy);
+    const client=connect(port,'127.0.0.1');
+    await once(client,'connect');
+    client.write('CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n');
+    client.resetAndDestroy();
+    await new Promise((resolve)=>setTimeout(resolve,50));
+    const probe=connect(port,'127.0.0.1'); await once(probe,'connect'); probe.end();
+    gate.proxy.close();
   });
   it('relay forwards only flotilla-tools /mcp/captain', async () => {
     const upstream=createServer((req,res)=>{res.writeHead(200,{'content-type':'text/plain'});res.end(`up:${req.url}`)}); await listen(upstream,8082);

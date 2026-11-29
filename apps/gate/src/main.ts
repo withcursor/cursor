@@ -85,7 +85,8 @@ async function proxyConnect(req: IncomingMessage, socket: Socket, head: Buffer, 
     if (head.length) upstream.write(head);
     upstream.pipe(socket); socket.pipe(upstream);
   });
-  upstream.on('error', () => socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'));
+  socket.on('error', () => upstream.destroy());
+  upstream.on('error', () => { if (!socket.destroyed) socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'); });
 }
 async function proxyHttp(req: IncomingMessage, res: ServerResponse, state: GateState, resolver: Resolver): Promise<void> {
   try {
