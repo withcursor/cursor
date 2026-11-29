@@ -22,7 +22,7 @@ export class SlackConnectorStore{constructor(private pool:pg.Pool,private api:Sl
   const root=ev.thread_ts??ev.ts;
   const key=root;
   let link=await this.one('SELECT thread_id FROM slack_thread_links WHERE team_id=$1 AND channel_id=$2 AND slack_ts=$3',[ev.team,ev.channel,key]);
-  if(parsed.newThread)link=undefined;
+  if(parsed.newThread&&link){const owned=await this.one('SELECT owner_id FROM threads WHERE id=$1',[link.thread_id]);if(owned?.owner_id!==ownerId)throw new ApiFailure('Forbidden','only the thread owner can replace a linked Slack thread');link=undefined}
   let threadId=link?.thread_id;
   let commandResult:unknown=null;
   let projectId=await this.projectFor(team,ev.channel);
