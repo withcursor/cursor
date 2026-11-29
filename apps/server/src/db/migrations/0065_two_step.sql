@@ -4,6 +4,7 @@ ALTER TABLE passkeys ADD COLUMN IF NOT EXISTS sign_count integer NOT NULL DEFAUL
 CREATE TABLE IF NOT EXISTS totp_credentials (
   user_id text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   secret text NOT NULL,
+  pending_secret text,
   enabled_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -35,6 +36,13 @@ CREATE TABLE IF NOT EXISTS user_emails (
   verified_at timestamptz,
   is_primary boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY(user_id,email),
-  UNIQUE(email)
+  PRIMARY KEY(user_id,email)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS user_emails_verified_email_key ON user_emails(email) WHERE verified_at IS NOT NULL;
+CREATE TABLE IF NOT EXISTS user_email_outbox (
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  email text NOT NULL,
+  token text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(user_id,email)
 );
