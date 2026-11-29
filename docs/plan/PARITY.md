@@ -412,16 +412,16 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-403 | GitHub | P2 | done | unblock-09 | https://github.com/flotilla-ai/flotilla/pull/106 | `@flotilla`/`@capy` PR comments are ingested from issue-comment webhooks, record an eyes reaction, and wake the owning PR thread. |
 | CAPY-404 | GitHub | P2 | done | unblock-24 | https://github.com/flotilla-ai/flotilla/pull/172 | Read-only scoped dependency credential clones listed private repo through fixture smart-HTTP gateway; push/unlisted refused, token stored hashed; hosted install unverified. |
 | CAPY-405 | GitHub | P2 | done | phase2-35 |  | Installations fail closed unless contents/write, pull-requests/write, checks/read, issues/write and metadata/read are present (`github-integration.test.ts`). |
-| CAPY-406 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
-| CAPY-407 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
+| CAPY-406 | Slack | P3 | done | unblock-39 |  | org-wide Slack OAuth install stores default project against local mock (unblock-39). |
+| CAPY-407 | Slack | P3 | done | unblock-39 |  | signed mentions start/continue one thread and reply in Slack thread (unblock-39). |
 | CAPY-408 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
-| CAPY-409 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
+| CAPY-409 | Slack | P3 | done | unblock-39 |  | channel project mapping routes mentions to mapped project (unblock-39). |
 | CAPY-410 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
 | CAPY-411 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
 | CAPY-412 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
 | CAPY-413 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
 | CAPY-414 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
-| CAPY-415 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
+| CAPY-415 | Slack | P3 | done | unblock-39 |  | configurable aside prefix prevents agent submission (unblock-39). |
 | CAPY-416 | Linear | P3 | blocked | phase3-13-linear-integrations |  | Blocked: the Linear connector, native agent sessions, routing maps, progress sync, and stop-signal webhook handling are not implemented. |
 | CAPY-417 | Linear | P3 | blocked | phase3-13-linear-integrations |  | Blocked: the Linear connector, native agent sessions, routing maps, progress sync, and stop-signal webhook handling are not implemented. |
 | CAPY-418 | Linear | P3 | blocked | phase3-13-linear-integrations |  | Blocked: the Linear connector, native agent sessions, routing maps, progress sync, and stop-signal webhook handling are not implemented. |
@@ -523,7 +523,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-512 | UI surfaces | P3 | done | phase3-14 |  |  Onboarding steps persist locally and joiners skip organization setup.  |
 | CAPY-513 | UI surfaces | P3 | done | phase3-15 |  | single-HTML generated page shell uses viewport and baseline Flotilla styling.  |
 | CAPY-514 | SSO & sign-in | P3 | done | unblock-27 |  | Passkeys are named and renamed; Security page/API expose sign-in method, passkeys and account emails; a second email is verified and made primary. |
-| CAPY-515 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
+| CAPY-515 | Slack | P3 | done | unblock-39 |  | admins can disable thread links and confirmation posts (unblock-39). |
 | CAPY-516 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
 | CAPY-517 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
 | CAPY-518 | GitHub | P2 | done | phase2-35 |  | Admin `DELETE /github/accounts/:id` revokes the account and installations; non-owner members get 404 (`github-integration.test.ts`). |
