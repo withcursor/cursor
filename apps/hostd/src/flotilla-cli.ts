@@ -7,7 +7,7 @@ import { computerShellCommand, doctorReport, probeNestedCapability, renderDoctor
 export type CliIO={out(text:string):void;err(text:string):void;exec?(cmd:string,args:string[]):{status:number|null};spawn?(argv:string[]):number};
 function nestedFromSystem(exec:(cmd:string,args:string[])=>{status:number|null;stdout?:string}){
  const info=exec('docker',['info','--format','{{json .Runtimes}} {{.CgroupVersion}} {{.KernelVersion}}']);const context=exec('docker',['context','inspect','--format','{{json .Endpoints.docker.Host}}']);let endpoint='';try{endpoint=String(JSON.parse((context.stdout??'""').trim()||'""'))}catch{endpoint=''}
- const localDocker=context.status!==0||endpoint===''||endpoint.startsWith('unix://')||endpoint.startsWith('npipe://');const fs=localDocker?exec('sh',['-c','grep -qw shiftfs /proc/filesystems']):{status:1,stdout:''};const text=(info.stdout??'').trim();const parts=text.split(' ').filter(Boolean);const kernel=parts.pop()??'unknown';const cgroup=parts.pop()??'';let runtimes:string[]=[];
+ const localDocker=context.status!==0||endpoint===''||endpoint.startsWith('unix://')||endpoint.startsWith('npipe://')||/^tcp:\/\/(localhost|127\.|\[::1\])/i.test(endpoint);const fs=localDocker?exec('sh',['-c','grep -qw shiftfs /proc/filesystems']):{status:1,stdout:''};const text=(info.stdout??'').trim();const parts=text.split(' ').filter(Boolean);const kernel=parts.pop()??'unknown';const cgroup=parts.pop()??'';let runtimes:string[]=[];
  try{runtimes=Object.keys(JSON.parse(parts.join(' ')||'{}'))}catch{runtimes=[]}
  return probeNestedCapability({dockerReachable:info.status===0,dockerRuntimes:runtimes,kernelRelease:kernel,cgroupVersion:cgroup==='2'?'v2':cgroup==='1'?'v1':'unknown',shiftfs:fs.status===0});
 }
