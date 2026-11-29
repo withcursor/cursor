@@ -10,3 +10,9 @@ CREATE TABLE IF NOT EXISTS local_prs (
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (repo,number)
 );
+
+CREATE TABLE IF NOT EXISTS local_checkout_owners (
+  path text PRIMARY KEY,
+  owner_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
