@@ -7,7 +7,7 @@ import { ApiIssuesStore } from '../../api-issues/index.js';
 import { agentToolNames, handleAgentTool, type AgentToolDeps } from '../../agent-tools/index.js';
 
 type RunnerLike = { createThread(input: Record<string, unknown>): Promise<Record<string, unknown>>; message(threadId: string, text: string, mode?: 'queue' | 'interrupt'): Promise<unknown> };
-export type CaptainToolDeps = { pool: pg.Pool; tokens: RunTokenService; runner: RunnerLike; issues?: Pick<ApiIssuesStore,'createIssue'|'link'|'updateIssue'|'states'>; environments?: AgentToolDeps['environments']; mcp?: AgentToolDeps['mcp']; subagents?: AgentToolDeps['subagents']; resolveEngine?: AgentToolDeps['resolveEngine'] };
+export type CaptainToolDeps = { pool: pg.Pool; tokens: RunTokenService; runner: RunnerLike; issues?: Pick<ApiIssuesStore,'createIssue'|'link'|'updateIssue'|'states'>; environments?: AgentToolDeps['environments']; mcp?: AgentToolDeps['mcp']; subagents?: AgentToolDeps['subagents']; resolveEngine?: AgentToolDeps['resolveEngine']; connectors?: AgentToolDeps['connectors'] };
 const zero = { usd: 0, inputTokens: 0, outputTokens: 0, cacheTokens: 0, machineSec: 0 };
 function json(value: unknown) { return { content: [{ type: 'text', text: JSON.stringify(value) }] }; }
 export class CaptainToolService {
@@ -22,15 +22,15 @@ export class CaptainToolService {
       const next = prior.catch(() => undefined).then(async () => {
         const still = this.deps.tokens.authenticate(authToken);
         if (!still || still.runId !== auth.runId) return { status: 401, body: { error: 'expired token' } };
-        return this.execute(auth.captainId, name, args);
+        return this.execute(auth.captainId, name, args, still.userId);
       });
       this.starts.set(auth.captainId, next);
       return next;
     }
-    return this.execute(auth.captainId, name, args);
+    return this.execute(auth.captainId, name, args, auth.userId);
   }
-  private async execute(captainId: string, name: string, args: Record<string, unknown>): Promise<{ status: number; body: unknown }> {
-    try { return { status: 200, body: json(await this.dispatch(captainId, name, args)) }; }
+  private async execute(captainId: string, name: string, args: Record<string, unknown>, actorId?: string): Promise<{ status: number; body: unknown }> {
+    try { return { status: 200, body: json(await this.dispatch(captainId, name, args, actorId)) }; }
     catch (err) {
       if (err instanceof KernelDenied) { await this.recordDenied(captainId, name, err); return { status: 403, body: { error: err.message, rule: err.rule } }; }
       if (err instanceof ApiFailure) return { status: apiErrorStatus[err.kind], body: { error: err.message, code: `flotilla/${err.kind}` } };
@@ -62,12 +62,12 @@ export class CaptainToolService {
     if (name === 'issue.close') { const states = (await store.states()).items; const done = states.find((x) => ['done','canceled','cancelled'].includes(x.name.toLowerCase())) ?? states.at(-1); if (!done) throw new KernelDenied('scope', 'closing issue state not found'); return { issue: await store.updateIssue(t.owner_id, String(args.issueId ?? ''), { stateId: done.id }) }; }
     throw new Error(`unknown tool ${name}`);
   }
-  private async dispatch(captainId: string, name: string, args: Record<string, unknown>): Promise<unknown> {
+  private async dispatch(captainId: string, name: string, args: Record<string, unknown>, actorId?: string): Promise<unknown> {
     if (name.startsWith('issue.')) return this.issueDispatch(captainId, name, args);
     if ((agentToolNames as readonly string[]).includes(name)) {
       const [self] = (await this.deps.pool.query('SELECT * FROM threads WHERE id=$1', [captainId])).rows as Record<string, any>[];
       if (!self) throw new KernelDenied('scope', 'thread not found');
-      const agent = await handleAgentTool(self, captainId, name, args, this.deps, (sql, params) => this.deps.pool.query(sql, params));
+      const agent = await handleAgentTool(self, captainId, name, args, this.deps, (sql, params) => this.deps.pool.query(sql, params), actorId);
       if (agent.handled) return agent.result;
     }
     const [thread] = (await this.deps.pool.query(`SELECT 1 FROM threads WHERE id=$1 AND role='captain'`, [captainId])).rows;

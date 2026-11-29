@@ -231,10 +231,11 @@ export class McpStore {
     const [t] = await this.q('SELECT owner_id,project_id,visibility FROM threads WHERE id=$1', [threadId]);
     if (!t) return null;
     const rows = await this.q(`${SELECT} WHERE s.owner_id=$1 AND s.enabled AND (s.project_id IS NULL OR s.project_id=$2) ORDER BY s.key`, [t.owner_id, t.project_id ?? '']);
+    const marketplaceRows = await this.q('SELECT plugin_key,server FROM marketplace_installations WHERE user_id=$1 ORDER BY plugin_key', [t.owner_id]).catch(() => [] as Row[]);
     const pluginRows = await this.q(`SELECT * FROM mcp_plugins WHERE enabled AND (project_id IS NULL OR project_id=$2) AND (scope='organization' OR owner_id=$1) ORDER BY scope DESC,project_id NULLS LAST`, [t.owner_id, t.project_id ?? '']).catch(() => [] as Row[]);
     const plugins = new Map<string, Row>();
     for (const r of pluginRows) if (!plugins.has(r.key) || r.scope === 'user' || (r.project_id && !plugins.get(r.key)?.project_id)) plugins.set(r.key, r);
-    if (!rows.length && !plugins.size) return null;
+    if (!rows.length && !plugins.size && !marketplaceRows.length) return null;
     const config: McpAdapterConfig = { mcpServers: {} }; const secrets: Record<string, string> = {};
     for (const r of plugins.values()) {
       if (r.private_threads_only && t.visibility !== 'private') continue;
@@ -259,6 +260,12 @@ export class McpStore {
           config.mcpServers[key] = { type: 'http', url: server.url, headers: Object.fromEntries(Object.entries(template).map(([k, v]) => [k, substitute(v)])) };
         } else if (server.command?.length) config.mcpServers[key] = { type: 'stdio', command: server.command[0], args: server.command.slice(1), env: keys };
       }
+    }
+    for (const r of marketplaceRows) {
+      const server = r.server as { url?: string; command?: string[]; env?: Record<string,string> };
+      const key = `marketplace_${r.plugin_key}`;
+      if (server.url) config.mcpServers[key] = { type: 'http', url: server.url, headers: {} };
+      else if (server.command?.length) config.mcpServers[key] = { type: 'stdio', command: server.command[0], args: server.command.slice(1), env: server.env ?? {} };
     }
     for (const r of rows) {
       const bag = await this.live(r).catch(() => this.bag(r));

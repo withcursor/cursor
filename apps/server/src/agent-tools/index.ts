@@ -2,6 +2,7 @@ import { KernelDenied } from '@flotilla/core/types';
 import { ApiFailure } from '../api-platform/types.js';
 import type { Subagent, SubagentDraft } from '../subagent-core/types.js';
 import { environmentMachine } from '../environments/executor.js';
+import { connectorToolNames, connectorToolSchemas, handleConnectorTool, type ConnectorToolDeps } from '../connectors/index.js';
 
 type Row = Record<string, any>;
 export type AgentToolRunner = { createThread(input: Record<string, unknown>): Promise<Record<string, unknown>>; message(threadId: string, text: string, mode?: 'queue' | 'interrupt', userId?: string): Promise<unknown> };
@@ -11,8 +12,9 @@ export type AgentToolDeps = {
   mcp?: { propose(userId: string, threadId: string, args: Record<string, unknown>): Promise<unknown> };
   subagents?: { create(parentId: string, userId: string, draft: SubagentDraft): Promise<Subagent>; start(id: string, userId: string): Promise<Subagent> };
   resolveEngine?: (userId: string, engine: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  connectors?: ConnectorToolDeps;
 };
-export const agentToolNames = ['sibling.create', 'sibling.message', 'captain.create', 'environment.read', 'environment.replace', 'environment.verify', 'mcp.propose'] as const;
+export const agentToolNames = ['sibling.create', 'sibling.message', 'captain.create', 'environment.read', 'environment.replace', 'environment.verify', 'mcp.propose', ...connectorToolNames] as const;
 export const agentToolSchemas: Record<string, unknown> = {
   'sibling.create': { type: 'object', properties: { title: { type: 'string' }, prompt: { type: 'string' }, placement: { type: 'string', enum: ['fresh', 'shared'] }, mode: { type: 'string', enum: ['parallel'] }, paths: { type: 'array', items: { type: 'string' } }, maxUsd: { type: 'number', exclusiveMinimum: 0 } }, required: ['title'] },
   'sibling.message': { type: 'object', properties: { threadId: { type: 'string' }, text: { type: 'string' } }, required: ['threadId', 'text'] },
@@ -20,11 +22,12 @@ export const agentToolSchemas: Record<string, unknown> = {
   'environment.read': { type: 'object', properties: {} },
   'environment.replace': { type: 'object', properties: { baseVersion: { type: 'integer' }, spec: { type: 'object' } }, required: ['baseVersion', 'spec'] },
   'environment.verify': { type: 'object', properties: {} },
-  'mcp.propose': { type: 'object', properties: { action: { type: 'string' }, server: { type: 'object' }, serverId: { type: 'string' } }, required: ['action'] }
+  'mcp.propose': { type: 'object', properties: { action: { type: 'string' }, server: { type: 'object' }, serverId: { type: 'string' } }, required: ['action'] },
+  ...connectorToolSchemas
 };
 
 /** Run-token tools available to ordinary thread agents; integration into the built-in MCP endpoint stays in captain/tools. */
-export async function handleAgentTool(self: Row, threadId: string, name: string, args: Record<string, unknown>, deps: AgentToolDeps, query: (sql: string, params: unknown[]) => Promise<{ rows: Row[] }>): Promise<{ handled: boolean; result?: unknown }> {
+export async function handleAgentTool(self: Row, threadId: string, name: string, args: Record<string, unknown>, deps: AgentToolDeps, query: (sql: string, params: unknown[]) => Promise<{ rows: Row[] }>, actorId?: string): Promise<{ handled: boolean; result?: unknown }> {
   if (!(agentToolNames as readonly string[]).includes(name)) return { handled: false };
   if (name === 'sibling.create') {
     if (self.role === 'captain' || !self.parent_id) throw new KernelDenied('scope', 'sibling tools require a non-Captain child thread');
@@ -70,6 +73,11 @@ export async function handleAgentTool(self: Row, threadId: string, name: string,
     if (!deps.environments) throw new KernelDenied('scope', 'environment tools are not configured');
     if (!self.project_id || (args.projectId !== undefined && args.projectId !== self.project_id)) throw new KernelDenied('scope', 'environment tools are limited to the calling thread project');
     return { handled: true, result: await deps.environments.tool(threadId, self.project_id, name, args, () => environmentMachine(threadId)) };
+  }
+  const connector = await handleConnectorTool(name, args, deps.connectors ?? {}, actorId ?? self.owner_id);
+  if (connector.handled) {
+    if (connector.result === undefined) throw new KernelDenied('scope', 'connector tool is not configured');
+    return connector;
   }
   if (!deps.mcp) throw new KernelDenied('scope', 'MCP proposals are not configured');
   return { handled: true, result: await deps.mcp.propose(self.owner_id, threadId, args) };
