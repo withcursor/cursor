@@ -64,7 +64,7 @@ export class AuthStore {
   }
   async login(email: string, password: string): Promise<Session | null> {
     await this.ensure();
-    const rows = await this.pool.query('SELECT u.id,c.password_hash FROM users u JOIN flotilla_auth_credentials c ON c.user_id=u.id WHERE u.email=$1', [email]);
+    const rows = await this.pool.query('SELECT u.id,c.password_hash FROM users u JOIN flotilla_auth_credentials c ON c.user_id=u.id WHERE u.email=$1 AND u.deleted_at IS NULL', [email]);
     if (!rows.rows[0] || !(await this.verify(password, rows.rows[0].password_hash))) return null;
     return this.createSession(rows.rows[0].id);
   }

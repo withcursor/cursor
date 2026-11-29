@@ -62,7 +62,7 @@ export class OrgStore {
   }
 
   async list(userId: string): Promise<{ activeOrgId: string | null; items: OrgSummary[] }> {
-    const rows = await this.q(`SELECT o.id,o.name,m.role,s.active_org_id FROM org_members m JOIN orgs o ON o.id=m.org_id LEFT JOIN user_org_states s ON s.user_id=m.user_id WHERE m.user_id=$1 ORDER BY o.created_at,o.name`, [userId]);
+    const rows = await this.q(`SELECT o.id,o.name,m.role,s.active_org_id FROM org_members m JOIN orgs o ON o.id=m.org_id AND o.deleted_at IS NULL LEFT JOIN user_org_states s ON s.user_id=m.user_id WHERE m.user_id=$1 ORDER BY o.created_at,o.name`, [userId]);
     const activeOrgId = rows[0]?.active_org_id ?? null;
     return { activeOrgId, items: rows.map((r) => ({ id: r.id, name: r.name, role: r.role, active: r.id === activeOrgId })) };
   }
@@ -79,7 +79,8 @@ export class OrgStore {
     const orgId = state.active_org_id;
     const membership = await this.member(orgId, userId);
     if (!membership) return null;
-    const org = (await this.q('SELECT * FROM orgs WHERE id=$1', [orgId]))[0];
+    const org = (await this.q('SELECT * FROM orgs WHERE id=$1 AND deleted_at IS NULL', [orgId]))[0];
+    if (!org) return null;
     const members = await this.q('SELECT m.user_id,m.role,m.created_at,u.email FROM org_members m JOIN users u ON u.id=m.user_id WHERE m.org_id=$1 ORDER BY m.created_at,u.email', [orgId]);
     const invites = await this.q(`SELECT * FROM org_invites WHERE org_id=$1 AND accepted_at IS NULL AND revoked_at IS NULL ORDER BY created_at`, [orgId]);
     const domains = await this.q('SELECT domain,verified FROM org_domains WHERE org_id=$1 ORDER BY domain', [orgId]);
@@ -99,6 +100,7 @@ export class OrgStore {
     if (role === 'owner' && actor !== 'owner') throw new ApiFailure('Forbidden', 'only an owner can invite another owner');
     const token = `oi_${randomBytes(24).toString('base64url')}`; const inviteId = id('oin');
     const row = (await this.q(`INSERT INTO org_invites (id,org_id,email,role,token_hash,created_by,expires_at) VALUES ($1,$2,$3,$4,$5,$6,now()+interval '7 days') RETURNING *`, [inviteId, orgId, email, role, hashToken(token), userId]))[0];
+    await this.q('INSERT INTO org_audit_log (org_id,actor_id,action,target_type,target_id) VALUES ($1,$2,$3,$4,$5)', [orgId, userId, 'member.invite', 'invite', inviteId]);
     return { ...this.inviteView(row), token };
   }
 
@@ -184,6 +186,7 @@ export class OrgStore {
       if (actorNow !== 'owner' && (targetNow.role === 'owner' || role === 'owner')) throw new ApiFailure('Forbidden', 'only an owner can change owner roles');
       if (targetNow.role === 'owner' && role !== 'owner' && (await client.query(`SELECT count(*)::int n FROM org_members WHERE org_id=$1 AND role='owner'`, [orgId])).rows[0].n <= 1) throw new ApiFailure('Conflict', 'the last owner cannot be demoted');
       const row = (await client.query('UPDATE org_members SET role=$3 WHERE org_id=$1 AND user_id=$2 RETURNING user_id,role', [orgId, targetId, role])).rows[0];
+      await client.query('INSERT INTO org_audit_log (org_id,actor_id,action,target_type,target_id) VALUES ($1,$2,$3,$4,$5)', [orgId, actorId, 'member.role', 'user', targetId]);
       await client.query('COMMIT');
       return { userId: row.user_id, role: row.role };
     } catch (err) { await client.query('ROLLBACK'); throw err; } finally { client.release(); }
@@ -201,8 +204,12 @@ export class OrgStore {
       const targetNow = (await client.query('SELECT role FROM org_members WHERE org_id=$1 AND user_id=$2', [orgId, targetId])).rows[0];
       if (!targetNow) throw new ApiFailure('NotFound', 'member not found');
       if (targetNow.role === 'owner' && (await client.query(`SELECT count(*)::int n FROM org_members WHERE org_id=$1 AND role='owner'`, [orgId])).rows[0].n <= 1) throw new ApiFailure('Conflict', 'the last owner cannot be removed');
+      await client.query('INSERT INTO org_departed_members (org_id,user_id,role,departed_by) VALUES ($1,$2,$3,$4) ON CONFLICT (org_id,user_id) DO UPDATE SET departed_at=now(),departed_by=$4', [orgId, targetId, targetNow.role, actorId]);
+      await client.query('UPDATE org_resources SET departed=true WHERE org_id=$1 AND owner_id=$2', [orgId, targetId]);
+      await client.query("DELETE FROM thread_members tm USING org_resources r WHERE tm.thread_id=r.resource_id AND r.org_id=$1 AND r.type IN ('thread','captain') AND tm.user_id=$2", [orgId, targetId]);
       const gone = (await client.query('DELETE FROM org_members WHERE org_id=$1 AND user_id=$2 RETURNING user_id', [orgId, targetId])).rows[0];
       if (!gone) throw new ApiFailure('NotFound', 'member not found');
+      await client.query('INSERT INTO org_audit_log (org_id,actor_id,action,target_type,target_id) VALUES ($1,$2,$3,$4,$5)', [orgId, actorId, 'member.remove', 'user', targetId]);
       await client.query('DELETE FROM user_org_states WHERE user_id=$1 AND active_org_id=$2', [targetId, orgId]);
       await client.query('COMMIT');
     } catch (err) { await client.query('ROLLBACK'); throw err; } finally { client.release(); }

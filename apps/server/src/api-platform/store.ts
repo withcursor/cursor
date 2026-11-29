@@ -67,11 +67,11 @@ export class ApiPlatformStore {
   }
   async principalForToken(token: string): Promise<ApiPrincipal | null> {
     if (!token.startsWith('flt_')) return null;
-    const [row] = await this.q(`UPDATE api_keys k SET last_used_at=now() FROM users u WHERE u.id=k.user_id AND k.token_hash=$1 AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > now()) RETURNING k.id, k.user_id, k.created_by, u.role`, [sha256(token)]);
+    const [row] = await this.q(`UPDATE api_keys k SET last_used_at=now() FROM users u WHERE u.id=k.user_id AND u.deleted_at IS NULL AND k.token_hash=$1 AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > now()) RETURNING k.id, k.user_id, k.created_by, u.role`, [sha256(token)]);
     return row ? { kind: row.role === 'service' ? 'service' : 'user', userId: row.user_id, authorId: row.created_by, via: 'api-key', keyId: row.id } : null;
   }
   async keyActive(keyId: string): Promise<boolean> {
-    return (await this.q('SELECT 1 FROM api_keys WHERE id=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())', [keyId])).length > 0;
+    return (await this.q('SELECT 1 FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.id=$1 AND u.deleted_at IS NULL AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > now())', [keyId])).length > 0;
   }
   /** Fixed one-minute window per key; returns seconds to wait, 0 when allowed. */
   allow(keyId: string, now = Date.now()): number {

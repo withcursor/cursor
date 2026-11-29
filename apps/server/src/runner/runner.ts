@@ -6,7 +6,7 @@ import { placeholderPriceTable } from '@flotilla/core/kernel/priceTable';
 import { createDeltaScrubber, scrub } from '@flotilla/core/kernel/scrub';
 import { EventStore } from '../events/store.js';
 import type { GitDriver } from '../git/mirror.js';
-import { seedWorkspace } from '../git/mirror.js';
+import { isGitHubRemote, seedWorkspace } from '../git/mirror.js';
 import type { AgentAdapter } from '@flotilla/core/types';
 import { getRunTokenService } from '../captain/tools/registry.js';
 import { captainMcpTar, tarFile } from '../captain/tools/mcpConfig.js';
@@ -74,7 +74,7 @@ export class ThreadRunner {
       const prior = await this.pool.query(`SELECT e.thread_id FROM events e JOIN threads t ON t.id=e.thread_id WHERE e.request_id=$1 AND e.kind='thread.created' AND t.owner_id=$2 ORDER BY e.seq LIMIT 1`, [input.requestId, input.ownerId]);
       if (prior.rows[0]) { const row=(await this.pool.query('SELECT * FROM threads WHERE id=$1', [prior.rows[0].thread_id])).rows[0]; if(row?.owner_id!==input.ownerId) throw new Error('not found'); return row; }
     }
-    if (input.projectId) { const ownedProject=(await this.pool.query('SELECT 1 FROM projects WHERE id=$1 AND owner_id=$2',[input.projectId,input.ownerId])).rows[0]; if(!ownedProject) throw new Error('project not found'); }
+    if (input.projectId && !(await this.projectAllowed(input.ownerId,input.projectId))) throw new Error('project not found');
     const env = input.env ?? [];
     if (env.length && !this.deps.vault) throw new Error('secrets vault not configured');
     await this.inbox.validateAttachments(input.ownerId, input.attachments);
@@ -235,6 +235,14 @@ export class ThreadRunner {
   }
 
   private async thread(threadId: string): Promise<Row | null> { return (await this.pool.query('SELECT * FROM threads WHERE id=$1', [threadId])).rows[0] ?? null; }
+  private async projectAllowed(userId:string,projectId:string):Promise<Row|null>{
+    const row=(await this.pool.query(`SELECT p.* FROM projects p WHERE p.id=$1 AND (p.owner_id=$2 OR p.visibility='shared' OR EXISTS (SELECT 1 FROM org_resources r JOIN org_members om ON om.org_id=r.org_id AND om.user_id=$2 WHERE r.resource_id=p.id AND r.type='project' AND r.visibility='shared'))`,[projectId,userId])).rows[0] as Row|undefined;
+    if(!row)return null;
+    const primary=row.repo&&typeof row.repo==='object'?row.repo as Row:null;
+    const serverToken=Boolean(process.env.GITHUB_TOKEN)&&primary&&typeof primary.fullName==='string'&&isGitHubRemote(primary.fullName);
+    const admin=(await this.pool.query("SELECT 1 FROM users WHERE id=$1 AND role='admin'",[userId])).rows[0];
+    return serverToken&&!admin?null:row;
+  }
   private async project(thread: Row): Promise<Row | null> { return thread.project_id ? (await this.pool.query('SELECT * FROM projects WHERE id=$1', [thread.project_id])).rows[0] ?? null : null; }
 
   private pooled(thread: Row, place: RunPlacement = {}): boolean { return !!this.deps.machines && !place.workspaceFrom; }
@@ -299,6 +307,7 @@ export class ThreadRunner {
     const adapter = this.adapterFor(thread);
     if (!adapter) return this.failStart(threadId, runId, new Error(`adapter ${(thread.engine as Row).adapter} is not installed`));
     const place: RunPlacement = {}; try { for (const hook of placementHooks) Object.assign(place, await hook(thread)); } catch (err) { return this.failStart(threadId, runId, err); }
+    if(thread.project_id&&!(await this.projectAllowed(String(thread.owner_id),String(thread.project_id))))return this.failStart(threadId,runId,new Error('project access revoked'));
     const base = await this.project(thread);
     const project = base && place.baseBranch ? { ...base, repo: { ...(base.repo as Row), baseBranch: place.baseBranch } } : base;
     const tokenService = adapter.manifest.capabilities?.mcp ? getRunTokenService() : null;
