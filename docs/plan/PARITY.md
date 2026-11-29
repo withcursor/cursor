@@ -32,7 +32,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-026 | Threads | P2 | done | unblock-02 | https://github.com/flotilla-ai/flotilla/pull/97 | Server: runner-queue.test.ts (GET/PATCH `/threads/:id/context`). Web: `ContextMeter` shows used / context-window tokens and a Compact at input that PATCHes, disabled when the adapter lacks `compaction` (queue-model.test.ts, apps/web/e2e/composer-queue.spec.ts). Org default is the server `FLOTILLA_COMPACT_AT` value; no org setting UI. |
 | CAPY-027 | Threads | P2 | done | phase2-06 | https://github.com/flotilla-ai/flotilla/pull/40 | Agent replies split into heading sections with a Reply button that quotes the section into the composer; tool calls and other work between messages fold into one `Worked · N tool calls` line (unit + browser). |
 | CAPY-028 | Threads | P3 | done | phase3-01 |  | fenced chart/HTML visuals and inline thread rendering are fixture-tested.  |
-| CAPY-029 | Threads | P3 | blocked | phase3-01 |  | inline Mermaid flowchart fixture exists, but Slack image posting is not implemented.  |
+| CAPY-029 | Threads | P3 | done | unblock-41 |  | Mermaid blocks in agent replies are rendered and uploaded to Slack threads (unblock-41). |
 | CAPY-030 | Threads | P3 | done | phase3-01 |  | durable owner-scoped pin/box media annotations are fixture-tested.  |
 | CAPY-031 | Threads | P3 | done | unblock-23 | https://github.com/flotilla-ai/flotilla/pull/171 | Gemini adapter fixture declares audio/video, passes a video file to a fake `gemini` CLI, parses JSONL events, and rejects video for Claude Code/Codex manifests; live vendor CLI unverified.  |
 | CAPY-032 | Threads | P2 | done | phase2-06 | https://github.com/flotilla-ai/flotilla/pull/40 | Composer `No project` creates a thread with `projectId: null` (browser); the fake adapter runs it in `/workspace` with no repo or branch (thread-composer.test.ts). This Mac pairing belongs to the host adapter units. |
@@ -266,17 +266,17 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-258 | Dock CLI | P2 | done | phase2-16 |  |  status, doctor, dirs, verify and version commands return structured results, with verbose detail.  |
 | CAPY-259 | Dock CLI | P2 | done | phase2-16 |  |  One-device-per-OS-user validation recommends dedicated accounts on shared servers.  |
 | CAPY-260 | Dock CLI | P2 | done | unblock-33 |  | Runner heartbeat uses the device-plane 401 contract; revocation clears the token and the next run reports re-pair required: `flotilla-runner` node test and `device-plane.test.ts`. |
-| CAPY-261 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
-| CAPY-262 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
-| CAPY-263 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
-| CAPY-264 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
+| CAPY-261 | Cloud phones | P4 | done | unblock-45 |  | Cloud phones attach to threads through the provider interface as screen-only sessions (unblock-45). |
+| CAPY-262 | Cloud phones | P4 | done | unblock-45 |  | Revyl auto-connects on first use and existing accounts require admin approval (unblock-45). |
+| CAPY-263 | Cloud phones | P4 | done | unblock-45 |  | Admins can disconnect provider and toggle mobile builds/devices with enforcement (unblock-45). |
+| CAPY-264 | Cloud phones | P4 | done | unblock-45 |  | Phone device models come from the provider and unknown models are rejected (unblock-45). |
 | CAPY-265 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
 | CAPY-266 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
 | CAPY-267 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
 | CAPY-268 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
 | CAPY-269 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
 | CAPY-270 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
-| CAPY-271 | Cloud phones | P4 | blocked | phase4-02-cloud-phones |  | Blocked: no pluggable iOS/Android cloud-phone provider, mobile build runner, device-control bridge, log capture, or pricing meter exists. |
+| CAPY-271 | Cloud phones | P4 | done | unblock-45 |  | Cloud phone usage is metered hourly by platform rates into the cost ledger (unblock-45). |
 | CAPY-272 | Drive | P2 | done | phase2-30 | https://github.com/flotilla-ai/flotilla/pull/51 | Scopes `org`, `user`, `project`, `project-user`, `automation`, `captain` in `drive_items` (Postgres) + content-addressed blobs in `FLOTILLA_DRIVE_DIR`; access: org read all/write admin, personal owner, project owner, automation admin, Captain owner (drive-core.test.ts). |
 | CAPY-273 | Drive | P2 | done | phase2-30 | https://github.com/flotilla-ai/flotilla/pull/51 | Each thread mount copies its Drives to `/run/flotilla/drive/<scope>` before the agent starts (`onBeforeRun`); root `AGENTS.md` text is appended to the prompt (drive-core.test.ts, fake driver + fake adapter). |
 | CAPY-274 | Drive | P2 | done | phase2-30 | https://github.com/flotilla-ai/flotilla/pull/51 | `skills/<name>/SKILL.md` files are mounted and listed by name/path in the run prompt and `GET /threads/:id/drive` (drive-core.test.ts). |
@@ -418,9 +418,9 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-409 | Slack | P3 | done | unblock-39 |  | channel project mapping routes mentions to mapped project (unblock-39). |
 | CAPY-410 | Slack | P3 | done | unblock-40 |  | Slack directives populate project folder channel title model reasoning machine captain (unblock-40). |
 | CAPY-411 | Slack | P3 | done | unblock-40 |  | Slack bang flags parse and apply while unknown flags stay in text (unblock-40). |
-| CAPY-412 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
+| CAPY-412 | Slack | P3 | done | unblock-41 |  | Personal Slack links store token references and Read Slack as you is read-only (unblock-41). |
 | CAPY-413 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
-| CAPY-414 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
+| CAPY-414 | Slack | P3 | done | unblock-41 |  | Agent Slack tools cover read send files react list DM wait and own-message edit delete (unblock-41). |
 | CAPY-415 | Slack | P3 | done | unblock-39 |  | configurable aside prefix prevents agent submission (unblock-39). |
 | CAPY-416 | Linear | P3 | done | unblock-43 |  | Linear workspace OAuth is one-per-org and personal account links are stored (unblock-43). |
 | CAPY-417 | Linear | P3 | done | unblock-43 |  | Signed Linear issue delegation creates a 1:1 native thread session idempotently (unblock-43). |
@@ -524,7 +524,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-513 | UI surfaces | P3 | done | phase3-15 |  | single-HTML generated page shell uses viewport and baseline Flotilla styling.  |
 | CAPY-514 | SSO & sign-in | P3 | done | unblock-27 |  | Passkeys are named and renamed; Security page/API expose sign-in method, passkeys and account emails; a second email is verified and made primary. |
 | CAPY-515 | Slack | P3 | done | unblock-39 |  | admins can disable thread links and confirmation posts (unblock-39). |
-| CAPY-516 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
+| CAPY-516 | Slack | P3 | done | unblock-41 |  | Private Slack reads require a per-thread allow before succeeding (unblock-41). |
 | CAPY-517 | Slack | P3 | blocked | phase3-12-slack |  | Blocked: the Slack app connector, event ingestion, thread synchronisation, agent Slack tools, user-read mode, and PR card/DM surfaces are not implemented. |
 | CAPY-518 | GitHub | P2 | done | phase2-35 |  | Admin `DELETE /github/accounts/:id` revokes the account and installations; non-owner members get 404 (`github-integration.test.ts`). |
 | CAPY-519 | MCP & plugins | P2 | done | phase2-34 | https://github.com/flotilla-ai/flotilla/pull/55 | rename / enable / widen proposals answered via `/approvals/:id/answer` apply in one click; decline leaves the server unchanged. |
