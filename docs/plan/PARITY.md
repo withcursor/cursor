@@ -152,7 +152,7 @@ Status values: `done`, `blocked`, `needs-human-login`, `n-a`, `pending`. Initial
 | CAPY-144 | Review | P2 | done| phase2-25 |  | Ignore-path filters exclude matching files before review guide construction. |
 | CAPY-145 | Review | P2 | needs-human-login| phase2-25 |  | The optional capy/review commit-status setting is durable, but live GitHub status writeback requires a real GitHub login. |
 | CAPY-146 | Review | n/a | n-a |  |  | Out of self-hosted scope per Appendix A. |
-| CAPY-147 | Review | P4 | blocked | phase4-01-dictation-visual-review |  | Blocked: this requires live GitHub/desktop PR workspaces and a browser or mobile visual-check runner that Flotilla does not yet have. |
+| CAPY-147 | Review | P4 | done | unblock-32 |  | Visual-check service starts a fixture app through the thread-image seam, clicks it with Playwright, records screenshot/video artifacts, attaches both to the PR fixture gateway and persists the run; mobile uses the fake cloud-phone seam: `visual-check.test.ts`. |
 | CAPY-148 | Review | P2 | done| phase2-25 |  | Guide generation returns overview, ordered steps, before/after diagram and per-area chapters. |
 | CAPY-149 | Review | P2 | done| phase2-25 |  | Guide generation skips lockfiles, generated files and deleted files, and timeout retry helper retries once. |
 | CAPY-150 | Review | P2 | done| phase2-25 |  | Finding evidence stores and returns rules, memory and production telemetry lists. |
