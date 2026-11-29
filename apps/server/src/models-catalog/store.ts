@@ -95,7 +95,7 @@ export class ModelsCatalogStore {
   }
   /** Owner's connections in their order, then org connections, then the free models. */
   async list(userId: string): Promise<Connection[]> {
-    const rows = await this.q(`SELECT * FROM model_connections WHERE owner_id=$1 OR scope='org' ORDER BY (scope='org'), position, created_at`, [userId]);
+    const rows = await this.q(`SELECT * FROM model_connections WHERE owner_id=$1 OR (scope='org' AND (org_id IS NULL OR EXISTS(SELECT 1 FROM org_members om WHERE om.org_id=model_connections.org_id AND om.user_id=$1))) ORDER BY (scope='org'), position, created_at`, [userId]);
     return [...rows.map((r) => this.toConnection(r)), this.free()];
   }
   private async owned(userId: string, id: string): Promise<Row> {
@@ -154,7 +154,7 @@ export class ModelsCatalogStore {
   async reorder(userId: string, scope: unknown, ids: unknown): Promise<Connection[]> {
     if (scope !== undefined && scope !== 'user' && scope !== 'org') throw new ApiFailure('ValidationFailed', 'scope must be user or org');
     if (scope === 'org' && !(await this.isAdmin(userId))) throw new ApiFailure('Forbidden', 'only an admin can reorder org connections');
-    const current = (await this.q(`SELECT id FROM model_connections WHERE ${scope === 'org' ? `scope='org'` : 'owner_id=$1'}`, scope === 'org' ? [] : [userId])).map((r) => r.id as string);
+    const current = (await this.q(`SELECT id FROM model_connections WHERE ${scope === 'org' ? `scope='org' AND (org_id IS NULL OR EXISTS(SELECT 1 FROM org_members om WHERE om.org_id=model_connections.org_id AND om.user_id=$1))` : 'owner_id=$1'}`, [userId])).map((r) => r.id as string);
     if (!Array.isArray(ids) || ids.length !== current.length || new Set(ids).size !== ids.length || ids.some((id) => !current.includes(id))) throw new ApiFailure('ValidationFailed', 'ids must list every connection in the scope once');
     for (const [i, id] of ids.entries()) await this.q('UPDATE model_connections SET position=$2 WHERE id=$1', [id, i]);
     return this.list(userId);
@@ -165,6 +165,10 @@ export class ModelsCatalogStore {
     return c.models.filter((m) => m.toLowerCase().includes(q.toLowerCase()));
   }
 
+  private async orgModelSettings(userId:string):Promise<Row|null>{
+    const [r]=await this.q(`SELECT s.* FROM user_org_states st JOIN org_model_settings s ON s.org_id=st.active_org_id JOIN org_members om ON om.org_id=s.org_id AND om.user_id=$1 WHERE st.user_id=$1`,[userId]).catch(()=>[]);
+    return r??null;
+  }
   /** CAPY-331: a pinned connection never falls back; unpinned picks the first enabled connection in order offering the model. Unsupported effort fails. */
   async resolve(userId: string, raw: unknown): Promise<ResolvedSelection> {
     const s = (typeof raw === 'string' ? { adapter: raw } : raw ?? {}) as Partial<Record<keyof ModelSelection, unknown>>;
@@ -190,12 +194,12 @@ export class ModelsCatalogStore {
     if (sel.effort) {
       if (!entry?.efforts.includes(sel.effort)) throw new ApiFailure('ValidationFailed', `${sel.model ?? `${sel.adapter} default model`} does not support effort ${sel.effort}; no fallback`);
     }
-    return { ...sel, connectionId: conn.id, badge: badgeOf(conn.kind), connectionLabel: conn.label, ...(entry?.contextWindow ? { contextWindow: entry.contextWindow } : {}) };
+    const org=await this.orgModelSettings(userId);const disabled=(org?.disabled_models??[]) as string[];if(org&&!org.members_connect_own&&conn.scope==='user')throw new ApiFailure('Forbidden','organization settings forbid personal connections');if(org?.only_connection_id&&conn.id!==org.only_connection_id)throw new ApiFailure('Forbidden','organization model settings allow only the selected connection');if(disabled.includes(sel.model??'')||disabled.includes(`${sel.adapter}:${sel.model??''}`)||disabled.includes(sel.adapter))throw new ApiFailure('Forbidden','model is turned off by organization settings');return { ...sel, connectionId: conn.id, badge: badgeOf(conn.kind), connectionLabel: conn.label, ...(entry?.contextWindow ? { contextWindow: entry.contextWindow } : {}) };
   }
 
   async policy(userId: string): Promise<ModelPolicy> {
     const [r] = await this.q('SELECT * FROM model_policies WHERE user_id=$1', [userId]);
-    return { runOut: r?.run_out ?? 'ask', neverFree: r?.never_free ?? false, excludedAdapters: r?.excluded_adapters ?? [], background: r?.background ?? null };
+    const org=await this.orgModelSettings(userId);return { runOut: org&&!org.members_choose_runout?'ask':(r?.run_out ?? 'ask'), neverFree: r?.never_free ?? false, excludedAdapters: r?.excluded_adapters ?? [], background: r?.background ?? null };
   }
   async setPolicy(userId: string, raw: Partial<Record<keyof ModelPolicy, unknown>>): Promise<ModelPolicy> {
     const p = { ...(await this.policy(userId)), ...raw } as Record<keyof ModelPolicy, unknown>;
@@ -211,14 +215,15 @@ export class ModelsCatalogStore {
   /** Usable connections in run order: enabled, not failing, allowed by policy; subscriptions run first (CAPY-484), otherwise owner → org → free. */
   async candidates(userId: string, policy?: ModelPolicy): Promise<Connection[]> {
     const p = policy ?? await this.policy(userId);
-    const ok = (await this.list(userId)).filter((c) => c.enabled && c.status !== 'failed' && !p.excludedAdapters.includes(c.adapter) && !(p.neverFree && c.kind === 'free'));
+    const org=await this.orgModelSettings(userId);const ok = (await this.list(userId)).filter((c) => c.enabled && c.status !== 'failed' && !p.excludedAdapters.includes(c.adapter) && !(p.neverFree && c.kind === 'free') && !(org&&!org.members_connect_own&&c.scope==='user') && !(org?.only_connection_id&&c.id!==org.only_connection_id));
     return [...ok.filter((c) => c.kind === 'subscription'), ...ok.filter((c) => c.kind !== 'subscription')];
   }
 
   async picker(userId: string): Promise<PickerItem[]> {
     const favorites = ((await this.q('SELECT models FROM model_favorites WHERE user_id=$1', [userId]))[0]?.models ?? []) as string[];
     const seen = new Map<string, PickerItem>();
-    for (const c of await this.candidates(userId)) for (const model of c.models) {
+    const orgSettings=await this.orgModelSettings(userId);const off=new Set((orgSettings?.disabled_models??[]) as string[]);for (const c of await this.candidates(userId)) for (const model of c.models) {
+      if(off.has(model)||off.has(`${c.adapter}:${model}`)||off.has(c.adapter))continue;
       const key = `${c.adapter}:${model}`;
       if (seen.has(key)) continue;
       const entry = this.catalog.models.find((m) => m.adapter === c.adapter && m.model === model);
@@ -240,11 +245,11 @@ export class ModelsCatalogStore {
     const [t] = await this.q('SELECT owner_id, engine FROM threads WHERE id=$1', [threadId]);
     if (!t?.engine?.connectionId) return {};
     const sel = await this.resolve(t.owner_id, t.engine);
-    const [r] = await this.q('SELECT id, adapter, env_var, sealed_key, base_url FROM model_connections WHERE id=$1', [sel.connectionId]);
+    const [r] = await this.q('SELECT id, adapter, provider, env_var, sealed_key, base_url, azure_deployment FROM model_connections WHERE id=$1', [sel.connectionId]);
     if (!r) return {};
     const auth = this.manifests.find((m) => m.id === r.adapter)?.auth.find((a) => a.kind === 'api-key');
     const baseUrlVar = auth?.kind === 'api-key' ? auth.baseUrlEnvVar : undefined;
-    return { ...(r.sealed_key && r.env_var ? { [r.env_var]: this.kms.open(r.sealed_key, aad(r.id)).toString('utf8') } : {}), ...(r.base_url && baseUrlVar ? { [baseUrlVar]: r.base_url } : {}) };
+    if(r.provider==='azure-openai')return{...(r.sealed_key?{AZURE_OPENAI_API_KEY:this.kms.open(r.sealed_key,aad(r.id)).toString('utf8')}:{}),...(r.base_url?{AZURE_OPENAI_BASE_URL:r.base_url}:{}),...(r.azure_deployment?{AZURE_OPENAI_DEPLOYMENT:r.azure_deployment}:{})};return { ...(r.sealed_key && r.env_var ? { [r.env_var]: this.kms.open(r.sealed_key, aad(r.id)).toString('utf8') } : {}), ...(r.base_url && baseUrlVar ? { [baseUrlVar]: r.base_url } : {}) };
   }
 }
 
