@@ -14,7 +14,7 @@ export function createGitHubGpgDependencyReaderRoute(getSigning = () => githubSi
   app.get('/github/signing-key/public', async (c) => { const key = await getSigning().get(user(c)); return key ? c.json({ publicKey: key.publicKey, fingerprint: key.fingerprint }) : apiError(c, 'NotFound', 'signing key not found') });
   app.post('/dependency-reader/credentials', async (c) => {
     const body = await c.req.json().catch(() => null) as Record<string, unknown> | null;
-    try { c.header('x-flotilla-redact-keys','token'); return c.json(await getDeps().issue(user(c), String(body?.name ?? ''), body?.repos), 201) } catch (error) { return apiError(c, 'ValidationFailed', error instanceof Error ? error.message : String(error)) }
+    try { return c.json(await getDeps().issue(user(c), String(body?.name ?? ''), body?.repos), 201) } catch (error) { return apiError(c, 'ValidationFailed', error instanceof Error ? error.message : String(error)) }
   });
   app.get('/dependency-reader/credentials', async (c) => c.json({ items: await getDeps().list(user(c)) }));
   return { basePath: '/api/v1', app, public: false };
