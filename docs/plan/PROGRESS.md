@@ -1,12 +1,12 @@
 # Flotilla progress
 
 Current phase: unblock run (clearing the 199 rows that were `blocked` at `f08de2a`). Units run serially in the parent session (no child sessions: no free/SWE 2.1 child mode can be selected).
-Last unit: unblock-31-pr-advanced (in PR). Unblock units merged or blocked: 30 of 52; unblock-31 in PR.
+Last unit: unblock-37-thread-image-tools (in PR). Unblock units merged or blocked: 30 of 52; unblock-37 in PR.
 Unblock plan: `docs/plan/BLOCKED-TRIAGE.md`, `docs/plan/handoffs/README-unblock.md` (52 units).
 
 ## Row counts
 
-Counted in `docs/plan/PARITY.md`: done 502, blocked 83, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
+Counted in `docs/plan/PARITY.md`: done 504, blocked 80, needs-human-login 24, n-a 22, pending 0. At the start of the unblock run: done 394, blocked 199, needs-human-login 24, n-a 22, pending 0.
 
 ## Unit table
 
@@ -107,13 +107,14 @@ Counted in `docs/plan/PARITY.md`: done 502, blocked 83, needs-human-login 24, n-
 | unblock-28-oidc-issuer | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/176 | per-org OIDC issuer/JWKS, workload token claims/audit, cloud-access file lifecycle; see `docs/runlog/unblock-28.md` |
 | unblock-29-cloud-federation | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/177 | AWS/Azure/Google/Vault workload identity federation fixture exchanges; see `docs/runlog/unblock-29.md` |
 | unblock-30-dictation | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/178 | composer microphone/STT insertion, ten-minute auto-accept and undo; see `docs/runlog/unblock-30.md` |
-| unblock-31-pr-advanced | in PR | 1 | https://github.com/flotilla-ai/flotilla/pull/179 | force merge, stacks, fork checkout/push, labels, previews, local PR transitions; see `docs/runlog/unblock-31.md` |
+| unblock-31-pr-advanced | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/179 | force merge, stacks, fork checkout/push, labels, previews, local PR transitions; see `docs/runlog/unblock-31.md` |
+| unblock-37-thread-image-tools | in PR | 1 | pending | thread image toolchain and nvm node selection; CAPY-208 re-blocked for machine-runtime/sidecar design decision; see `docs/runlog/unblock-37.md` |
 
 ## Next action
 
-1. unblock-31-pr-advanced gates
-2. unblock-32
-3. unblock-33
+| unblock-30-dictation | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/178 | composer microphone/STT insertion, ten-minute auto-accept and undo; see `docs/runlog/unblock-30.md` |
+| unblock-31-pr-advanced | merged | 1 | https://github.com/flotilla-ai/flotilla/pull/179 | force merge, stacks, fork checkout/push, labels, previews, local PR transitions; see `docs/runlog/unblock-31.md` |
+| unblock-37-thread-image-tools | in PR | 1 | pending | thread image toolchain and nvm node selection; CAPY-208 re-blocked for machine-runtime/sidecar design decision; see `docs/runlog/unblock-37.md` |
 
 Do not merge `flotilla/p1` into `main`.
 
@@ -134,7 +135,7 @@ See `docs/runlog/P1-EXIT.md` and phase-2 runlogs (phase2-33: `docs/runlog/phase2
 
 ## Final summary
 
-Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 501; blocked 92; needs-human-login 24; n-a 22; pending 0. P2: 260 done, 77 blocked, 16 needs-human-login. P3: 109 done, 83 blocked. P4: 5 done, 17 blocked.
+Rows at the original unblock baseline: done 394; blocked 199; needs-human-login 24; n-a 22; pending 0. Current rows: done 500; blocked 84; needs-human-login 24; n-a 22; pending 0. P2: 260 done, 77 blocked, 16 needs-human-login. P3: 109 done, 83 blocked. P4: 5 done, 17 blocked.
 
 Blocked causes are grouped in `docs/runlog/P3-EXIT.md` and `docs/runlog/P4-EXIT.md`; exact row-level causes are in `docs/plan/PARITY.md`. The large groups are external Slack/Linear/vendor connectors, cloud phones/OIDC/SSO, desktop/mobile runtimes, organization administration, advanced issue/PR UI, and deeper model/machine integrations.
 
