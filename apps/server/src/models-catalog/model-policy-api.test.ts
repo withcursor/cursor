@@ -136,7 +136,7 @@ describe('model policy and model API', () => {
     await until(async () => starts.find((s) => s.threadId === t.id));
     const input = starts.find((s) => s.threadId === t.id)!;
     expect(input.contextWindow).toBe(1_050_000);
-    expect(argvFor(input)).toEqual(['codex', 'exec', '--json', '--model', 'gpt-6', '-c', 'model_context_window=1050000', 'p']);
+    expect(argvFor(input)).toEqual(['codex', 'exec', '--json', '--dangerously-bypass-approvals-and-sandbox', '--model', 'gpt-6', '-c', 'model_context_window=1050000', 'p']);
     expect(claudeArgv({ ...input, model: 'claude-fixture' })).toEqual(expect.arrayContaining(['--model', 'claude-fixture']));
   });
 
