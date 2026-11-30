@@ -1641,6 +1641,24 @@ impl ShellView {
             .child(div().w(px(720.0)).child(self.interactive_composer(cx)))
     }
 
+    fn workspace_heading(&self) -> Option<SharedString> {
+        if self.model.route == Route::Captain {
+            return self
+                .model
+                .selected_captain_id
+                .as_ref()
+                .and_then(|id| self.state.captains.get(id))
+                .or_else(|| self.state.captains.values().next())
+                .map(|x| x.title.clone().into());
+        }
+        self.model
+            .selected_thread_id
+            .as_ref()
+            .or_else(|| self.state.events.keys().next())
+            .and_then(|id| self.state.threads.get(id))
+            .map(|x| x.title.clone().into())
+    }
+
     fn thread_workspace_view(&self, cx: &mut Context<Self>) -> Div {
         div()
             .flex()
@@ -1650,6 +1668,17 @@ impl ShellView {
                     .flex()
                     .flex_col()
                     .flex_1()
+                    .when_some(self.workspace_heading(), |x, heading| {
+                        x.child(
+                            div()
+                                .px_6()
+                                .pt_5()
+                                .text_size(px(16.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(tokens::TEXT_1))
+                                .child(heading),
+                        )
+                    })
                     .child(transcript_screen(
                         &self.state,
                         self.model.selected_thread_id.as_deref(),
