@@ -795,7 +795,7 @@ pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<Sh
                 })),
             );
         }
-        page().child(
+        page().child(title("Approval")).child(
             card()
                 .flex()
                 .flex_col()
