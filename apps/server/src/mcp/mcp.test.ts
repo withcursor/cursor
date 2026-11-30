@@ -79,6 +79,7 @@ describe('MCP registry', () => {
     expect(seen[0].mcpConfigPath).toBe('/run/flotilla/mcp.json');
     const tar = copied.find((c) => c.tar.subarray(0, 100).toString().startsWith('flotilla/mcp.json'))!.tar;
     expect(tar.subarray(100, 107).toString()).toBe('0000600');
+    expect(parseInt(tar.subarray(108, 115).toString(), 8)).toBe(1000);
     const cfg = JSON.parse(tar.subarray(512, 512 + parseInt(tar.subarray(124, 135).toString(), 8)).toString());
     expect(cfg.mcpServers.docs).toEqual({ type: 'http', url: `${base}/mcp`, headers: {} });
     expect(cfg.mcpServers.files).toEqual({ type: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '/workspace'], env: { ROOT_TOKEN: 'stdio-secret-123' } });
