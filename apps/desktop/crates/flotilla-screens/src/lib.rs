@@ -4,10 +4,13 @@ use flotilla_client::{ClientError, FlotillaClient};
 use flotilla_store::{
     AppState, Need, NeedKind, crew_for, micro_usd_to_usd, needs_you, thread_rows,
 };
-use flotilla_ui_kit::{button, divider, input_shell, meter, needs_bar, needs_count, tokens};
+use flotilla_ui_kit::{
+    button, divider, input_shell, meter, needs_bar, needs_count, primary_button, register_fonts,
+    tokens,
+};
 use gpui::{
-    Context, Div, FocusHandle, Render, SharedString, Stateful, Window, WindowOptions, div,
-    prelude::*, px, rgb,
+    Context, Div, FocusHandle, FontWeight, Render, SharedString, Stateful, Window, WindowOptions,
+    div, prelude::*, px, rgb,
 };
 
 use logic::{
@@ -83,20 +86,49 @@ fn text(value: impl Into<SharedString>, color: u32) -> Div {
 fn muted(value: impl Into<SharedString>) -> Div {
     text(value, tokens::TEXT_2)
 }
+fn faint(value: impl Into<SharedString>) -> Div {
+    text(value, tokens::TEXT_3).text_size(px(tokens::TEXT_SMALL))
+}
 fn title(value: &'static str) -> Div {
-    div().text_xl().text_color(rgb(tokens::TEXT_1)).child(value)
+    div()
+        .text_size(px(tokens::TEXT_TITLE))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(tokens::TEXT_1))
+        .child(value)
+}
+fn section_label(value: impl Into<SharedString>) -> Div {
+    div()
+        .text_size(px(tokens::TEXT_SMALL))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgb(tokens::TEXT_3))
+        .child(value.into())
 }
 fn row(label: impl Into<SharedString>, active: bool) -> Div {
     div()
-        .px_2()
-        .py_1()
-        .rounded(px(6.0))
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap_2()
+        .h(px(tokens::ROW_HEIGHT))
+        .px(px(10.0))
+        .rounded(px(tokens::RADIUS_CONTROL))
         .bg(rgb(if active {
             tokens::BG_ACTIVE
         } else {
             tokens::BG_SIDE
         }))
-        .text_color(rgb(tokens::TEXT_1))
+        .hover(|s| {
+            s.bg(rgb(if active {
+                tokens::BG_ACTIVE
+            } else {
+                tokens::BG_HOVER
+            }))
+        })
+        .text_color(rgb(if active {
+            tokens::TEXT_1
+        } else {
+            tokens::TEXT_2
+        }))
         .child(label.into())
 }
 fn card() -> Div {
@@ -104,13 +136,34 @@ fn card() -> Div {
         .bg(rgb(tokens::BG_PANEL))
         .border_1()
         .border_color(rgb(tokens::LINE))
-        .rounded(px(10.0))
-        .p_3()
+        .rounded(px(tokens::RADIUS_CARD))
+        .p_4()
+}
+fn page() -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_4()
+        .px_8()
+        .py_6()
+        .w_full()
+        .max_w(px(880.0))
+}
+fn kv(label: impl Into<SharedString>, value: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap_4()
+        .h(px(tokens::ROW_HEIGHT))
+        .child(text(label, tokens::TEXT_1))
+        .child(muted(value))
 }
 
 fn nav_row(
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
+    trailing: Option<Div>,
     active: bool,
     target: Route,
     cx: &mut Context<ShellView>,
@@ -118,7 +171,9 @@ fn nav_row(
     let id: SharedString = id.into();
     let label: SharedString = label.into();
     row(label.clone(), active)
+        .when_some(trailing, |x, t| x.child(t))
         .id(id)
+        .cursor_pointer()
         .role(gpui::accesskit::Role::Button)
         .aria_label(label)
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -135,22 +190,27 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
     let mut side = div()
         .flex()
         .flex_col()
-        .gap_1()
-        .w(px(248.0))
+        .flex_none()
+        .gap(px(2.0))
+        .w(px(tokens::SIDEBAR_WIDTH))
         .h_full()
         .bg(rgb(tokens::BG_SIDE))
+        .border_r_1()
         .border_color(rgb(tokens::LINE))
-        .p_2()
+        .px(px(10.0))
+        .py_3()
         .child(nav_row(
             "nav-new-thread",
-            "New thread    ⌘N",
+            "New thread",
+            Some(faint("⌘N")),
             route == Route::NewThread,
             Route::NewThread,
             cx,
         ))
         .child(nav_row(
             "nav-inbox",
-            format!("Needs you      {needs}"),
+            "Needs you",
+            Some(needs_count(needs)),
             route == Route::Inbox,
             Route::Inbox,
             cx,
@@ -158,6 +218,7 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
         .child(nav_row(
             "nav-threads",
             "Threads",
+            None,
             route == Route::Thread,
             Route::Thread,
             cx,
@@ -165,62 +226,86 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
         .child(nav_row(
             "nav-prs",
             "Pull requests",
+            None,
             route == Route::Prs,
             Route::Prs,
             cx,
         ))
         .child(row("Issues", false))
         .child(row("Automations", false))
-        .child(divider())
-        .child(muted("Captains       +"));
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .px(px(10.0))
+                .pt_5()
+                .pb_1()
+                .child(section_label("Captains"))
+                .child(section_label("+")),
+        );
     for captain in state.captains.values() {
         let count = crew_for(state, &captain.id).len();
         let captain_id = captain.id.clone();
         let click_id = captain.id.clone();
         side = side.child(
-            row(
-                format!("◧ {}  {count}", captain.title),
-                route == Route::Captain,
-            )
-            .id(format!("nav-captain-{captain_id}"))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
-                    return;
-                }
-                this.model.selected_captain_id = Some(click_id.clone());
-                this.model.route = Route::Captain;
-                cx.notify();
-            })),
+            row(captain.title.clone(), route == Route::Captain)
+                .child(faint(count.to_string()))
+                .id(format!("nav-captain-{captain_id}"))
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
+                        return;
+                    }
+                    this.model.selected_captain_id = Some(click_id.clone());
+                    this.model.route = Route::Captain;
+                    cx.notify();
+                })),
         );
     }
-    side.child(div().flex_1()).child(divider()).child(nav_row(
-        "nav-settings",
-        "you@host      ⚙",
-        route == Route::Settings,
-        Route::Settings,
-        cx,
-    ))
+    side.child(div().flex_1())
+        .child(divider())
+        .child(div().pt_2().child(nav_row(
+            "nav-settings",
+            "you@host",
+            Some(faint("Settings")),
+            route == Route::Settings,
+            Route::Settings,
+            cx,
+        )))
 }
 
-fn header(name: &'static str, used: f64, cap: f64, right: &'static str) -> Div {
+fn header(name: &'static str, used: f64, cap: f64, right: &'static str, show_spend: bool) -> Div {
     div()
         .flex()
+        .flex_none()
         .items_center()
         .justify_between()
-        .h(px(40.0))
-        .px_3()
+        .h(px(44.0))
+        .px_5()
         .bg(rgb(tokens::BG_APP))
+        .border_b_1()
         .border_color(rgb(tokens::LINE))
         .child(
             div()
                 .flex()
                 .items_center()
                 .gap_3()
-                .child(title(name))
-                .child(muted(format!("${used:.2} of ${cap:.2} today")))
-                .child(meter(used, cap)),
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(tokens::TEXT_1))
+                        .child(name),
+                )
+                .when(show_spend, |x| {
+                    x.child(faint(format!("${used:.2} of ${cap:.2} today")))
+                        .child(meter(used, cap))
+                }),
         )
-        .child(muted(right))
+        .child(faint(right))
+}
+
+fn action_button(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+    button(label).id(id)
 }
 
 fn need_card(need: &Need, index: usize, cx: &mut Context<ShellView>) -> Div {
@@ -229,17 +314,8 @@ fn need_card(need: &Need, index: usize, cx: &mut Context<ShellView>) -> Div {
         let need_for_click = need.clone();
         let option_id = need.option_ids.get(position).cloned();
         action_row = action_row.child(
-            div()
-                .id(format!("need-action-{index}-{position}"))
-                .px_2()
-                .py_1()
-                .rounded(px(4.0))
-                .bg(rgb(tokens::BG_RAISED))
-                .border_1()
-                .border_color(rgb(tokens::LINE))
-                .text_color(rgb(tokens::TEXT_1))
-                .child(label.clone())
-                .on_click(cx.listener(move |this, _, _, cx| {
+            action_button(format!("need-action-{index}-{position}"), label.clone()).on_click(
+                cx.listener(move |this, _, _, cx| {
                     this.model.focus = index;
                     this.select_need(&need_for_click);
                     if let Some(option_id) = option_id.clone() {
@@ -248,19 +324,22 @@ fn need_card(need: &Need, index: usize, cx: &mut Context<ShellView>) -> Div {
                         this.open_need(&need_for_click);
                     }
                     cx.notify();
-                })),
+                }),
+            ),
         );
     }
     card()
         .flex()
         .flex_col()
         .gap_2()
+        .gap_3()
         .child(
             div()
                 .flex()
+                .items_center()
                 .justify_between()
                 .child(needs_bar(need.title.clone()))
-                .child(muted(need.meta.clone())),
+                .child(faint(need.meta.clone())),
         )
         .child(muted(need.detail.clone()))
         .child(action_row)
@@ -268,9 +347,10 @@ fn need_card(need: &Need, index: usize, cx: &mut Context<ShellView>) -> Div {
 
 pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>) -> Div {
     let needs = needs_you(state);
-    let mut body = div().flex().flex_col().gap_3().p_4().child(
+    let mut body = page().child(
         div()
             .flex()
+            .items_center()
             .justify_between()
             .child(title("Needs you"))
             .child(needs_count(needs.len())),
@@ -286,6 +366,11 @@ pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>)
     if needs.is_empty() {
         body = body.child(
             card()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap_2()
+                .py_10()
                 .child(text("Quiet right now", tokens::TEXT_1))
                 .child(muted("0 threads running · 0 errors · 0 PRs ready")),
         );
@@ -330,10 +415,14 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<D
         .flex()
         .flex_col()
         .gap_3()
-        .m_4()
-        .h_full()
+        .m_3()
         .overflow_y_scroll()
-        .child(title("Overview"))
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(tokens::TEXT_1))
+                .child("Overview"),
+        )
         .child(
             div()
                 .flex()
@@ -377,64 +466,66 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<D
             digest.digest_md.clone()
         };
         if !text_digest.is_empty() {
-            body = body.child(divider()).child(text("Digest", tokens::TEXT_1));
+            body = body.child(divider()).child(section_label("Digest"));
             for line in text_digest.lines() {
                 body = body.child(muted(line.to_string()));
             }
         }
     }
-    body.child(muted(
+    body.child(faint(
         "Captain notes and digest are read-only in the native client.",
     ))
 }
 
 pub fn transcript_screen(state: &AppState, selected_thread_id: Option<&str>) -> Div {
-    let mut body = div().flex().flex_col().gap_3().p_4();
+    let mut body = div().flex().flex_col().flex_1().gap_3().px_6().py_5();
     let events = selected_thread_id
         .and_then(|id| state.events.get(id))
         .or_else(|| state.events.values().next());
     if let Some(events) = events {
-        body = body
-            .child(text("▸ Worked for 4s · 3 tools", tokens::TEXT_2))
-            .child(muted(
-                "subagents · status · evidence rows are grouped inline",
-            ));
+        body = body.child(faint("▸ Worked for 4s · 3 tools"));
         for event in events.iter().rev().take(20).rev() {
-            let detail = if event
+            let body_text = event
                 .data
                 .get("text")
                 .and_then(|x| x.as_str())
                 .unwrap_or("")
-                .is_empty()
-            {
-                String::new()
-            } else {
-                format!(
-                    " · {}",
-                    event
-                        .data
-                        .get("text")
-                        .and_then(|x| x.as_str())
-                        .unwrap_or("")
-                )
-            };
+                .to_string();
             body = body.child(
-                card()
-                    .child(text(event.kind.clone(), tokens::TEXT_1))
-                    .child(muted(format!("seq {}{detail}", event.seq))),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(faint(format!("{} · {}", event.kind, event.seq)))
+                    .when(!body_text.is_empty(), |x| {
+                        x.child(text(body_text, tokens::TEXT_1).line_height(px(22.0)))
+                    }),
             );
         }
     } else {
         for row in thread_rows(state).iter().take(20) {
             body = body.child(
-                card()
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .h(px(40.0))
+                    .px_3()
+                    .rounded(px(tokens::RADIUS_CONTROL))
+                    .hover(|s| s.bg(rgb(tokens::BG_HOVER)))
                     .child(text(row.title.clone(), tokens::TEXT_1))
-                    .child(muted(format!("{} · {}", row.status, row.id))),
+                    .child(faint(format!("{} · {}", row.status, row.id))),
             );
         }
     }
     if state.threads.is_empty() && state.events.is_empty() {
-        body = body.child(card().child(muted("No transcript events yet")));
+        body = body.child(
+            card()
+                .flex()
+                .justify_center()
+                .py_10()
+                .child(muted("No transcript events yet")),
+        );
     }
     body
 }
@@ -447,18 +538,24 @@ pub fn composer(approval: bool) -> Div {
             .gap_2()
             .child(needs_bar("Run a command?"))
             .child(text("pnpm install --frozen-lockfile", tokens::TEXT_1))
-            .child(muted(
-                "[Allow once] [Allow for this thread] [Always in web] [Deny]",
-            ));
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(primary_button("Allow once"))
+                    .child(button("Allow for this thread"))
+                    .child(button("Always in web"))
+                    .child(button("Deny")),
+            );
     }
     div()
         .flex()
         .flex_col()
         .gap_1()
-        .rounded(px(14.0))
-        .bg(rgb(tokens::BG_RAISED))
+        .rounded(px(tokens::RADIUS_CARD))
+        .bg(rgb(tokens::BG_PANEL))
         .border_1()
-        .border_color(rgb(tokens::LINE))
+        .border_color(rgb(tokens::LINE_STRONG))
         .p_2()
         .child(input_shell("Message or describe the outcome…"))
         .child(
@@ -471,14 +568,12 @@ pub fn composer(approval: bool) -> Div {
 }
 
 pub fn computer_screen(state: &AppState, taken_over: bool, cx: &mut Context<ShellView>) -> Div {
-    let mut body = div()
-        .flex()
-        .flex_col()
-        .gap_3()
-        .p_4()
+    let mut body = page()
+        .max_w(px(1200.0))
         .child(
             div()
                 .flex()
+                .items_center()
                 .justify_between()
                 .child(title("Computer · Web"))
                 .child(
@@ -494,44 +589,83 @@ pub fn computer_screen(state: &AppState, taken_over: bool, cx: &mut Context<Shel
                         })),
                 ),
         )
-        .child(card().h(px(420.0)).child(muted(
-            "frame (1280x800 scaled to fit; input mapped in native coordinates)",
-        )));
+        .child(
+            card()
+                .flex()
+                .items_center()
+                .justify_center()
+                .h(px(420.0))
+                .bg(rgb(tokens::BG_INPUT))
+                .child(faint(
+                    "frame (1280x800 scaled to fit; input mapped in native coordinates)",
+                )),
+        );
     if !state.input_requests.is_empty() {
         body = body.child(needs_bar(
             "Credential needed — type it locally; it is never shown to the agent",
         ));
     }
-    body.child(muted(
+    body.child(faint(
         "Native browser dialogs are not shown. Credentials are never shown to the agent.",
     ))
 }
 
+fn mono(value: impl Into<SharedString>, color: u32) -> Div {
+    text(value, color)
+        .font_family(tokens::MONO_FONT)
+        .text_size(px(tokens::TEXT_SMALL))
+}
+
 pub fn diffs_screen() -> Div {
-    card()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .m_4()
+    page()
         .child(
             div()
                 .flex()
+                .items_center()
                 .justify_between()
                 .child(title("Diffs"))
-                .child(muted("3 files  +17 −35")),
+                .child(faint("3 files  +17 −35")),
         )
-        .child(text("▾ src/signup/form.tsx", tokens::TEXT_1))
         .child(
-            div()
+            card()
                 .flex()
+                .flex_col()
                 .gap_2()
-                .child(muted("42  −"))
-                .child(muted("setForm({})")),
+                .child(text("▾ src/signup/form.tsx", tokens::TEXT_1))
+                .child(
+                    div()
+                        .flex()
+                        .gap_3()
+                        .px_2()
+                        .py_1()
+                        .rounded(px(4.0))
+                        .bg(rgb(tokens::DIFF_DEL))
+                        .child(mono("42  −", tokens::TEXT_3))
+                        .child(mono("setForm({})", tokens::TEXT_2)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .gap_3()
+                        .px_2()
+                        .py_1()
+                        .rounded(px(4.0))
+                        .bg(rgb(tokens::DIFF_ADD))
+                        .child(mono("42  +", tokens::TEXT_3))
+                        .child(mono(
+                            "setForm(prev => ({ ...prev, email }))",
+                            tokens::TEXT_1,
+                        )),
+                ),
         )
-        .child(div().flex().gap_2().child(muted("42  +")).child(text(
-            "setForm(prev => ({ ...prev, email }))",
-            tokens::TEXT_1,
-        )))
+}
+
+fn hero(value: &'static str) -> Div {
+    div()
+        .text_size(px(tokens::TEXT_HERO))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(tokens::TEXT_1))
+        .child(value)
 }
 
 pub fn start_screen() -> Div {
@@ -543,13 +677,15 @@ pub fn start_screen() -> Div {
         .gap_6()
         .size_full()
         .p_8()
-        .child(
-            div()
-                .text_2xl()
-                .text_color(rgb(tokens::TEXT_1))
-                .child("What should we build?"),
-        )
+        .child(hero("What should we build?"))
         .child(div().w(px(720.0)).child(composer(false)))
+}
+
+fn field_label(value: &'static str) -> Div {
+    div()
+        .text_size(px(tokens::TEXT_SMALL))
+        .text_color(rgb(tokens::TEXT_2))
+        .child(value)
 }
 
 pub fn connect_screen(expired: bool) -> Div {
@@ -557,57 +693,76 @@ pub fn connect_screen(expired: bool) -> Div {
         .flex()
         .flex_col()
         .gap_3()
-        .m_4()
-        .w(px(520.0))
+        .w(px(400.0))
+        .p_6()
         .child(title(if expired {
             "Session expired"
         } else {
-            "Connect"
+            "Connect to Flotilla"
         }))
-        .child(muted(if expired {
-            "Sign in again to resume threads."
-        } else {
-            "Server URL · email · password"
-        }))
+        .child(field_label("Server"))
         .child(input_shell("https://flotilla.local"))
+        .child(field_label("Email"))
         .child(input_shell("you@example.com"))
+        .child(field_label("Password"))
         .child(input_shell("password never shown or logged"))
-        .child(button("Connect"))
+        .child(primary_button(if expired { "Sign in" } else { "Connect" }))
 }
 
 pub fn settings_screen() -> Div {
-    card()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .m_4()
+    let shortcuts = [
+        ("New thread", "⌘N"),
+        ("Command palette", "⌘K"),
+        ("Switch model", "⌘M"),
+        ("Move selection", "j / k"),
+        ("Open", "Enter"),
+        ("Act on item", "a"),
+        ("Dismiss", "x"),
+    ];
+    let mut keys = card().flex().flex_col().py_2();
+    for (label, key) in shortcuts {
+        keys = keys.child(kv(label, key));
+    }
+    page()
         .child(title("Settings"))
-        .child(muted(
-            "Appearance: dark · density: comfortable/compact planned · shortcuts: ⌘N new, ⌘K palette, ⌘M model, j/k move, Enter open, a act, x dismiss",
-        ))
+        .child(section_label("Appearance"))
+        .child(
+            card()
+                .flex()
+                .flex_col()
+                .py_2()
+                .child(kv("Theme", "Dark"))
+                .child(kv("Density", "Comfortable · compact planned")),
+        )
+        .child(section_label("Keyboard shortcuts"))
+        .child(keys)
 }
 
 pub fn files_screen() -> Div {
-    card()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .m_4()
-        .child(title("Files"))
-        .child(muted("src/signup/form.tsx"))
-        .child(muted("src/signup/form.test.tsx"))
-        .child(muted("Read-only workspace files"))
+    page().child(title("Files")).child(
+        card()
+            .flex()
+            .flex_col()
+            .py_2()
+            .child(kv("src/signup/form.tsx", ""))
+            .child(kv("src/signup/form.test.tsx", ""))
+            .child(div().pt_2().child(faint("Read-only workspace files"))),
+    )
 }
 
 pub fn prs_screen() -> Div {
-    card()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .m_4()
-        .child(title("Pull requests"))
-        .child(muted("web#8357  +17 −35"))
-        .child(muted("Owned by the thread; read-only summary"))
+    page().child(title("Pull requests")).child(
+        card()
+            .flex()
+            .flex_col()
+            .py_2()
+            .child(kv("web#8357", "+17 −35"))
+            .child(
+                div()
+                    .pt_2()
+                    .child(faint("Owned by the thread; read-only summary")),
+            ),
+    )
 }
 
 pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<ShellView>) -> Div {
@@ -629,30 +784,29 @@ pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<Sh
             let approval_id = approval.id.clone();
             let option_id = option.id.clone();
             options = options.child(
-                div()
-                    .id(format!("approval-option-{position}"))
-                    .role(gpui::accesskit::Role::Button)
-                    .aria_label(option.label.clone())
-                    .px_2()
-                    .py_1()
-                    .rounded(px(4.0))
-                    .bg(rgb(tokens::BG_RAISED))
-                    .border_1()
-                    .border_color(rgb(tokens::LINE))
-                    .text_color(rgb(tokens::TEXT_1))
-                    .child(format!("{} {}", position + 1, option.label))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
-                    })),
+                action_button(
+                    format!("approval-option-{position}"),
+                    format!("{}  {}", position + 1, option.label),
+                )
+                .role(gpui::accesskit::Role::Button)
+                .aria_label(option.label.clone())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
+                })),
             );
         }
-        card().flex().flex_col().gap_2().m_4()
-            .child(needs_bar(approval.question.clone()))
-            .child(muted(format!("in {} · kind {}", approval.thread_id, approval.kind)))
-            .child(options)
-            .child(muted("Keyboard: press the option number. Sensitive sign-in actions are never offered as saved rules."))
+        page().child(
+            card()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(needs_bar(approval.question.clone()))
+                .child(faint(format!("in {} · kind {}", approval.thread_id, approval.kind)))
+                .child(options)
+                .child(faint("Keyboard: press the option number. Sensitive sign-in actions are never offered as saved rules.")),
+        )
     } else {
-        div().p_4().child(composer(true))
+        page().child(composer(true))
     }
 }
 
@@ -681,17 +835,8 @@ pub fn budget_screen(state: &AppState, model: &ShellModel, cx: &mut Context<Shel
             let approval_id = approval.id.clone();
             let option_id = option.id.clone();
             actions = actions.child(
-                div()
-                    .id(format!("budget-action-{position}"))
-                    .px_2()
-                    .py_1()
-                    .rounded(px(4.0))
-                    .bg(rgb(tokens::BG_RAISED))
-                    .border_1()
-                    .border_color(rgb(tokens::LINE))
-                    .text_color(rgb(tokens::TEXT_1))
-                    .child(option.label.clone())
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                action_button(format!("budget-action-{position}"), option.label.clone()).on_click(
+                    cx.listener(move |this, _, _, cx| {
                         if option_id == "raise" {
                             this.answer_approval_value(
                                 approval_id.clone(),
@@ -706,24 +851,58 @@ pub fn budget_screen(state: &AppState, model: &ShellModel, cx: &mut Context<Shel
                         } else {
                             this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
                         }
-                    })),
+                    }),
+                ),
             );
         }
     } else {
         actions = actions.child(muted("No open budget decision"));
     }
-    card()
+    page().child(title("Budget")).child(
+        card()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(text(
+                        format!("${used:.2} of ${cap:.2} spent"),
+                        tokens::TEXT_1,
+                    ))
+                    .child(meter(used, cap)),
+            )
+            .child(actions)
+            .child(faint(
+                "The cap is a hard stop: the composer refuses further work until it is raised.",
+            )),
+    )
+}
+
+fn tab(id: &'static str, label: &'static str, active: bool) -> Stateful<Div> {
+    div()
+        .id(id)
         .flex()
-        .flex_col()
-        .gap_2()
-        .m_4()
-        .child(title("Budget"))
-        .child(muted(format!("${used:.2} of ${cap:.2} spent")))
-        .child(meter(used, cap))
-        .child(actions)
-        .child(muted(
-            "The cap is a hard stop: the composer refuses further work until it is raised.",
-        ))
+        .items_center()
+        .h(px(28.0))
+        .px_3()
+        .rounded(px(6.0))
+        .cursor_pointer()
+        .bg(rgb(if active {
+            tokens::BG_ACTIVE
+        } else {
+            tokens::BG_PANEL
+        }))
+        .hover(|s| s.bg(rgb(tokens::BG_HOVER)))
+        .text_size(px(tokens::TEXT_SMALL))
+        .text_color(rgb(if active {
+            tokens::TEXT_1
+        } else {
+            tokens::TEXT_2
+        }))
+        .child(label)
 }
 
 fn context_pane(
@@ -732,42 +911,40 @@ fn context_pane(
     cx: &mut Context<ShellView>,
 ) -> Div {
     div()
-        .w(px(360.0))
+        .flex()
+        .flex_col()
+        .flex_none()
+        .w(px(340.0))
         .h_full()
         .bg(rgb(tokens::BG_PANEL))
+        .border_l_1()
         .border_color(rgb(tokens::LINE))
         .child(
             div()
                 .flex()
-                .gap_2()
-                .p_2()
-                .child(div().id("tab-overview").child(muted("Overview")))
+                .gap_1()
+                .px_3()
+                .py_2()
+                .border_b_1()
+                .border_color(rgb(tokens::LINE))
+                .child(tab("tab-overview", "Overview", true))
                 .child(
-                    div()
-                        .id("tab-diffs")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.model.route = Route::Diffs;
-                            cx.notify();
-                        }))
-                        .child(muted("Diffs")),
+                    tab("tab-diffs", "Diffs", false).on_click(cx.listener(|this, _, _, cx| {
+                        this.model.route = Route::Diffs;
+                        cx.notify();
+                    })),
                 )
                 .child(
-                    div()
-                        .id("tab-files")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.model.route = Route::Files;
-                            cx.notify();
-                        }))
-                        .child(muted("Files")),
+                    tab("tab-files", "Files", false).on_click(cx.listener(|this, _, _, cx| {
+                        this.model.route = Route::Files;
+                        cx.notify();
+                    })),
                 )
                 .child(
-                    div()
-                        .id("tab-prs")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.model.route = Route::Prs;
-                            cx.notify();
-                        }))
-                        .child(muted("PRs")),
+                    tab("tab-prs", "PRs", false).on_click(cx.listener(|this, _, _, cx| {
+                        this.model.route = Route::Prs;
+                        cx.notify();
+                    })),
                 ),
         )
         .child(captain_screen(state, selected_captain_id))
@@ -1073,10 +1250,14 @@ impl ShellView {
             .role(gpui::accesskit::Role::TextInput)
             .aria_label("Command palette search")
             .track_focus(&self.palette_focus)
-            .px_2()
-            .py_2()
-            .rounded(px(8.0))
-            .bg(rgb(tokens::BG_APP))
+            .flex()
+            .items_center()
+            .h(px(40.0))
+            .px_3()
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .bg(rgb(tokens::BG_INPUT))
+            .border_1()
+            .border_color(rgb(tokens::LINE))
             .on_click(cx.listener(|this, _, window, cx| {
                 let focus = this.palette_focus.clone();
                 window.focus(&focus, cx);
@@ -1125,23 +1306,33 @@ impl ShellView {
                     .id(format!("palette-command-{index}"))
                     .role(gpui::accesskit::Role::Button)
                     .aria_label(label)
-                    .px_2()
-                    .py_1()
+                    .flex()
+                    .items_center()
+                    .h(px(tokens::ROW_HEIGHT))
+                    .px_3()
+                    .rounded(px(tokens::RADIUS_CONTROL))
+                    .cursor_pointer()
+                    .when(index == 0, |x| x.bg(rgb(tokens::BG_HOVER)))
+                    .hover(|s| s.bg(rgb(tokens::BG_HOVER)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.run_palette_command(command.clone(), cx);
                     }))
                     .child(text(label, tokens::TEXT_1)),
             );
         }
-        card()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .m_4()
-            .w(px(520.0))
-            .child(title("Command palette"))
-            .child(input)
-            .child(rows)
+        div().flex().justify_center().pt_16().w_full().child(
+            card()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_2()
+                .w(px(560.0))
+                .bg(rgb(tokens::BG_RAISED))
+                .border_color(rgb(tokens::LINE_STRONG))
+                .shadow_lg()
+                .child(input)
+                .child(rows),
+        )
     }
 
     fn interactive_composer(&self, cx: &mut Context<Self>) -> Div {
@@ -1163,8 +1354,8 @@ impl ShellView {
             .track_focus(&self.composer_focus)
             .px_2()
             .py_2()
-            .rounded(px(8.0))
-            .bg(rgb(tokens::BG_APP))
+            .min_h(px(44.0))
+            .rounded(px(tokens::RADIUS_CONTROL))
             .on_click(cx.listener(|this, _, window, cx| {
                 let focus = this.composer_focus.clone();
                 window.focus(&focus, cx);
@@ -1223,8 +1414,11 @@ impl ShellView {
             });
         let strip = div()
             .flex()
+            .items_center()
             .justify_between()
-            .child(muted(format!(
+            .px_2()
+            .text_size(px(tokens::TEXT_SMALL))
+            .child(faint(format!(
                 "@{} files{}  access {access}",
                 draft.files.len(),
                 if self.composer_images > 0 {
@@ -1298,10 +1492,10 @@ impl ShellView {
             .flex()
             .flex_col()
             .gap_1()
-            .rounded(px(14.0))
-            .bg(rgb(tokens::BG_RAISED))
+            .rounded(px(tokens::RADIUS_CARD))
+            .bg(rgb(tokens::BG_PANEL))
             .border_1()
-            .border_color(rgb(tokens::LINE))
+            .border_color(rgb(tokens::LINE_STRONG))
             .p_2()
             .child(input)
             .child(strip);
@@ -1443,12 +1637,7 @@ impl ShellView {
             .gap_6()
             .size_full()
             .p_8()
-            .child(
-                div()
-                    .text_2xl()
-                    .text_color(rgb(tokens::TEXT_1))
-                    .child("What should we build?"),
-            )
+            .child(hero("What should we build?"))
             .child(div().w(px(720.0)).child(self.interactive_composer(cx)))
     }
 
@@ -1465,7 +1654,7 @@ impl ShellView {
                         &self.state,
                         self.model.selected_thread_id.as_deref(),
                     ))
-                    .child(div().p_4().child(self.interactive_composer(cx))),
+                    .child(div().px_6().pb_5().child(self.interactive_composer(cx))),
             )
             .when(self.context_visible, |x| {
                 x.child(context_pane(
@@ -1515,12 +1704,16 @@ impl ShellView {
             raw.to_string()
         };
         div()
-            .px_2()
-            .py_2()
-            .rounded(px(3.0))
-            .bg(rgb(tokens::BG_APP))
+            .flex()
+            .items_center()
+            .h(px(36.0))
+            .px_3()
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .bg(rgb(tokens::BG_INPUT))
             .border_1()
             .border_color(rgb(tokens::LINE))
+            .hover(|s| s.border_color(rgb(tokens::LINE_STRONG)))
+            .focus(|s| s.border_color(rgb(tokens::TEXT_3)))
             .text_color(rgb(if raw.is_empty() {
                 tokens::TEXT_3
             } else {
@@ -1579,29 +1772,28 @@ impl ShellView {
         let mut body = card()
             .flex()
             .flex_col()
-            .gap_3()
-            .m_4()
-            .w(px(520.0))
-            .child(title(if expired {
+            .gap_2()
+            .w(px(400.0))
+            .p_6()
+            .child(div().pb_2().child(title(if expired {
                 "Session expired"
             } else {
-                "Connect"
-            }))
-            .child(muted(if expired {
-                "Sign in again to resume threads."
-            } else {
-                "Server URL · email · password"
-            }))
+                "Connect to Flotilla"
+            })))
+            .child(field_label("Server"))
             .child(self.connect_input(
                 "connect-server",
                 "https://flotilla.local",
                 ConnectField::Server,
                 cx,
             ))
+            .child(div().pt_1().child(field_label("Email")))
             .child(self.connect_input("connect-email", "you@example.com", ConnectField::Email, cx))
+            .child(div().pt_1().child(field_label("Password")))
             .child(self.connect_input("connect-password", "password", ConnectField::Password, cx))
+            .child(div().h(px(6.0)))
             .child(
-                button(if self.connecting {
+                primary_button(if self.connecting {
                     "Connecting…"
                 } else {
                     "Connect"
@@ -1614,7 +1806,13 @@ impl ShellView {
         if let Some(error) = &self.connect_error {
             body = body.child(muted(format!("Sign-in failed: {error}")));
         }
-        body
+        div()
+            .flex()
+            .justify_center()
+            .items_start()
+            .pt_16()
+            .size_full()
+            .child(body)
     }
 
     fn submit_connect(&mut self, cx: &mut Context<Self>) {
@@ -1834,6 +2032,8 @@ impl Render for ShellView {
             .flex()
             .size_full()
             .bg(rgb(tokens::BG_APP))
+            .font_family(tokens::UI_FONT)
+            .text_size(px(tokens::TEXT_UI))
             .text_color(rgb(tokens::TEXT_1))
             .child(sidebar(&self.state, self.model.route, cx))
             .child(
@@ -1841,7 +2041,14 @@ impl Render for ShellView {
                     .flex()
                     .flex_col()
                     .flex_1()
-                    .child(header("Flotilla", 12.40, 40.0, "⌘K"))
+                    .min_w_0()
+                    .child(header(
+                        "Flotilla",
+                        12.40,
+                        40.0,
+                        "⌘K",
+                        !matches!(self.model.route, Route::Connect | Route::SessionExpired),
+                    ))
                     .child(content),
             )
     }
@@ -1849,6 +2056,7 @@ impl Render for ShellView {
 
 pub fn run_shell_with_route(state: AppState, route: Route) {
     gpui_platform::application().run(move |cx| {
+        register_fonts(cx);
         let mut options = WindowOptions::default();
         if let Some(titlebar) = options.titlebar.as_mut() {
             titlebar.title = Some(SharedString::from("Flotilla"));
@@ -1862,6 +2070,7 @@ pub fn run_shell_with_route(state: AppState, route: Route) {
 
 pub fn run_shell_with_startup_client(state: AppState, route: Route, client: FlotillaClient) {
     gpui_platform::application().run(move |cx| {
+        register_fonts(cx);
         let mut options = WindowOptions::default();
         if let Some(titlebar) = options.titlebar.as_mut() {
             titlebar.title = Some(SharedString::from("Flotilla"));
