@@ -1,7 +1,7 @@
 .ticks{position:fixed;left:calc(var(--sidebar-w) + 10px);top:96px;display:grid;gap:6px;margin:0}.ticks button{width:12px;height:2px;padding:0;margin:0;background:var(--c-faint);border:0;border-radius:1px}.ticks button:hover{background:var(--c-text)}
 .events{display:flex;flex-direction:column;gap:4px}
 .events details{color:var(--c-faint);padding:4px 0;font-size:var(--fs-label)}.events details small{display:block;padding-left:14px;font-family:var(--font-mono);color:var(--c-faint)}
-.events article{padding:6px 0;display:grid;gap:8px}
+.events article{padding:6px 0;display:grid;gap:8px;justify-items:start}
 .events article>small{font-family:var(--font-mono);font-size:11px;color:var(--c-faint)}
 .events article:has(>small)>p,.events article:has(>small)>div{background:var(--c-raised);border:1px solid var(--c-border);border-radius:var(--r-card);padding:10px 14px;justify-self:start;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere}
 .events article section{display:grid;gap:6px;justify-items:start}.events article section p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
