@@ -13,6 +13,7 @@ No copied third-party code is included in this unit.
 ## Native desktop font assets
 - Inter (`apps/desktop/crates/flotilla-ui-kit/assets/fonts/Inter.ttf`), SIL Open Font License 1.1, copyright the Inter project authors.
 - JetBrains Mono (`apps/desktop/crates/flotilla-ui-kit/assets/fonts/JetBrainsMono.ttf`), SIL Open Font License 1.1, copyright JetBrains.
+- `Inter-Medium.ttf` and `Inter-SemiBold.ttf` in the same folder are static instances of that Inter file (fontTools instancer, wght 500/600), same license.
 - The web app ships WOFF2 conversions of the same two fonts (`apps/web/src/fonts/`), same licenses.
 
 ## Native desktop transport crates

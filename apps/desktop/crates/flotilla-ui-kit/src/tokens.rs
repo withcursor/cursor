@@ -31,6 +31,10 @@ pub const TEXT_HERO: f32 = 22.0;
 pub const UI_FONT: &str = "Inter";
 pub const MONO_FONT: &str = "JetBrains Mono";
 pub const INTER_FONT: &[u8] = include_bytes!("../assets/fonts/Inter.ttf");
+// Static instances of the variable Inter: the Linux text system matches faces by
+// weight and does not apply the variable wght axis, so semibold needs its own face.
+pub const INTER_MEDIUM_FONT: &[u8] = include_bytes!("../assets/fonts/Inter-Medium.ttf");
+pub const INTER_SEMIBOLD_FONT: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
 pub const JETBRAINS_MONO_FONT: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono.ttf");
 
 fn channel(hex: u32, shift: u32) -> f64 {

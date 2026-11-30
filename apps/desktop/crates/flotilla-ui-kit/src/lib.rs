@@ -143,6 +143,8 @@ pub fn glyph(text: &'static str) -> Div {
 pub fn register_fonts(cx: &mut gpui::App) {
     let _ = cx.text_system().add_fonts(vec![
         Cow::Borrowed(tokens::INTER_FONT),
+        Cow::Borrowed(tokens::INTER_MEDIUM_FONT),
+        Cow::Borrowed(tokens::INTER_SEMIBOLD_FONT),
         Cow::Borrowed(tokens::JETBRAINS_MONO_FONT),
     ]);
 }
@@ -220,6 +222,7 @@ mod tests {
         assert_eq!(tokens::BG_APP, 0x151515);
         assert_eq!(tokens::NEEDS, 0xf97316);
         assert!(!tokens::INTER_FONT.is_empty());
+        assert!(!tokens::INTER_SEMIBOLD_FONT.is_empty());
         assert!(!tokens::JETBRAINS_MONO_FONT.is_empty());
     }
 
