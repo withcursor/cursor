@@ -4,3 +4,8 @@ node_modules/
 .env*
 !.env.example
 dist/
+
+# Local reference/test artifacts
+ARCH-TEST-REPORT.md
+arch-test/
+ui-ref/
