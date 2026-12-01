@@ -31,6 +31,7 @@ pub struct Session {
 pub struct FlotillaClient {
     pub base_url: String,
     pub session: Option<Session>,
+    pub local_token: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,6 +113,7 @@ impl FlotillaClient {
         Self {
             base_url: base_url.into(),
             session: None,
+            local_token: None,
         }
     }
 
@@ -130,6 +132,32 @@ impl FlotillaClient {
         if res.status / 100 != 2 {
             return Err(ClientError::Http(res.status, redact_secret(&res.body)));
         }
+        self.accept_session(res)
+    }
+
+    pub fn connect_local(&mut self, token: &str) -> Result<(), ClientError> {
+        let res = raw_http(
+            &self.base_url,
+            "POST",
+            "/api/v1/auth/local/session",
+            &[("x-flotilla-local-token".into(), token.into())],
+            None,
+        )?;
+        if res.status == 401 || res.status == 403 {
+            return Err(ClientError::Forbidden);
+        }
+        if res.status / 100 != 2 {
+            return Err(ClientError::Http(res.status, redact_secret(&res.body)));
+        }
+        self.accept_session(res)
+    }
+
+    pub fn healthz(&self) -> bool {
+        raw_http(&self.base_url, "GET", "/healthz", &[], None)
+            .is_ok_and(|x| x.status == 200 && x.body.trim() == "ok")
+    }
+
+    fn accept_session(&mut self, res: HttpResponse) -> Result<(), ClientError> {
         let json: serde_json::Value =
             serde_json::from_str(&res.body).map_err(|e| ClientError::Json(e.to_string()))?;
         let set_cookie = res.headers.get("set-cookie").cloned().unwrap_or_default();

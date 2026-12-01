@@ -1,4 +1,6 @@
 use flotilla_store::AppState;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::Instant;
 
 fn fake_state() -> AppState {
@@ -107,11 +109,34 @@ fn route_from_env() -> Option<flotilla_screens::Route> {
     }
 }
 
-fn startup_state_and_route() -> (
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct LocalInstall {
+    server_url: String,
+    token: String,
+    home: String,
+}
+
+fn read_local_install(path: &Path) -> Option<LocalInstall> {
+    let value: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    let out = LocalInstall {
+        server_url: value["serverUrl"].as_str()?.into(),
+        token: value["token"].as_str()?.into(),
+        home: value["home"].as_str().unwrap_or_default().into(),
+    };
+    (!out.server_url.is_empty() && !out.token.is_empty()).then_some(out)
+}
+
+type Startup = (
     AppState,
     flotilla_screens::Route,
     Option<flotilla_client::FlotillaClient>,
-) {
+);
+
+fn startup_state_and_route_with(
+    session_file: &flotilla_screens::logic::SessionFile,
+    local_file: &Path,
+) -> Startup {
     if let Some(route) = route_from_env() {
         let empty_shell = matches!(
             route,
@@ -127,23 +152,67 @@ fn startup_state_and_route() -> (
             None,
         );
     }
-    let file = flotilla_screens::logic::default_session_file();
-    let Some(connection) = flotilla_screens::logic::load_connection_credentials(&file) else {
+    if let Some(connection) = flotilla_screens::logic::load_connection_credentials(session_file)
+        && let Some(server) = connection.server_url
+    {
+        let mut client = flotilla_client::FlotillaClient::new(server);
+        client.session = Some(flotilla_client::Session {
+            user_id: String::new(),
+            cookie: connection.cookie,
+            csrf_token: connection.csrf,
+        });
+        return (
+            AppState::default(),
+            flotilla_screens::Route::Inbox,
+            Some(client),
+        );
+    }
+    let Some(local) = read_local_install(local_file) else {
         return (AppState::default(), flotilla_screens::Route::Connect, None);
     };
-    let Some(server) = connection.server_url else {
-        return (AppState::default(), flotilla_screens::Route::Connect, None);
-    };
-    let mut client = flotilla_client::FlotillaClient::new(server);
-    client.session = Some(flotilla_client::Session {
-        user_id: String::new(),
-        cookie: connection.cookie,
-        csrf_token: connection.csrf,
-    });
-    (
-        AppState::default(),
-        flotilla_screens::Route::Inbox,
-        Some(client),
+    let mut client = flotilla_client::FlotillaClient::new(local.server_url.clone());
+    if client.healthz() && client.connect_local(&local.token).is_ok() {
+        if let Some(session) = &client.session {
+            flotilla_screens::logic::save_connection_credentials(
+                &local.server_url,
+                &session.cookie,
+                &session.csrf_token,
+                session_file,
+            );
+        }
+        return (
+            AppState::default(),
+            flotilla_screens::Route::Inbox,
+            Some(client),
+        );
+    }
+    let script = Path::new(&local.home).join("flotilla");
+    if !local.home.is_empty()
+        && script.is_file()
+        && Command::new(script)
+            .arg("up")
+            .arg("--no-open")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .is_ok()
+    {
+        client.local_token = Some(local.token);
+        return (
+            AppState::default(),
+            flotilla_screens::Route::Starting,
+            Some(client),
+        );
+    }
+    (AppState::default(), flotilla_screens::Route::Connect, None)
+}
+
+fn startup_state_and_route() -> Startup {
+    let session_file = flotilla_screens::logic::default_session_file();
+    startup_state_and_route_with(
+        &session_file,
+        &session_file.path.with_file_name("local.json"),
     )
 }
 
@@ -159,5 +228,191 @@ fn main() {
                 flotilla_screens::run_shell_with_route(state, route);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use flotilla_screens::logic::SessionFile;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "flotilla-startup-test-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn file_only_keyring() {
+        unsafe { std::env::set_var("FLOTILLA_SESSION_FILE_ONLY", "1") };
+    }
+
+    fn tiny_server(expected_token: &'static str) -> (String, Arc<Mutex<Vec<String>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let seen_thread = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut bytes = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !bytes.windows(4).any(|x| x == b"\r\n\r\n") {
+                    let n = stream.read(&mut buf).unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    bytes.extend_from_slice(&buf[..n]);
+                }
+                let request = String::from_utf8_lossy(&bytes).to_string();
+                seen_thread.lock().unwrap().push(request.clone());
+                let first = request.lines().next().unwrap_or_default();
+                let (status, body, cookie) = if first == "GET /healthz HTTP/1.1" {
+                    ("200 OK", "ok".to_string(), "")
+                } else if first == "POST /api/v1/auth/local/session HTTP/1.1"
+                    && request.contains(&format!("x-flotilla-local-token: {expected_token}\r\n"))
+                {
+                    (
+                        "200 OK",
+                        "{\"userId\":\"usr_test\",\"csrfToken\":\"csrf-test\"}".to_string(),
+                        "set-cookie: flotilla_session=ses_test; Path=/\r\n",
+                    )
+                } else {
+                    ("403 Forbidden", "".to_string(), "")
+                };
+                let response = format!(
+                    "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n{cookie}\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        (url, seen)
+    }
+
+    fn files(root: &TempDir) -> (SessionFile, PathBuf) {
+        (
+            SessionFile {
+                path: root.0.join("session.json"),
+            },
+            root.0.join("local.json"),
+        )
+    }
+
+    #[test]
+    fn saved_session_opens_inbox_without_local_install() {
+        file_only_keyring();
+        let temp = TempDir::new();
+        let (session_file, local_file) = files(&temp);
+        session_file
+            .save_with_server(
+                Some("http://localhost:8080"),
+                "flotilla_session=saved",
+                "csrf",
+            )
+            .unwrap();
+        let (_, route, client) = startup_state_and_route_with(&session_file, &local_file);
+        assert_eq!(route, flotilla_screens::Route::Inbox);
+        assert_eq!(
+            client.unwrap().session.unwrap().cookie,
+            "flotilla_session=saved"
+        );
+    }
+
+    #[test]
+    fn healthy_local_install_connects_saves_and_opens_inbox() {
+        file_only_keyring();
+        let temp = TempDir::new();
+        let (session_file, local_file) = files(&temp);
+        let (url, seen) = tiny_server("token-test");
+        std::fs::write(
+            &local_file,
+            format!(
+                "{{\"serverUrl\":\"{url}\",\"token\":\"token-test\",\"home\":\"{}\"}}",
+                temp.0.display()
+            ),
+        )
+        .unwrap();
+        let (_, route, client) = startup_state_and_route_with(&session_file, &local_file);
+        assert_eq!(route, flotilla_screens::Route::Inbox);
+        assert_eq!(client.unwrap().session.unwrap().csrf_token, "csrf-test");
+        let saved = std::fs::read_to_string(&session_file.path).unwrap();
+        assert!(saved.contains("flotilla_session=ses_test"));
+        assert!(
+            seen.lock()
+                .unwrap()
+                .iter()
+                .any(|x| x.starts_with("POST /api/v1/auth/local/session"))
+        );
+    }
+
+    #[test]
+    fn down_server_with_home_starts_flotilla_and_shows_starting() {
+        file_only_keyring();
+        let temp = TempDir::new();
+        let (session_file, local_file) = files(&temp);
+        let record = temp.0.join("spawned.args");
+        let script = temp.0.join("flotilla");
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" > '{}'\n",
+                record.display()
+            ),
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        std::fs::write(
+            &local_file,
+            format!(
+                "{{\"serverUrl\":\"http://127.0.0.1:9\",\"token\":\"token-test\",\"home\":\"{}\"}}",
+                temp.0.display()
+            ),
+        )
+        .unwrap();
+        let (_, route, client) = startup_state_and_route_with(&session_file, &local_file);
+        assert_eq!(route, flotilla_screens::Route::Starting);
+        assert_eq!(client.unwrap().local_token.as_deref(), Some("token-test"));
+        for _ in 0..20 {
+            if record.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert_eq!(
+            std::fs::read_to_string(record).unwrap().trim(),
+            "up --no-open"
+        );
+    }
+
+    #[test]
+    fn no_usable_local_install_shows_connect() {
+        file_only_keyring();
+        let temp = TempDir::new();
+        let (session_file, local_file) = files(&temp);
+        let (_, route, client) = startup_state_and_route_with(&session_file, &local_file);
+        assert_eq!(route, flotilla_screens::Route::Connect);
+        assert!(client.is_none());
     }
 }

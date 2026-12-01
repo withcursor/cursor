@@ -22,6 +22,7 @@ use logic::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
     Connect,
+    Starting,
     SessionExpired,
     Inbox,
     Captain,
@@ -36,6 +37,17 @@ pub enum Route {
     Prs,
     Budget,
     Takeover,
+}
+
+fn signin_route(route: Route) -> bool {
+    matches!(route, Route::Connect | Route::SessionExpired)
+}
+
+fn inactive_route(route: Route) -> bool {
+    matches!(
+        route,
+        Route::Connect | Route::SessionExpired | Route::Starting
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -177,7 +189,7 @@ fn nav_row(
         .role(gpui::accesskit::Role::Button)
         .aria_label(label)
         .on_click(cx.listener(move |this, _, _, cx| {
-            if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
+            if inactive_route(this.model.route) {
                 return;
             }
             this.model.route = target;
@@ -253,7 +265,7 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
                 .id(format!("nav-captain-{captain_id}"))
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
+                    if inactive_route(this.model.route) {
                         return;
                     }
                     this.model.selected_captain_id = Some(click_id.clone());
@@ -709,6 +721,20 @@ pub fn connect_screen(expired: bool) -> Div {
         .child(primary_button(if expired { "Sign in" } else { "Connect" }))
 }
 
+pub fn starting_screen() -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_3()
+        .size_full()
+        .child(hero("Starting Flotilla…"))
+        .child(muted(
+            "The app will open your inbox when the server answers.",
+        ))
+}
+
 pub fn settings_screen() -> Div {
     let shortcuts = [
         ("New thread", "⌘N"),
@@ -1004,7 +1030,8 @@ impl ShellView {
                 .unwrap_or_else(|| "http://localhost:8080".into()),
             connect_email: String::new(),
             connect_password: String::new(),
-            connect_error: None,
+            connect_error: (route == Route::Connect && stored.is_none())
+                .then(|| "Run `./flotilla up` in the Flotilla folder, then reopen.".to_string()),
             connecting: false,
             shell_focus: cx.focus_handle(),
             composer_focus: cx.focus_handle(),
@@ -1125,7 +1152,10 @@ impl ShellView {
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { load_snapshot(&mut client) })
+                .spawn(async move {
+                    connect_startup_client(&mut client)?;
+                    load_snapshot(&mut client)
+                })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 match result {
@@ -1833,7 +1863,7 @@ impl ShellView {
                 })),
             );
         if let Some(error) = &self.connect_error {
-            body = body.child(muted(format!("Sign-in failed: {error}")));
+            body = body.child(muted(error.clone()));
         }
         div()
             .flex()
@@ -1914,6 +1944,39 @@ impl ShellView {
     }
 }
 
+fn connect_startup_client(client: &mut FlotillaClient) -> Result<(), ClientError> {
+    if client.session.is_some() {
+        return Ok(());
+    }
+    let Some(token) = client.local_token.clone() else {
+        return Ok(());
+    };
+    for _ in 0..90 {
+        if client.healthz() {
+            match client.connect_local(&token) {
+                Ok(()) => {
+                    if let Some(session) = &client.session {
+                        save_connection_credentials(
+                            &client.base_url,
+                            &session.cookie,
+                            &session.csrf_token,
+                            &default_session_file(),
+                        );
+                    }
+                    client.local_token = None;
+                    return Ok(());
+                }
+                Err(ClientError::Forbidden) => return Err(ClientError::Forbidden),
+                Err(_) => {}
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    Err(ClientError::Io(
+        "Run `./flotilla up` in the Flotilla folder, then reopen.".into(),
+    ))
+}
+
 pub fn load_snapshot(client: &mut FlotillaClient) -> Result<AppState, ClientError> {
     let mut state = AppState::default();
     for thread in client.threads()? {
@@ -1958,7 +2021,7 @@ impl Render for ShellView {
         if self.model.focus >= self.model.focus_count {
             self.model.focus = self.model.focus_count - 1;
         }
-        if !matches!(self.model.route, Route::Connect | Route::SessionExpired) {
+        if !signin_route(self.model.route) {
             let focus = if matches!(self.model.route, Route::NewThread | Route::Thread) {
                 self.composer_focus.clone()
             } else if self.model.route == Route::Palette {
@@ -1968,7 +2031,7 @@ impl Render for ShellView {
             };
             window.focus(&focus, cx);
         }
-        if matches!(self.model.route, Route::Connect | Route::SessionExpired)
+        if signin_route(self.model.route)
             && !self.server_focus.is_focused(window)
             && !self.email_focus.is_focused(window)
             && !self.password_focus.is_focused(window)
@@ -1978,6 +2041,7 @@ impl Render for ShellView {
         }
         let content = match self.model.route {
             Route::Connect => self.connect_view(false, cx),
+            Route::Starting => starting_screen(),
             Route::SessionExpired => self.connect_view(true, cx),
             Route::Inbox => inbox_screen(&self.state, self.model.focus, cx),
             Route::Captain => self.thread_workspace_view(cx),
@@ -2004,7 +2068,7 @@ impl Render for ShellView {
                 {
                     return;
                 }
-                if matches!(this.model.route, Route::Connect | Route::SessionExpired) {
+                if inactive_route(this.model.route) {
                     return;
                 }
                 let key = event.keystroke.key.as_str();
@@ -2076,7 +2140,7 @@ impl Render for ShellView {
                         12.40,
                         40.0,
                         "⌘K",
-                        !matches!(self.model.route, Route::Connect | Route::SessionExpired),
+                        !inactive_route(self.model.route),
                     ))
                     .child(content),
             )
