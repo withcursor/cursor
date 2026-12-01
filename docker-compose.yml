@@ -11,7 +11,7 @@ services:
       retries: 30
     volumes: [pgdata:/var/lib/postgresql/data]
   thread-image:
-    image: flotilla-thread:p1-fix02
+    image: ${FLOTILLA_THREAD_IMAGE:-ghcr.io/flotilla-ai/flotilla-thread:${FLOTILLA_TAG:-main}}
     build: { context: ., dockerfile: deploy/thread.Dockerfile }
     command: ["true"]
   computer-image:
@@ -25,6 +25,7 @@ services:
     command: ["true"]
     profiles: ["computer"]
   server:
+    image: ${FLOTILLA_SERVER_IMAGE:-ghcr.io/flotilla-ai/flotilla-server:${FLOTILLA_TAG:-main}}
     build: { context: ., dockerfile: deploy/server.Dockerfile }
     ports: ["${FLOTILLA_BIND:-127.0.0.1}:8080:8080", "${FLOTILLA_BIND:-127.0.0.1}:8081:8081"]
     depends_on:
@@ -35,7 +36,7 @@ services:
     environment:
       DATABASE_URL: postgres://postgres@postgres:5432/flotilla
       FLOTILLA_DOMAIN: localhost
-      FLOTILLA_THREAD_IMAGE: flotilla-thread:p1-fix02
+      FLOTILLA_THREAD_IMAGE: ${FLOTILLA_THREAD_IMAGE:-ghcr.io/flotilla-ai/flotilla-thread:${FLOTILLA_TAG:-main}}
       FLOTILLA_MASTER_KEY_FILE: /run/secrets/master_key
       FLOTILLA_LOCAL_TOKEN: ${FLOTILLA_LOCAL_TOKEN:-}
       FLOTILLA_LOCAL: ${FLOTILLA_LOCAL:-1}
@@ -45,6 +46,7 @@ services:
       - gate-secret:/run/flotilla-gate
       - secrets:/run/secrets
   gate:
+    image: ${FLOTILLA_SERVER_IMAGE:-ghcr.io/flotilla-ai/flotilla-server:${FLOTILLA_TAG:-main}}
     build: { context: ., dockerfile: deploy/server.Dockerfile }
     command: ["node", "apps/gate/dist/main.js"]
     environment:
