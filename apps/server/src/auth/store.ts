@@ -62,6 +62,21 @@ export class AuthStore {
       return { userId };
     } catch (err) { await client.query('ROLLBACK'); throw err; } finally { client.release(); }
   }
+  async ensureOwner(): Promise<{ userId: string }> {
+    await this.ensure();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext('flotilla-setup'))`);
+      const existing = await client.query(`SELECT id FROM users WHERE role='admin' AND deleted_at IS NULL ORDER BY created_at,id LIMIT 1`);
+      if (existing.rows[0]) { await client.query('COMMIT'); return { userId: existing.rows[0].id }; }
+      const userId = `usr_${randomBytes(8).toString('hex')}`;
+      await client.query('INSERT INTO users (id,email,role) VALUES ($1,$2,$3)', [userId, 'owner@localhost', 'admin']);
+      await client.query('INSERT INTO flotilla_auth_credentials (user_id,password_hash) VALUES ($1,$2)', [userId, 'local-no-password']);
+      await client.query('COMMIT');
+      return { userId };
+    } catch (err) { await client.query('ROLLBACK'); throw err; } finally { client.release(); }
+  }
   async verifyLogin(email: string, password: string): Promise<string | null> {
     await this.ensure();
     const rows = await this.pool.query('SELECT u.id,c.password_hash FROM users u JOIN flotilla_auth_credentials c ON c.user_id=u.id WHERE u.email=$1 AND u.deleted_at IS NULL', [email]);

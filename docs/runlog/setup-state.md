@@ -1,0 +1,10 @@
+# setup-state (baseline)
+
+- head SHA: `81faccc` (`flotilla/ui-polish`), branched to `flotilla/setup-smooth`. **measured**
+- Baseline command: `npm_config_workspace_concurrency=2 VITEST_MAX_THREADS=2 nice make check`. Result: server typecheck passed; 121/122 server test files passed, 451/453 tests passed (1 skipped), then the run stopped at the unrelated `src/byom/byom.test.ts` wake assertion (`expected undefined ... thread.status`). **measured** (`/tmp/flotilla-baseline-check.log` during the run; evidence copied in unit runlogs where relevant)
+- Vendor login today: Claude Code and Codex run as the official CLIs inside thread machines. `docs/TROUBLESHOOTING.md` says recovery is the vendor CLI's own login flow (`claude auth login` / `codex login`) and Flotilla never stores browser session tokens. The models catalog exposes subscription providers whose auth is `{kind:'vendor-login', command:['claude','auth','login']}` or `['codex','login']`; no in-app browser/device login flow was found in the web UI. **measured**
+- Compose today built server, gate and thread images from source and published 8080/8081 on all interfaces. **measured**
+- Web today had `#/login` but no setup screen; the API client only redirected to login on 401 and did not bootstrap CSRF from `/auth/me`. **measured**
+- Desktop today is GPUI/Rust, not Tauri; with no saved keyring/file session it opens `Route::Connect`. **measured**
+- OpenBot reference: cloned read-only to `/tmp/openbot` at depth 1. Relevant measured pattern: generated install token in `.env`, loopback-published ports, one enter link that exchanges the token for a cookie, and a refusal of single-user mode on a public address. **inferred** from `scripts/start.sh`, `docker-compose.yml`, and `desktop/src-tauri/src/install_token.rs`
+- Surprises: the repository web app is intentionally compact/minified in places; Hono's test `app.request()` does not synthesize a Host header from the URL, so loopback-host tests must set `Host` explicitly. **measured**

@@ -26,7 +26,7 @@ services:
     profiles: ["computer"]
   server:
     build: { context: ., dockerfile: deploy/server.Dockerfile }
-    ports: ["8080:8080", "8081:8081"]
+    ports: ["${FLOTILLA_BIND:-127.0.0.1}:8080:8080", "${FLOTILLA_BIND:-127.0.0.1}:8081:8081"]
     depends_on:
       postgres: { condition: service_healthy }
       thread-image: { condition: service_completed_successfully }
@@ -37,6 +37,8 @@ services:
       FLOTILLA_DOMAIN: localhost
       FLOTILLA_THREAD_IMAGE: flotilla-thread:p1-fix02
       FLOTILLA_MASTER_KEY_FILE: /run/secrets/master_key
+      FLOTILLA_LOCAL_TOKEN: ${FLOTILLA_LOCAL_TOKEN:-}
+      FLOTILLA_LOCAL: ${FLOTILLA_LOCAL:-1}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - data:/data
