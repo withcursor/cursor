@@ -51,15 +51,17 @@ function DiffPatch({patch}:{patch:string}){
  if(!patch.trim())return <div className='review-empty'>The branch has no line differences yet.</div>;
  return <pre className='diff-patch' aria-label='pull request diff'>{patch.split('\n').map((line,i)=>{
   const cls=line.startsWith('diff --git')?'file':line.startsWith('@@')?'hunk':line.startsWith('+')&&!line.startsWith('+++')?'add':line.startsWith('-')&&!line.startsWith('---')?'del':'';
-  return <span key={i} className={cls}>{line}\n</span>;
+  return <span key={i} className={cls}>{line}</span>;
  })}</pre>;
 }
 
 function ReviewPane({thread}:{thread:Thread|null}){
- const[diff,setDiff]=useState<{branch:string;base:string;patch:string}|null>(null);const[diffState,setDiffState]=useState<'idle'|'loading'|'empty'>('idle');const[pull,setPull]=useState<PullRow|null>(null);
- useEffect(()=>{setDiff(null);setPull(null);if(!thread?.branch){setDiffState('empty');return}setDiffState('loading');api(`/threads/${thread.id}/diff`).then(setDiff).catch(()=>setDiffState('empty'))},[thread?.id,thread?.branch]);
+ const[diff,setDiff]=useState<{branch:string;base:string;patch:string}|null>(null);const[diffState,setDiffState]=useState<'idle'|'loading'|'ready'|'empty'>('idle');const[pull,setPull]=useState<PullRow|null>(null);
+ useEffect(()=>{setDiff(null);setPull(null);if(!thread?.branch){setDiffState('empty');return}setDiffState('loading');api(`/threads/${thread.id}/diff`).then(x=>{setDiff(x);setDiffState('ready')}).catch(()=>setDiffState('empty'))},[thread?.id,thread?.branch]);
  useEffect(()=>{const ref=thread?.prs?.[0];if(!ref)return;api('/pulls').then((x:{items:PullRow[]})=>setPull(x.items.find(p=>p.repo===ref.repo&&p.number===ref.number)??null)).catch(()=>{})},[thread?.id,thread?.prs]);
  const ref=thread?.prs?.[0];
+ const meaningful=Boolean(ref)||Boolean(diff?.patch.trim());
+ if(diffState==='idle'||(diffState==='empty'&&!ref)||(diffState==='ready'&&!meaningful))return null;
  return <aside className='review-pane' aria-label='review workspace'>
   <div className='review-head'><div><h2>{pull?pull.title:'Review'}</h2><small>{pull?`${pull.repo}#${pull.number} · ${pull.checksState}`:thread?.branch?`${diff?.base??'base'} → ${thread.branch}`:'no review target'}</small></div>{pull&&<a className='button' href={`#/pull/${pull.repo}/${pull.number}`}>Open PR</a>}</div>
   {diffState==='loading'&&<div className='review-empty'>Loading branch diff…</div>}
@@ -72,7 +74,7 @@ function ReviewPane({thread}:{thread:Thread|null}){
 function ThreadView({id}:{id:string}){
  const[thread,setThread]=useState<Thread|null>(null);const[events,setEvents]=useState<Ev[]>([]);const[deviceRun,setDeviceRun]=useState(false);
  useEffect(()=>{
-  api(`/threads/${id}`).then(setThread);api(`/threads/${id}/messages`).then(setEvents);api(`/threads/${id}/device-run`).then(x=>setDeviceRun(Boolean(x?.deviceId))).catch(()=>setDeviceRun(false));
+  api(`/threads/${id}`).then(setThread);api(`/threads/${id}/messages`).then(setEvents);api('/device-runs').then((x:{items:{threadId:string;deviceId?:string|null}[]})=>setDeviceRun(Boolean(x.items.find(r=>r.threadId===id)?.deviceId))).catch(()=>setDeviceRun(false));
   const es=new EventSource(`/api/v1/threads/${id}/stream`);
   const add=(m:MessageEvent)=>{const e=JSON.parse(m.data);setEvents(x=>x.some(y=>y.seq===e.seq)?x:[...x,e])};
   es.onmessage=add;

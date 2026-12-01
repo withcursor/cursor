@@ -30,7 +30,7 @@ export function createReadRoute(pool = new pg.Pool({ connectionString: process.e
       const out = await exec('git', ['--git-dir', mirror, 'diff', '--no-color', `${base}...${row.branch}`, '--'], { maxBuffer: 64 * 1024 * 1024 });
       return c.json({ branch: row.branch, base, patch: out.stdout });
     } catch {
-      return c.json({ error: 'diff unavailable' }, 409);
+      return c.json({ branch: row.branch, base: row.repo.baseBranch ?? 'main', patch: '' });
     }
   });
   app.get('/threads/:id/messages', async (c) => {

@@ -80,6 +80,8 @@ button+button{margin-left:8px}
 /* App shell */
 .app{display:grid;grid-template-columns:var(--sidebar-w) minmax(0,1fr);height:100vh;min-height:640px;overflow:hidden;background:var(--c-bg)}
 .app.with-overview{grid-template-columns:var(--sidebar-w) minmax(0,1fr) var(--overview-w)}
+.app.with-overview:has(.review-pane){grid-template-columns:var(--sidebar-w) minmax(0,1fr)}
+.app.with-overview:has(.review-pane)>.overview-panel{display:none}
 .sidebar{position:relative;min-width:0;height:100vh;overflow:hidden;background:linear-gradient(180deg,var(--c-shell),var(--c-shell) 62%,#18201e);border-right:1px solid var(--c-border);display:flex;flex-direction:column}
 .sidebar-scroll{min-height:0;flex:1;overflow-y:auto;padding:12px 10px 14px;scrollbar-width:none}
 .sidebar-scroll::-webkit-scrollbar{display:none}
@@ -254,7 +256,8 @@ main.thread-page>*+*{margin-top:0}
 .thread-topbar{flex:none;margin:0;padding:0 14px;background:rgba(20,21,21,.9)}
 .thread-topbar .cost-instrument{margin-left:auto}
 .context-strip{flex:none;display:flex;align-items:center;gap:6px;min-height:34px;padding:5px 14px;border-bottom:1px solid var(--c-border);overflow:hidden}
-.thread-layout{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,42%)}
+.thread-layout{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
+.thread-layout:has(.review-pane){grid-template-columns:minmax(320px,34%) minmax(0,1fr)}
 .thread-conversation{min-width:0;min-height:0;overflow-y:auto;padding:20px 24px 112px;display:flex;flex-direction:column;gap:12px;position:relative}
 .thread-conversation .composer{position:sticky;bottom:16px;z-index:4;margin-top:auto}
 .review-pane{min-width:0;min-height:0;overflow-y:auto;border-left:1px solid var(--c-border);background:var(--bg-deep);display:flex;flex-direction:column}
@@ -344,7 +347,7 @@ main.settings-agents-page>*+*{margin-top:0}.agents-list-pane{min-width:0;overflo
 .connection-detail .row{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:0}.connection-detail .row input{width:100%;margin:0}.connection-detail .row button{justify-self:start;margin:0}
 
 /* First-run welcome */
-.empty.first-run{display:grid;grid-template-columns:minmax(280px,1fr) minmax(320px,430px);gap:34px;align-items:center;width:min(980px,calc(100% - 48px));max-width:none;min-height:calc(100vh - 90px);margin:24px auto;padding:44px;border-color:var(--c-border-faint);background:linear-gradient(135deg,rgba(255,255,255,.018),transparent),var(--black);text-align:left;justify-items:stretch;overflow:hidden}
+.empty.first-run{position:fixed;inset:0;z-index:30;display:grid;grid-template-columns:minmax(300px,1fr) minmax(340px,430px);gap:clamp(30px,6vw,90px);align-items:center;width:auto;max-width:none;min-height:100vh;margin:0;padding:clamp(28px,6vh,64px) clamp(32px,9vw,130px);border:0;border-radius:0;background:linear-gradient(135deg,rgba(255,255,255,.018),transparent),var(--black);text-align:left;justify-items:stretch;overflow:auto}
 .first-run .welcome-copy{align-self:center}.first-run .welcome-brand{display:flex;align-items:center;gap:9px;margin-bottom:72px;color:var(--c-text);font-weight:650}.first-run .brand-mark{position:relative;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;background:var(--bg-deep);border:1px solid var(--c-border-strong)}.first-run .brand-mark i{position:absolute;width:9px;height:5px;border:1.4px solid var(--c-text);border-radius:1px}.first-run .brand-mark i:nth-child(1){transform:translate(-3px,-4px)}.first-run .brand-mark i:nth-child(2){transform:translate(3px,0)}.first-run .brand-mark i:nth-child(3){transform:translate(-1px,5px)}
 .first-run h1{margin:0 0 20px;font-size:var(--fs-hero);font-weight:560;letter-spacing:-.035em;line-height:1.08;color:var(--c-text);text-align:left}.first-run p{max-width:430px;color:var(--c-faint);font-size:var(--fs-small);text-align:left}
 .welcome-actions{display:flex;gap:8px;margin-bottom:18px}.welcome-actions button+button{margin-left:0}

@@ -36,7 +36,7 @@ function Composer({value,setValue,onSend,threadId,attach=true,onUploaded}:{value
  const changed=(v:string,caret:number)=>{setValue(v);const m=mentionQuery(v,caret);if(m)void lookup(m).then(setHits);else setHits([])};
  const mention=(t:Ref)=>{const c=ta.current?.selectionStart??value.length;const head=value.slice(0,c).replace(/@[\w-]*$/,`@${t.code} `);setValue(head+value.slice(c));setHits([])};
  return <form className='composer' onSubmit={e=>{e.preventDefault();void send()}}>
-  <textarea ref={ta} aria-label='message' value={value} onChange={e=>changed(e.target.value,e.target.selectionStart)} onKeyDown={e=>{const a=keyAction(keymap,e);if(!a)return;e.preventDefault();if(a==='send')void send();else{const t=e.currentTarget,s=t.selectionStart;setValue(value.slice(0,s)+'\n'+value.slice(t.selectionEnd));requestAnimationFrame(()=>t.setSelectionRange(s+1,s+1))}}}/>
+  <textarea ref={ta} aria-label='message' placeholder='Ask for changes, @ mention threads, or / run a command' value={value} onChange={e=>changed(e.target.value,e.target.selectionStart)} onKeyDown={e=>{const a=keyAction(keymap,e);if(!a)return;e.preventDefault();if(a==='send')void send();else{const t=e.currentTarget,s=t.selectionStart;setValue(value.slice(0,s)+'\n'+value.slice(t.selectionEnd));requestAnimationFrame(()=>t.setSelectionRange(s+1,s+1))}}}/>
   {hits.map(t=><button type='button' key={t.id} onClick={()=>mention(t)}>@{t.code} {t.title}</button>)}
   {files.map(f=><small key={f.fileId}>{f.name}</small>)}
   <DictationButton insert={dictated}/>
