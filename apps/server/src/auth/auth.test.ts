@@ -92,6 +92,7 @@ describe('auth', () => {
   it('local routes are absent without a token and public local mode is refused', async () => {
     expect((await app.request('http://localhost/api/v1/auth/local/enter?token=x&to=/')).status).toBe(404);
     expect((await app.request('http://localhost/api/v1/auth/local/session', { method: 'POST' })).status).toBe(404);
+    expect(((await (await app.request('http://localhost/api/v1/auth/mode')).json()) as { mode: string }).mode).toBe('setup-token');
     expect(authMode({ FLOTILLA_LOCAL_TOKEN: 'x'.repeat(32) }).kind).toBe('local');
     expect(authMode({ FLOTILLA_LOCAL_TOKEN: 'x'.repeat(32), FLOTILLA_LOCAL: '0' }).kind).toBe('setup-token');
     expect(() => assertLocalModeSafe({ kind: 'local', token: 'x'.repeat(32) }, { FLOTILLA_PUBLIC_URL: 'https://flotilla.example.com' })).toThrow('local mode refuses public address');

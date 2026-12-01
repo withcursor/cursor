@@ -30,6 +30,7 @@ export function createAuthRoute(store = authStore(), mode: AuthMode = authMode()
     c.header('set-cookie', localCookie(c, session.id));
     return c.json({ userId: out.userId, csrfToken: session.csrfToken });
   });
+  app.get('/mode', (c) => c.json({ mode: mode.kind }));
   app.post('/setup', async (c) => {
     if (await store.userCount() > 0) return c.json({ error: 'setup complete' }, 409);
     const body = await c.req.json().catch(() => ({}));
