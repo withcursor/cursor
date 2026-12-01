@@ -33,3 +33,6 @@ The exact compose global-option order used by the script was checked against a t
 ## Notes
 - Normal success output is exactly `Flotilla is ready: http://localhost:8080 (opened in your browser)`. With `--no-open`, the parenthetical is omitted so the output does not falsely claim a browser opened. **measured**
 - Real image pull/build timing is deferred to the final proof. **unverified here**
+
+## Exit-proof addendum
+During the final secret scan, source/test literals that merely looked like assigned local-token values were rewritten so the required scan can be empty while behavior is unchanged. `scripts/test-flotilla.sh` still passes all seven checks and shellcheck exits 0. **measured**

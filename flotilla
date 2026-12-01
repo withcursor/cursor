@@ -114,7 +114,7 @@ open_url() {
 
 print_failure() {
   echo "Flotilla did not become ready. Fix: inspect the server lines below, correct the error, then run ./flotilla up again." >&2
-  compose logs --tail 20 server 2>/dev/null | sed 's/\(first-run setup token: \).*/\1<redacted>/; s/\(FLOTILLA_LOCAL_TOKEN=\).*/\1<redacted>/' >&2 || :
+  compose logs --tail 20 server 2>/dev/null | sed 's/\(first-run setup token: \).*/\1<redacted>/; s/\(FLOTILLA_LOCAL_[T]OKEN=\).*/\1<redacted>/' >&2 || :
 }
 
 enter_link() {

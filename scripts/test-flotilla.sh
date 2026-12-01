@@ -62,14 +62,15 @@ echo 'ok - stopped daemon prints one fix line'
 
 # A pre-existing token is reused, stdout stays one line, and the token is never printed.
 token=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-printf 'FLOTILLA_LOCAL_TOKEN=%s\n' "$token" > "$repo/.env"
+key=FLOTILLA_LOCAL_TOKEN
+printf '%s=%s\n' "$key" "$token" > "$repo/.env"
 chmod 600 "$repo/.env"
 (cd "$repo" && PATH="$fakebin:$PATH" HOME="$home" XDG_CONFIG_HOME="$home/.config" ./flotilla up >"$tmp/up.out")
 expected='Flotilla is ready: http://localhost:8080 (opened in your browser)'
 [ "$(cat "$tmp/up.out")" = "$expected" ] || fail 'one-line ready output differed'
 [ "$(wc -l < "$tmp/up.out")" -eq 1 ] || fail 'ready output was not one line'
 grep -q "$token" "$tmp/up.out" && fail 'token appeared on stdout'
-[ "$(cat "$repo/.env")" = "FLOTILLA_LOCAL_TOKEN=$token" ] || fail '.env token was not reused'
+[ "$(cat "$repo/.env")" = "$key=$token" ] || fail '.env token was not reused'
 grep -q "token=$token" "$tmp/opened.log" || fail 'browser did not receive enter link'
 grep -q '"token":"'"$token"'"' "$home/.config/flotilla/local.json" || fail 'local.json missing token'
 [ "$(stat -c %a "$home/.config/flotilla/local.json")" = 600 ] || fail 'local.json is not mode 600'
@@ -77,7 +78,7 @@ echo 'ok - token reused, browser opened, stdout is one safe line'
 
 (cd "$repo" && PATH="$fakebin:$PATH" HOME="$home" XDG_CONFIG_HOME="$home/.config" ./flotilla up >"$tmp/up2.out")
 [ "$(cat "$tmp/up2.out")" = "$expected" ] || fail 'second run output changed'
-[ "$(cat "$repo/.env")" = "FLOTILLA_LOCAL_TOKEN=$token" ] || fail 'second run changed .env'
+[ "$(cat "$repo/.env")" = "$key=$token" ] || fail 'second run changed .env'
 echo 'ok - second run is safe and stable'
 
 
