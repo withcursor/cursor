@@ -5,8 +5,8 @@ use flotilla_store::{
     AppState, Need, NeedKind, crew_for, micro_usd_to_usd, needs_you, thread_rows,
 };
 use flotilla_ui_kit::{
-    button, divider, input_shell, meter, needs_bar, needs_count, primary_button, register_fonts,
-    tokens,
+    button, context_chip, cost_instrument, divider, input_shell, live_bars, meter, monogram,
+    needs_bar, needs_count, primary_button, register_fonts, thread_row, tokens,
 };
 use gpui::{
     Context, Div, FocusHandle, FontWeight, Render, SharedString, Stateful, Window, WindowOptions,
@@ -204,6 +204,21 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
         .flex_col()
         .flex_none()
         .gap(px(2.0))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .h(px(38.0))
+                .px_2()
+                .child(monogram("F"))
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(tokens::TEXT_1))
+                        .child("Flotilla"),
+                ),
+        )
         .w(px(tokens::SIDEBAR_WIDTH))
         .h_full()
         .bg(rgb(tokens::BG_SIDE))
@@ -308,10 +323,7 @@ fn header(name: &'static str, used: f64, cap: f64, right: &'static str, show_spe
                         .text_color(rgb(tokens::TEXT_1))
                         .child(name),
                 )
-                .when(show_spend, |x| {
-                    x.child(faint(format!("${used:.2} of ${cap:.2} today")))
-                        .child(meter(used, cap))
-                }),
+                .when(show_spend, |x| x.child(cost_instrument(used, cap))),
         )
         .child(faint(right))
 }
@@ -516,18 +528,12 @@ pub fn transcript_screen(state: &AppState, selected_thread_id: Option<&str>) -> 
         }
     } else {
         for row in thread_rows(state).iter().take(20) {
-            body = body.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .h(px(40.0))
-                    .px_3()
-                    .rounded(px(tokens::RADIUS_CONTROL))
-                    .hover(|s| s.bg(rgb(tokens::BG_HOVER)))
-                    .child(text(row.title.clone(), tokens::TEXT_1))
-                    .child(faint(format!("{} · {}", row.status, row.id))),
-            );
+            body = body.child(thread_row(
+                row.title.clone(),
+                format!("{} · {}", row.status, row.id),
+                row.status == "running",
+                false,
+            ).child(faint(format!("{} · {}", row.status, row.id))));
         }
     }
     if state.threads.is_empty() && state.events.is_empty() {
@@ -564,8 +570,8 @@ pub fn composer(approval: bool) -> Div {
         .flex()
         .flex_col()
         .gap_1()
-        .rounded(px(tokens::RADIUS_CARD))
-        .bg(rgb(tokens::BG_PANEL))
+        .rounded(px(tokens::RADIUS_COMPOSER))
+        .bg(rgb(tokens::BG_SURFACE_1))
         .border_1()
         .border_color(rgb(tokens::LINE_STRONG))
         .p_2()
@@ -573,9 +579,17 @@ pub fn composer(approval: bool) -> Div {
         .child(
             div()
                 .flex()
+                .items_center()
                 .justify_between()
-                .child(muted("+  🔒  ⌁"))
-                .child(muted("Opus 5.5 · Med ▾  ↑")),
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(context_chip("access", "locked"))
+                        .child(live_bars()),
+                )
+                .child(context_chip("model", "Opus 5.5 · Med")),
         )
 }
 
@@ -940,7 +954,7 @@ fn context_pane(
         .flex()
         .flex_col()
         .flex_none()
-        .w(px(340.0))
+        .w(px(tokens::OVERVIEW_WIDTH))
         .h_full()
         .bg(rgb(tokens::BG_PANEL))
         .border_l_1()
