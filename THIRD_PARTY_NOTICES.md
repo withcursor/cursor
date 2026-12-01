@@ -30,3 +30,6 @@ No copied third-party code is included in this unit.
 - `playwright-core` (Apache-2.0): browser automation used by visual checks; Playwright ffmpeg helper is an unmodified external binary used only for recorded videos.
 - `qrcode` (MIT): terminal QR rendering for first-run flotilla-runner device pairing.
 - Sysbox/sysbox-runc — Apache-2.0 — optional external host container runtime for CAPY-208 nested containers. Flotilla does not bundle, link, or install it; operators install it on the Docker host.
+
+## OpenBot
+- CopilotKit OpenBot (`https://github.com/CopilotKit/OpenBot`), MIT License, copyright (c) 2026 CopilotKit. The zero-touch install-token setup pattern adapted for `./flotilla` and local sign-in follows OpenBot's MIT-licensed approach; the full license text was reviewed at `/tmp/openbot/LICENSE` and no AGPL code is included.
