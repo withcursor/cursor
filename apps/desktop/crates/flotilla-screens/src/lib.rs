@@ -1094,7 +1094,7 @@ impl ShellView {
 
     fn answer_need(&mut self, need: &Need, option_id: String, cx: &mut Context<Self>) {
         self.select_need(need);
-        let Some(client) = self.client.clone() else {
+        let Some(mut client) = self.client.clone() else {
             self.open_need(need);
             return;
         };
@@ -1198,7 +1198,7 @@ impl ShellView {
         option_id: String,
         cx: &mut Context<Self>,
     ) {
-        let Some(client) = self.client.clone() else {
+        let Some(mut client) = self.client.clone() else {
             if let Some(approval) = self.state.approvals.get_mut(&approval_id) {
                 approval.state = format!("answered:{option_id}");
             }
@@ -1231,7 +1231,7 @@ impl ShellView {
         value: f64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(client) = self.client.clone() {
+        if let Some(mut client) = self.client.clone() {
             let state_approval_id = approval_id.clone();
             let thread_id = self
                 .state
@@ -1598,7 +1598,7 @@ impl ShellView {
             cx.notify();
             return;
         }
-        if let Some(client) = self.client.clone() {
+        if let Some(mut client) = self.client.clone() {
             let route = self.model.route;
             let selected = if route == Route::Captain {
                 self.model.selected_captain_id.clone()
@@ -1959,12 +1959,29 @@ impl ShellView {
 }
 
 fn connect_startup_client(client: &mut FlotillaClient) -> Result<(), ClientError> {
-    if client.session.is_some() {
-        return Ok(());
-    }
     let Some(token) = client.local_token.clone() else {
         return Ok(());
     };
+    if client.healthz() {
+        match client.connect_local(&token) {
+            Ok(()) => {
+                if let Some(session) = &client.session {
+                    save_connection_credentials(
+                        &client.base_url,
+                        &session.cookie,
+                        &session.csrf_token,
+                        &default_session_file(),
+                    );
+                }
+                return Ok(());
+            }
+            Err(ClientError::Forbidden) => return Err(ClientError::Forbidden),
+            Err(_) => {}
+        }
+    }
+    if client.session.is_some() {
+        return Ok(());
+    }
     for _ in 0..90 {
         if client.healthz() {
             match client.connect_local(&token) {
@@ -1977,7 +1994,6 @@ fn connect_startup_client(client: &mut FlotillaClient) -> Result<(), ClientError
                             &default_session_file(),
                         );
                     }
-                    client.local_token = None;
                     return Ok(());
                 }
                 Err(ClientError::Forbidden) => return Err(ClientError::Forbidden),

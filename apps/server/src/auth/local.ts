@@ -15,7 +15,9 @@ function ipPrivate(host: string): boolean {
 }
 
 export function assertLocalModeSafe(mode: AuthMode, env: NodeJS.ProcessEnv = process.env): void {
-  if (mode.kind !== 'local' || !env.FLOTILLA_PUBLIC_URL) return;
+  if (mode.kind !== 'local') return;
+  if (env.FLOTILLA_BIND && !ipPrivate(env.FLOTILLA_BIND)) throw new Error(`local mode refuses public bind: ${env.FLOTILLA_BIND}`);
+  if (!env.FLOTILLA_PUBLIC_URL) return;
   const host = new URL(env.FLOTILLA_PUBLIC_URL).hostname;
   if (!ipPrivate(host)) throw new Error(`local mode refuses public address: ${env.FLOTILLA_PUBLIC_URL}`);
 }

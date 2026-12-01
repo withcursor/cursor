@@ -96,6 +96,24 @@ export class AuthStore {
     await this.pool.query('INSERT INTO sessions (id,user_id,csrf_token,expires_at,sign_in_method) VALUES ($1,$2,$3,$4,$5)', [session.id, userId, session.csrfToken, session.expiresAt, signInMethod]);
     return session;
   }
+  async localSession(userId: string): Promise<Session> {
+    await this.ensure();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`flotilla-local-session:${userId}`]);
+      const rows = await client.query(`SELECT id,user_id,csrf_token,expires_at FROM sessions WHERE user_id=$1 AND sign_in_method='local' AND expires_at > now() ORDER BY expires_at DESC,id DESC LIMIT 1`, [userId]);
+      const row = rows.rows[0];
+      if (row) {
+        await client.query('COMMIT');
+        return { id: row.id, userId: row.user_id, csrfToken: row.csrf_token, expiresAt: row.expires_at };
+      }
+      const session = { id: `ses_${randomBytes(16).toString('hex')}`, userId, csrfToken: randomBytes(24).toString('base64url'), expiresAt: new Date(Date.now() + 30 * 86400_000) };
+      await client.query('INSERT INTO sessions (id,user_id,csrf_token,expires_at,sign_in_method) VALUES ($1,$2,$3,$4,$5)', [session.id, userId, session.csrfToken, session.expiresAt, 'local']);
+      await client.query('COMMIT');
+      return session;
+    } catch (err) { await client.query('ROLLBACK'); throw err; } finally { client.release(); }
+  }
   async session(id: string | undefined): Promise<Session | null> {
     if (!id) return null;
     await this.ensure();
@@ -116,4 +134,7 @@ export function authStore(databaseUrl = process.env.DATABASE_URL ?? 'postgres://
 }
 export function cookieSession(cookie: string | undefined): string | undefined {
   return cookie?.split(';').map((x) => x.trim()).find((x) => x.startsWith('flotilla_session='))?.split('=')[1];
+}
+export function sessionCookie(id: string, secure: boolean): string {
+  return `flotilla_session=${id}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
 }

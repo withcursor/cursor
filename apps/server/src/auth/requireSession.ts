@@ -1,5 +1,6 @@
 import type { MiddlewareHandler } from 'hono';
 import { authStore, cookieSession } from './store.js';
+import { issueAutomaticLocalSession } from './localAuto.js';
 import { withIdempotency } from '../api-platform/http.js';
 import { apiPlatformStore } from '../api-platform/store.js';
 import { apiError, type ApiPrincipal } from '../api-platform/types.js';
@@ -16,7 +17,8 @@ export const requireSession: MiddlewareHandler = async (c, next) => {
     if (wait) return apiError(c, 'RateLimited', 'rate limit exceeded', { 'retry-after': String(wait) });
     principal = found;
   } else {
-    const session = await authStore().session(cookieSession(c.req.header('cookie')));
+    const store = authStore();
+    const session = (await store.session(cookieSession(c.req.header('cookie')))) ?? (await issueAutomaticLocalSession(c, store));
     if (!session) return apiError(c, 'Unauthorized', 'unauthorized');
     if (c.req.method !== 'GET' && c.req.header('x-flotilla-csrf') !== session.csrfToken) return apiError(c, 'Forbidden', 'forbidden');
     c.set('session', session);

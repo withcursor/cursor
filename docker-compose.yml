@@ -40,6 +40,7 @@ services:
       FLOTILLA_MASTER_KEY_FILE: /run/secrets/master_key
       FLOTILLA_LOCAL_TOKEN: ${FLOTILLA_LOCAL_TOKEN:-}
       FLOTILLA_LOCAL: ${FLOTILLA_LOCAL:-1}
+      FLOTILLA_BIND: ${FLOTILLA_BIND:-127.0.0.1}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - data:/data

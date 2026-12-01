@@ -187,8 +187,19 @@ impl FlotillaClient {
         out
     }
 
-    pub fn get_json(&self, path: &str) -> Result<serde_json::Value, ClientError> {
-        let res = raw_http(&self.base_url, "GET", path, &self.headers(&[]), None)?;
+    fn reconnect_local(&mut self) -> Result<(), ClientError> {
+        let Some(token) = self.local_token.clone() else {
+            return Err(ClientError::SessionExpired);
+        };
+        self.connect_local(&token)
+    }
+
+    pub fn get_json(&mut self, path: &str) -> Result<serde_json::Value, ClientError> {
+        let mut res = raw_http(&self.base_url, "GET", path, &self.headers(&[]), None)?;
+        if res.status == 401 && self.local_token.is_some() {
+            self.reconnect_local()?;
+            res = raw_http(&self.base_url, "GET", path, &self.headers(&[]), None)?;
+        }
         match res.status {
             401 => Err(ClientError::SessionExpired),
             403 => Err(ClientError::Forbidden),
@@ -200,17 +211,27 @@ impl FlotillaClient {
     }
 
     pub fn post_json(
-        &self,
+        &mut self,
         path: &str,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, ClientError> {
-        let res = raw_http(
+        let mut res = raw_http(
             &self.base_url,
             "POST",
             path,
             &self.headers(&[]),
             Some(&body.to_string()),
         )?;
+        if res.status == 401 && self.local_token.is_some() {
+            self.reconnect_local()?;
+            res = raw_http(
+                &self.base_url,
+                "POST",
+                path,
+                &self.headers(&[]),
+                Some(&body.to_string()),
+            )?;
+        }
         match res.status {
             401 => Err(ClientError::SessionExpired),
             403 => Err(ClientError::Forbidden),
@@ -222,35 +243,35 @@ impl FlotillaClient {
         }
     }
 
-    pub fn threads(&self) -> Result<Vec<flotilla_protocol::Thread>, ClientError> {
+    pub fn threads(&mut self) -> Result<Vec<flotilla_protocol::Thread>, ClientError> {
         serde_json::from_value(self.get_json("/api/v1/threads")?)
             .map_err(|e| ClientError::Json(e.to_string()))
     }
 
-    pub fn captains(&self) -> Result<Vec<flotilla_protocol::Captain>, ClientError> {
+    pub fn captains(&mut self) -> Result<Vec<flotilla_protocol::Captain>, ClientError> {
         let value = self.get_json("/api/v1/captains")?;
         serde_json::from_value(value.get("items").cloned().unwrap_or(value))
             .map_err(|e| ClientError::Json(e.to_string()))
     }
 
-    pub fn approvals(&self) -> Result<Vec<flotilla_protocol::Approval>, ClientError> {
+    pub fn approvals(&mut self) -> Result<Vec<flotilla_protocol::Approval>, ClientError> {
         serde_json::from_value(self.get_json("/api/v1/approvals")?)
             .map_err(|e| ClientError::Json(e.to_string()))
     }
 
-    pub fn model_picker(&self) -> Result<Vec<flotilla_protocol::ModelPickerItem>, ClientError> {
+    pub fn model_picker(&mut self) -> Result<Vec<flotilla_protocol::ModelPickerItem>, ClientError> {
         let value = self.get_json("/api/v1/models/picker")?;
         serde_json::from_value(value.get("items").cloned().unwrap_or(value))
             .map_err(|e| ClientError::Json(e.to_string()))
     }
 
-    pub fn digest(&self, captain_id: &str) -> Result<flotilla_protocol::Digest, ClientError> {
+    pub fn digest(&mut self, captain_id: &str) -> Result<flotilla_protocol::Digest, ClientError> {
         serde_json::from_value(self.get_json(&format!("/api/v1/captains/{captain_id}/digest"))?)
             .map_err(|e| ClientError::Json(e.to_string()))
     }
 
     pub fn answer_approval(
-        &self,
+        &mut self,
         approval_id: &str,
         option_id: &str,
     ) -> Result<serde_json::Value, ClientError> {
@@ -261,7 +282,7 @@ impl FlotillaClient {
     }
 
     pub fn answer_approval_with_value(
-        &self,
+        &mut self,
         approval_id: &str,
         option_id: &str,
         value: f64,
@@ -272,13 +293,13 @@ impl FlotillaClient {
         )
     }
 
-    pub fn thread(&self, thread_id: &str) -> Result<flotilla_protocol::Thread, ClientError> {
+    pub fn thread(&mut self, thread_id: &str) -> Result<flotilla_protocol::Thread, ClientError> {
         serde_json::from_value(self.get_json(&format!("/api/v1/threads/{thread_id}"))?)
             .map_err(|e| ClientError::Json(e.to_string()))
     }
 
     pub fn create_thread(
-        &self,
+        &mut self,
         title: &str,
         prompt: &str,
         engine: Option<&flotilla_protocol::ModelPickerItem>,
@@ -303,7 +324,7 @@ impl FlotillaClient {
     }
 
     pub fn message_thread(
-        &self,
+        &mut self,
         thread_id: &str,
         text: &str,
         mode: &str,
@@ -315,7 +336,7 @@ impl FlotillaClient {
         Ok(())
     }
 
-    pub fn interrupt_thread(&self, thread_id: &str) -> Result<(), ClientError> {
+    pub fn interrupt_thread(&mut self, thread_id: &str) -> Result<(), ClientError> {
         self.post_json(
             &format!("/api/v1/threads/{thread_id}/interrupt"),
             &serde_json::json!({}),
@@ -323,7 +344,7 @@ impl FlotillaClient {
         Ok(())
     }
 
-    pub fn stop_thread(&self, thread_id: &str) -> Result<(), ClientError> {
+    pub fn stop_thread(&mut self, thread_id: &str) -> Result<(), ClientError> {
         self.post_json(
             &format!("/api/v1/threads/{thread_id}/stop"),
             &serde_json::json!({}),
@@ -332,7 +353,7 @@ impl FlotillaClient {
     }
 
     pub fn raise_budget_by_message(
-        &self,
+        &mut self,
         thread_id: &str,
         max_usd: f64,
     ) -> Result<(), ClientError> {
@@ -537,6 +558,22 @@ mod tests {
         assert_eq!(client.approvals().unwrap()[0].id, "apr_1");
         assert_eq!(client.digest("cap_1").unwrap().captain_id, "cap_1");
     }
+    #[test]
+    fn expired_session_reconnects_local_and_retries_request() {
+        let script = flotilla_fake::FakeScript::default();
+        let server = flotilla_fake::FakeServer::start(script.clone()).unwrap();
+        let mut client = FlotillaClient::new(server.url.clone());
+        client.session = Some(Session {
+            user_id: "u".into(),
+            cookie: "flotilla_session=expired".into(),
+            csrf_token: "expired".into(),
+        });
+        client.local_token = Some("local-test-token".into());
+        assert_eq!(client.threads().unwrap()[0].id, "thr_1");
+        assert_eq!(client.session.as_ref().unwrap().cookie, script.cookie);
+        assert_eq!(client.session.as_ref().unwrap().csrf_token, script.csrf);
+    }
+
     #[test]
     fn answer_approval_posts_inline_action() {
         let server =

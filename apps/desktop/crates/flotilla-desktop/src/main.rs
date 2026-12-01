@@ -152,10 +152,16 @@ fn startup_state_and_route_with(
             None,
         );
     }
+    let local = read_local_install(local_file);
     if let Some(connection) = flotilla_screens::logic::load_connection_credentials(session_file)
         && let Some(server) = connection.server_url
     {
         let mut client = flotilla_client::FlotillaClient::new(server);
+        if let Some(local) = &local
+            && local.server_url.trim_end_matches('/') == client.base_url.trim_end_matches('/')
+        {
+            client.local_token = Some(local.token.clone());
+        }
         client.session = Some(flotilla_client::Session {
             user_id: String::new(),
             cookie: connection.cookie,
@@ -167,10 +173,11 @@ fn startup_state_and_route_with(
             Some(client),
         );
     }
-    let Some(local) = read_local_install(local_file) else {
+    let Some(local) = local else {
         return (AppState::default(), flotilla_screens::Route::Connect, None);
     };
     let mut client = flotilla_client::FlotillaClient::new(local.server_url.clone());
+    client.local_token = Some(local.token.clone());
     if client.healthz() && client.connect_local(&local.token).is_ok() {
         if let Some(session) = &client.session {
             flotilla_screens::logic::save_connection_credentials(

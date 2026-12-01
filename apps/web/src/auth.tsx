@@ -36,8 +36,8 @@ export function Setup({initialToken}:{initialToken?:string}){
   }catch(e){setError(e instanceof Error?e.message:String(e))}
  }}><h1>Set up Flotilla</h1><p className='muted'>Create the owner account for this server.</p>{error&&<p role='alert'>{error}</p>}<input aria-label='email' type='email' autoComplete='username' placeholder='Email' value={email} onChange={e=>setEmail(e.target.value)}/><input aria-label='password' type='password' autoComplete='new-password' placeholder='Password' value={password} onChange={e=>setPassword(e.target.value)}/><input aria-label='setup token' type='password' autoComplete='one-time-code' placeholder='Setup token' value={token} onChange={e=>setToken(e.target.value)}/><button>Create owner account</button></form></main>;
 }
-export function useAuthMode():AuthMode{
- const[mode,setMode]=useState<AuthMode>('setup-token');
+export function useAuthMode():AuthMode|null{
+ const[mode,setMode]=useState<AuthMode|null>(null);
  useEffect(()=>{let live=true;void fetchAuthMode().then(x=>{if(live)setMode(x)});return()=>{live=false}},[]);
  return mode;
 }

@@ -84,6 +84,28 @@ impl FakeServer {
                                     "",
                                 );
                             }
+                        } else if first.starts_with("POST /api/v1/auth/local/session") {
+                            if req.contains("x-flotilla-local-token:") {
+                                let body = format!(
+                                    r#"{{"userId":"usr_fake","csrfToken":"{}"}}"#,
+                                    script.csrf
+                                );
+                                response(
+                                    &mut stream,
+                                    "200 OK",
+                                    "application/json",
+                                    &body,
+                                    &format!("set-cookie: {}; Path=/; HttpOnly\r\n", script.cookie),
+                                );
+                            } else {
+                                response(
+                                    &mut stream,
+                                    "403 Forbidden",
+                                    "application/json",
+                                    r#"{"error":"forbidden"}"#,
+                                    "",
+                                );
+                            }
                         } else if !req.contains(&script.cookie) {
                             response(
                                 &mut stream,
