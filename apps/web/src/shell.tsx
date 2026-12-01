@@ -10,8 +10,8 @@ type Approval={id:string;threadId:string;kind:string;question:string};
 type Pull={repo:string;number:number;title:string;state:string;threadId?:string|null;contextThreadIds?:string[]};
 
 const primary:NavLink[]=[{path:'/threads',label:'Threads'},{path:'/needs-you',label:'Needs you'},{path:'/inbox',label:'Inbox'},{path:'/captains',label:'Captains'},{path:'/pulls',label:'Pull requests'},{path:'/issues',label:'Issues'}];
-const workspace=['/projects','/environments','/automations','/skills','/rules','/mcp','/connections','/models','/drive','/previews'];
-const settings:NavLink[]=[{path:'/settings/compute',label:'Compute'},{path:'/settings/security',label:'Security'},{path:'/settings/devices',label:'Devices'},{path:'/settings/cloud-credentials',label:'Cloud credentials'},{path:'/settings/notifications',label:'Notifications'},{path:'/settings/shortcuts',label:'Shortcuts'},{path:'/usage',label:'Usage'}];
+const workspace=['/projects','/environments','/automations','/skills','/rules','/mcp','/models','/drive','/previews'];
+const settings:NavLink[]=[{path:'/connections',label:'Agents'},{path:'/settings/compute',label:'Compute'},{path:'/settings/security',label:'Security'},{path:'/settings/devices',label:'Devices'},{path:'/settings/cloud-credentials',label:'Cloud credentials'},{path:'/settings/notifications',label:'Notifications'},{path:'/settings/shortcuts',label:'Shortcuts'},{path:'/usage',label:'Usage'}];
 const grouped=new Set(['/new',...primary.map(x=>x.path),...workspace,...settings.map(x=>x.path)]);
 
 export function navGroups(features:NavFeature[]){

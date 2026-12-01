@@ -25,14 +25,24 @@ export function FirstRunEmpty({ connections, onCheck }: { connections: FirstRunC
     const thread = await api('/threads', { method: 'POST', body: JSON.stringify({ title: 'Demo agent', prompt: 'Show me what you can do.', engine: { adapter: 'fake' } }) });
     location.hash = `#/threads/${thread.id}`;
   };
-  return <section className="empty first-run">
-    <div><h2>Connect an agent</h2><p>Sign in with the vendor's official CLI, then check again.</p></div>
-    <div className="first-run-agents">
-      {agents.map((a) => <div className="first-run-agent" key={a.name}>
-        <strong>{a.name}</strong><code>{a.command}</code>
-        <button onClick={() => void check(a.provider)}>Check again</button>
-      </div>)}
+  const scrollToAgents=()=>document.getElementById('connect-agent-options')?.scrollIntoView({block:'center'});
+  return <section className="empty first-run crt">
+    <div className="welcome-copy">
+      <div className="brand welcome-brand"><span className="brand-mark" aria-hidden="true"><i/><i/><i/></span><span>Flotilla</span></div>
+      <h1>your fleet, on station.</h1>
+      <div className="welcome-actions"><button className="primary" onClick={scrollToAgents}>Connect an agent</button><button onClick={() => void demo()}>Or try the demo agent</button></div>
+      <p>Local first-run setup. Vendor credentials stay with the vendor session or sealed server storage.</p>
     </div>
-    <button className="link" onClick={() => void demo()}>Or try the demo agent</button>
+    <div className="welcome-panel" id="connect-agent-options">
+      <div className="welcome-step"><b>01</b><div><h2>Connect an agent</h2><p>Claude Code, Codex, or another installed adapter.</p></div></div>
+      <div className="first-run-agents">
+        {agents.map((a) => <div className="first-run-agent" key={a.name}>
+          <strong>{a.name}</strong><code>{a.command}</code>
+          <button onClick={() => void check(a.provider)}>Check again</button>
+        </div>)}
+      </div>
+      <div className="welcome-step"><b>02</b><div><h2>Choose a project</h2><p>The thread composer uses the projects already configured on this server.</p></div></div>
+      <div className="welcome-step"><b>03</b><div><h2>Launch with a hard cap</h2><p>Start small, watch the cost instrument, and raise only when asked.</p></div></div>
+    </div>
   </section>;
 }
