@@ -8,9 +8,9 @@
 .events article section>button,.events article>button{height:26px;padding:0 8px;font-size:var(--fs-label);background:transparent;border-color:transparent;color:var(--c-faint)}
 .events article section>button:hover,.events article>button:hover{background:var(--c-hover);color:var(--c-text)}
 .palette{position:fixed;top:15vh;left:0;right:0;margin:auto;width:min(560px,calc(100vw - 32px));background:var(--c-raised);border:1px solid var(--c-border-strong);color:var(--c-text);box-shadow:0 24px 64px rgba(0,0,0,.5);padding:8px;gap:2px;z-index:20}.palette input{width:100%;border:0;background:transparent;font-size:var(--fs-ui);min-height:40px}.palette input:focus-visible{box-shadow:none}.palette button{justify-content:flex-start;margin:0;background:transparent;border-color:transparent;color:var(--c-muted)}.palette button:hover{background:var(--c-hover);color:var(--c-text)}
-.composer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--c-card);border:1px solid var(--c-border);border-radius:var(--r-card);padding:10px;transition:border-color .12s}
+.composer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--surface-float);border:1px solid var(--c-border-strong);border-radius:var(--r-composer);padding:10px;transition:border-color .12s;box-shadow:var(--shadow-float),inset 0 1px 0 rgba(255,255,255,.035)}
 .composer:focus-within{border-color:var(--c-border-strong)}
-.composer>textarea{flex:1 1 100%;border:0;background:transparent;min-height:72px;padding:4px 6px;font-size:var(--fs-ui)}
+.composer>textarea{flex:1 1 100%;border:0;background:transparent;min-height:58px;max-height:150px;padding:5px 7px;font-size:var(--fs-ui)}
 .composer>textarea:focus-visible{box-shadow:none}
 .composer button,.composer select{height:30px;min-height:30px;margin:0;font-size:var(--fs-label)}
 .composer>input[type=file]{min-height:30px;border-color:transparent;background:transparent;max-width:240px}
