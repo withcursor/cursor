@@ -133,6 +133,15 @@ a.row:hover,button.row:hover{background:var(--c-hover);color:var(--c-text)}
 .row .meta>*+*:not(:empty)::before{content:'·';margin-right:6px;color:var(--c-faint)}
 .muted{color:var(--c-muted)}
 .empty{border:1px solid var(--c-border);border-radius:var(--r-card);padding:48px 24px;display:grid;justify-items:center;gap:16px;text-align:center;color:var(--c-muted)}
+.first-run{max-width:680px;margin:32px auto;text-align:left;justify-items:stretch;padding:32px}
+.first-run h2{font-size:var(--fs-title);text-align:center}
+.first-run p{text-align:center}
+.first-run-agents{border-top:1px solid var(--c-border);border-bottom:1px solid var(--c-border)}
+.first-run-agent{display:flex;align-items:center;gap:16px;min-height:56px}
+.first-run-agent+.first-run-agent{border-top:1px solid var(--c-border)}
+.first-run-agent strong{color:var(--c-text);min-width:110px}
+.first-run-agent code{flex:1;color:var(--c-muted)}
+button.link{border:0;background:none;color:var(--c-text);text-decoration:underline;text-underline-offset:4px;justify-self:center}
 .toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .toolbar button+button,.composer button+button,nav button+button{margin-left:0}
 details{color:var(--c-muted)}
