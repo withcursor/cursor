@@ -89,6 +89,10 @@ wait_healthy() {
   return 1
 }
 
+progress() {
+  if [ "${FLOTILLA_DESKTOP_PROGRESS:-0}" = 1 ]; then printf 'progress:%s\n' "$1"; fi
+}
+
 json_escape() {
   printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
 }
@@ -142,15 +146,20 @@ case $cmd in
     ;;
   up)
     need_docker
+    progress docker-ok
     ensure_env
+    progress server-healthy
     if [ "$PUBLIC" -eq 1 ]; then
       FLOTILLA_BIND=0.0.0.0
       FLOTILLA_LOCAL=0
       export FLOTILLA_BIND FLOTILLA_LOCAL
     fi
     pull_log=$(mktemp)
+    progress images-pulling
     COMPOSE_PROGRESS=quiet compose pull --ignore-pull-failures --quiet >"$pull_log" 2>&1 || :
+    progress images-ready
     up_log=$(mktemp)
+    progress compose-starting
     if ! COMPOSE_PROGRESS=quiet compose up -d --wait >"$up_log" 2>&1; then
       cat "$up_log" >&2
       rm -f "$pull_log" "$up_log"
@@ -158,6 +167,8 @@ case $cmd in
       exit 1
     fi
     rm -f "$pull_log" "$up_log"
+    progress compose-up
+    progress server-waiting
     if ! wait_healthy; then
       print_failure
       exit 1

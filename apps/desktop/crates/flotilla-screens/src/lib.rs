@@ -15,14 +15,16 @@ use gpui::{
 
 use logic::{
     Notifier, PaletteCommand, approval_actions, default_session_file, insecure_remote_http,
-    load_connection_credentials, palette_match, parse_composer, save_connection_credentials,
-    window_title,
+    docker_problem, load_connection_credentials, local_install_file, palette_match,
+    parse_composer, read_local_install, save_connection_credentials, spawn_local_stack,
+    startup_log_file, window_title,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
     Connect,
     Starting,
+    DockerMissing,
     SessionExpired,
     Inbox,
     Captain,
@@ -46,7 +48,7 @@ fn signin_route(route: Route) -> bool {
 fn inactive_route(route: Route) -> bool {
     matches!(
         route,
-        Route::Connect | Route::SessionExpired | Route::Starting
+        Route::Connect | Route::SessionExpired | Route::Starting | Route::DockerMissing
     )
 }
 
@@ -736,19 +738,168 @@ pub fn connect_screen(expired: bool) -> Div {
         .child(primary_button(if expired { "Sign in" } else { "Connect" }))
 }
 
-pub fn starting_screen() -> Div {
-    div()
+fn startup_phase(frame: u32) -> String {
+    let file = startup_log_file(&default_session_file());
+    if let Ok(log) = std::fs::read_to_string(file)
+        && let Some(step) = log
+            .lines()
+            .rev()
+            .find_map(|line| line.strip_prefix("progress:"))
+    {
+        return match step {
+            "docker-ok" => "docker checked",
+            "images-pulling" => "pulling the fleet images",
+            "images-ready" => "fleet images ready",
+            "compose-starting" => "starting docker compose",
+            "compose-up" => "containers are up",
+            "server-waiting" => "waiting for the server to answer",
+            "server-healthy" => "server healthy · signing in",
+            _ => "starting the local stack",
+        }
+        .into();
+    }
+    match frame / 13 {
+        0 => "checking the local service".into(),
+        1..=2 => "starting docker compose".into(),
+        _ => "waiting for the server to answer".into(),
+    }
+}
+
+fn startup_log_tail() -> String {
+    let file = startup_log_file(&default_session_file());
+    let Ok(log) = std::fs::read_to_string(file) else {
+        return "no startup log yet".into();
+    };
+    let rows: Vec<&str> = log.lines().rev().take(10).collect();
+    let text = rows
+        .into_iter()
+        .rev()
+        .collect::<Vec<_>>()
+        .join("\n")
+        .replace("FLOTILLA_LOCAL_TOKEN=", "FLOTILLA_LOCAL_TOKEN=<redacted-was->");
+    if text.trim().is_empty() {
+        "no startup log yet".into()
+    } else {
+        text
+    }
+}
+
+pub fn starting_screen(frame: u32, show_logs: bool, cx: &mut Context<ShellView>) -> Div {
+    let phase = ((frame % 24) as f32 / 24.0) * std::f32::consts::TAU;
+    let opacity = 0.42 + (phase.sin() + 1.0) * 0.29;
+    let mut body = div()
         .flex()
         .flex_col()
         .items_center()
         .justify_center()
-        .gap_3()
         .size_full()
-        .child(brand_mark(72.0))
-        .child(hero("starting the fleet…"))
-        .child(muted(
-            "The app will open your inbox when the server answers.",
-        ))
+        .gap_0()
+        .child(brand_mark(72.0).opacity(opacity))
+        .child(div().h(px(28.0)))
+        .child(hero("starting cursor…"))
+        .child(div().h(px(48.0)))
+        .child(faint("the app will open your inbox when the server answers."))
+        .child(div().h(px(10.0)))
+        .child(
+            div()
+                .text_size(px(tokens::TEXT_SMALL))
+                .text_color(rgb(tokens::TEXT_3))
+                .child(startup_phase(frame)),
+        );
+    if frame > 125 {
+        body = body.child(div().h(px(24.0))).child(
+            div()
+                .flex()
+                .gap_2()
+                .child(
+                    button("view logs")
+                        .id("startup-view-logs")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.show_startup_logs = true;
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    button("connect to another server")
+                        .id("startup-connect-other")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.model.route = Route::Connect;
+                            cx.notify();
+                        })),
+                ),
+        );
+    }
+    if show_logs {
+        body = body.child(div().h(px(18.0))).child(
+            card()
+                .w(px(560.0))
+                .max_h(px(190.0))
+                .overflow_hidden()
+                .child(
+                    div()
+                        .font_family(tokens::MONO_FONT)
+                        .text_size(px(tokens::TEXT_SMALL))
+                        .text_color(rgb(tokens::TEXT_2))
+                        .child(startup_log_tail()),
+                ),
+        );
+    }
+    body
+}
+
+pub fn docker_missing_screen(cx: &mut Context<ShellView>) -> Div {
+    let problem = docker_problem().unwrap_or("Docker isn't available");
+    div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size_full()
+        .child(
+            card()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .w(px(440.0))
+                .p_6()
+                .child(brand_mark(40.0))
+                .child(title("Docker is needed"))
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(tokens::TEXT_1))
+                        .child(format!("✕ {}", problem.to_ascii_lowercase())),
+                )
+                .child(muted(match problem {
+                    "Docker isn't installed" => {
+                        "Install Docker with Compose v2, then retry. Cursor starts its local stack itself after that."
+                    }
+                    "Docker Compose v2 isn't installed" => {
+                        "Install the Docker Compose v2 plugin, then retry."
+                    }
+                    _ => "Start the Docker daemon, then retry. Cursor will finish the local setup itself.",
+                }))
+                .child(div().h(px(4.0)))
+                .child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(
+                            primary_button("retry")
+                                .id("docker-retry")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.retry_local_stack(cx);
+                                })),
+                        )
+                        .child(
+                            button("connect to another server")
+                                .id("docker-connect-other")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.model.route = Route::Connect;
+                                    cx.notify();
+                                })),
+                        ),
+                ),
+        )
 }
 
 pub fn settings_screen() -> Div {
@@ -1023,6 +1174,9 @@ pub struct ShellView {
     context_visible: bool,
     last_needs_count: usize,
     notifier: Notifier,
+    startup_frame: u32,
+    startup_animation_started: bool,
+    show_startup_logs: bool,
     server_focus: FocusHandle,
     email_focus: FocusHandle,
     password_focus: FocusHandle,
@@ -1063,6 +1217,9 @@ impl ShellView {
             context_visible: true,
             last_needs_count: 0,
             notifier: Notifier::default(),
+            startup_frame: 0,
+            startup_animation_started: false,
+            show_startup_logs: false,
             server_focus: cx.focus_handle(),
             email_focus: cx.focus_handle(),
             password_focus: cx.focus_handle(),
@@ -1117,6 +1274,31 @@ impl ShellView {
             });
         })
         .detach();
+    }
+
+    fn retry_local_stack(&mut self, cx: &mut Context<Self>) {
+        if docker_problem().is_some() {
+            cx.notify();
+            return;
+        }
+        let session_file = default_session_file();
+        let Some(local) = read_local_install(&local_install_file(&session_file)) else {
+            self.model.route = Route::Connect;
+            self.connect_error = Some("run `./cursor up` once to create the local install".into());
+            cx.notify();
+            return;
+        };
+        if spawn_local_stack(&local, &startup_log_file(&session_file)) {
+            let mut client = FlotillaClient::new(local.server_url);
+            client.local_token = Some(local.token);
+            self.client = None;
+            self.startup_client = Some(client);
+            self.model.route = Route::Starting;
+            self.startup_frame = 0;
+            self.startup_animation_started = false;
+            self.show_startup_logs = false;
+        }
+        cx.notify();
     }
 
     fn inbox_key(&mut self, command: &str, cx: &mut Context<Self>) -> bool {
@@ -2071,9 +2253,31 @@ impl Render for ShellView {
             let focus = self.server_focus.clone();
             window.focus(&focus, cx);
         }
+        if self.model.route == Route::Starting && !self.startup_animation_started {
+            self.startup_animation_started = true;
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(160))
+                        .await;
+                    let keep = this
+                        .update(cx, |this, cx| {
+                            this.startup_frame = this.startup_frame.wrapping_add(1);
+                            cx.notify();
+                            this.model.route == Route::Starting
+                        })
+                        .unwrap_or(false);
+                    if !keep {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
         let content = match self.model.route {
             Route::Connect => self.connect_view(false, cx),
-            Route::Starting => starting_screen(),
+            Route::Starting => starting_screen(self.startup_frame, self.show_startup_logs, cx),
+            Route::DockerMissing => docker_missing_screen(cx),
             Route::SessionExpired => self.connect_view(true, cx),
             Route::Inbox => inbox_screen(&self.state, self.model.focus, cx),
             Route::Captain => self.thread_workspace_view(cx),
@@ -2160,20 +2364,18 @@ impl Render for ShellView {
             .font_family(tokens::UI_FONT)
             .text_size(px(tokens::TEXT_UI))
             .text_color(rgb(tokens::TEXT_1))
-            .child(sidebar(&self.state, self.model.route, cx))
+            .when(!inactive_route(self.model.route), |x| {
+                x.child(sidebar(&self.state, self.model.route, cx))
+            })
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .child(header(
-                        "Cursor",
-                        12.40,
-                        40.0,
-                        "⌘K",
-                        !inactive_route(self.model.route),
-                    ))
+                    .when(!inactive_route(self.model.route), |x| {
+                        x.child(header("Cursor", 12.40, 40.0, "⌘K", true))
+                    })
                     .child(content),
             )
     }

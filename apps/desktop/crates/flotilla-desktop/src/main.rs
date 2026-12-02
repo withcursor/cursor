@@ -1,6 +1,5 @@
 use flotilla_store::AppState;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::path::Path;
 use std::time::Instant;
 
 fn fake_state() -> AppState {
@@ -91,6 +90,7 @@ fn bench() {
 fn route_from_env() -> Option<flotilla_screens::Route> {
     match std::env::var("FLOTILLA_ROUTE").ok().as_deref() {
         Some("connect") => Some(flotilla_screens::Route::Connect),
+        Some("docker") | Some("docker-missing") => Some(flotilla_screens::Route::DockerMissing),
         Some("inbox") | Some("needs") => Some(flotilla_screens::Route::Inbox),
         Some("expired") | Some("session-expired") => Some(flotilla_screens::Route::SessionExpired),
         Some("captain") => Some(flotilla_screens::Route::Captain),
@@ -109,24 +109,6 @@ fn route_from_env() -> Option<flotilla_screens::Route> {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct LocalInstall {
-    server_url: String,
-    token: String,
-    home: String,
-}
-
-fn read_local_install(path: &Path) -> Option<LocalInstall> {
-    let value: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
-    let out = LocalInstall {
-        server_url: value["serverUrl"].as_str()?.into(),
-        token: value["token"].as_str()?.into(),
-        home: value["home"].as_str().unwrap_or_default().into(),
-    };
-    (!out.server_url.is_empty() && !out.token.is_empty()).then_some(out)
-}
-
 type Startup = (
     AppState,
     flotilla_screens::Route,
@@ -140,7 +122,9 @@ fn startup_state_and_route_with(
     if let Some(route) = route_from_env() {
         let empty_shell = matches!(
             route,
-            flotilla_screens::Route::Connect | flotilla_screens::Route::SessionExpired
+            flotilla_screens::Route::Connect
+                | flotilla_screens::Route::SessionExpired
+                | flotilla_screens::Route::DockerMissing
         );
         return (
             if empty_shell {
@@ -152,7 +136,7 @@ fn startup_state_and_route_with(
             None,
         );
     }
-    let local = read_local_install(local_file);
+    let local = flotilla_screens::logic::read_local_install(local_file);
     if let Some(connection) = flotilla_screens::logic::load_connection_credentials(session_file)
         && let Some(server) = connection.server_url
     {
@@ -193,18 +177,17 @@ fn startup_state_and_route_with(
             Some(client),
         );
     }
-    let script = Path::new(&local.home).join("flotilla");
-    if !local.home.is_empty()
-        && script.is_file()
-        && Command::new(script)
-            .arg("up")
-            .arg("--no-open")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .is_ok()
-    {
+    if flotilla_screens::logic::docker_problem().is_some() {
+        return (
+            AppState::default(),
+            flotilla_screens::Route::DockerMissing,
+            None,
+        );
+    }
+    if flotilla_screens::logic::spawn_local_stack(
+        &local,
+        &flotilla_screens::logic::startup_log_file(session_file),
+    ) {
         client.local_token = Some(local.token);
         return (
             AppState::default(),
@@ -243,8 +226,11 @@ mod tests {
     use super::*;
     use flotilla_screens::logic::SessionFile;
     use std::io::{Read, Write};
+    use std::path::PathBuf;
     use std::net::TcpListener;
     use std::sync::{Arc, Mutex};
+
+    static DOCKER_ENV_LOCK: Mutex<()> = Mutex::new(());
 
     struct TempDir(PathBuf);
     impl TempDir {
@@ -372,11 +358,13 @@ mod tests {
 
     #[test]
     fn down_server_with_home_starts_flotilla_and_shows_starting() {
+        let _docker_guard = DOCKER_ENV_LOCK.lock().unwrap();
         file_only_keyring();
+        unsafe { std::env::set_var("FLOTILLA_DOCKER_CHECK_SKIP", "1") };
         let temp = TempDir::new();
         let (session_file, local_file) = files(&temp);
         let record = temp.0.join("spawned.args");
-        let script = temp.0.join("flotilla");
+        let script = temp.0.join("cursor");
         std::fs::write(
             &script,
             format!(
@@ -411,6 +399,45 @@ mod tests {
             std::fs::read_to_string(record).unwrap().trim(),
             "up --no-open"
         );
+    }
+
+    #[test]
+    fn unreachable_docker_shows_docker_help_before_launching() {
+        let _docker_guard = DOCKER_ENV_LOCK.lock().unwrap();
+        file_only_keyring();
+        unsafe {
+            std::env::remove_var("FLOTILLA_DOCKER_CHECK_SKIP");
+            std::env::set_var(
+                "FLOTILLA_DOCKER_HOST",
+                "unix:///tmp/cursor-definitely-missing-docker.sock",
+            );
+        }
+        let temp = TempDir::new();
+        let (session_file, local_file) = files(&temp);
+        let script = temp.0.join("cursor");
+        std::fs::write(&script, "#!/bin/sh
+exit 0
+").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        std::fs::write(
+            &local_file,
+            format!(
+                "{{\"serverUrl\":\"http://127.0.0.1:9\",\"token\":\"token-test\",\"home\":\"{}\"}}",
+                temp.0.display()
+            ),
+        )
+        .unwrap();
+        let (_, route, client) = startup_state_and_route_with(&session_file, &local_file);
+        assert_eq!(route, flotilla_screens::Route::DockerMissing);
+        assert!(client.is_none());
+        unsafe {
+            std::env::remove_var("FLOTILLA_DOCKER_HOST");
+            std::env::set_var("FLOTILLA_DOCKER_CHECK_SKIP", "1");
+        }
     }
 
     #[test]
