@@ -32,7 +32,7 @@ function Detail({c,onChange}:{c:Connection|undefined;onChange:()=>void}){
  const needs=c.status&&c.status!=='connected';
  const saveBase=(baseUrl:string|null)=>void api(`/connections/${c.id}`,{method:'PATCH',body:JSON.stringify({baseUrl})}).then(onChange).catch(e=>setError(e instanceof Error?e.message:String(e)));
  return <aside className={`connection-detail${needs?' needs-attention':''}`} aria-label='connection detail'>
-  <header><Monogram name={c.adapter??c.label} large/><div><h2>{c.label}</h2><small>{c.adapter??'agent'} · {c.provider??'provider'}</small></div><b>{c.status??'unknown'}</b></header>
+  <header><Monogram name={c.adapter??c.label} large/><div><h2>{c.label}</h2><small>{c.adapter??'agent'} · {c.provider==='flotilla-free'?'built in':c.provider??'provider'}</small></div><b>{c.status??'unknown'}</b></header>
   {error&&<p role='alert'>{error}</p>}
   <section><h3>Connection</h3><dl><dt>auth method</dt><dd>{c.kind??'unknown'}</dd><dt>credential storage</dt><dd>{c.hasKey?'sealed server credential':'vendor session or none'}</dd><dt>scope</dt><dd>{c.scope??'user'}</dd><dt>last checked</dt><dd>{c.checkedAt?new Date(c.checkedAt).toLocaleString():'not checked'}</dd></dl>{c.loginCommand&&<><h3>Vendor sign-in</h3><code>{c.loginCommand.join(' ')}</code></>}</section>
   <section><h3>Model access</h3>{c.models?.length?<div className='model-access'>{c.models.map(m=><span key={m}>{m}</span>)}</div>:<p>No models exposed.</p>}</section>
