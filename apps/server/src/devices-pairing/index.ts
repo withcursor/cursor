@@ -132,7 +132,7 @@ export class DevicesPairingStore {
     return toDevice(r);
   }
   machinePicker(ownerId: string): Promise<{ items: unknown[] }> {
-    return this.list(ownerId).then((devices) => ({ items: [{ kind: 'cloud', id: 'cloud', label: 'Flotilla cloud' }, ...devices.filter((d) => d.trust === 'trusted').map((d) => ({ kind: 'device', id: d.id, label: d.name, platform: d.platform, status: d.status, machineMetering: d.machineMetering, workspacePolicy: d.workspacePolicy }))] }));
+    return this.list(ownerId).then((devices) => ({ items: [{ kind: 'cloud', id: 'cloud', label: 'Cursor cloud' }, ...devices.filter((d) => d.trust === 'trusted').map((d) => ({ kind: 'device', id: d.id, label: d.name, platform: d.platform, status: d.status, machineMetering: d.machineMetering, workspacePolicy: d.workspacePolicy }))] }));
   }
   async close(): Promise<void> { await this.pool.end(); }
 }

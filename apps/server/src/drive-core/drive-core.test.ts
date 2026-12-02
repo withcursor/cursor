@@ -31,7 +31,7 @@ async function thread(ownerId: string, extra: { projectId?: string; role?: strin
   return (await pool.query(`INSERT INTO threads (id,code,project_id,role,owner_id,title,status,engine,budget,spent) VALUES ($1,$1,$2,$3,$4,'t','idle','{}','{}','{}') RETURNING *`, [id, extra.projectId ?? null, extra.role ?? 'thread', ownerId])).rows[0];
 }
 const project = async (name: string, ownerId: string) => (await pool.query(`INSERT INTO projects (id,owner_id,name,repo,trust,budget) VALUES ($1,$2,$1,'{}','untrusted','{}') RETURNING id`, [`prj_${name}`, ownerId])).rows[0].id as string;
-const listDirs = (b: Buffer) => { const out: string[] = []; for (let o = 0; o + 512 <= b.length; o += 512) { const h = b.subarray(o, o + 512); if (h[156] === 0x35) { out.push(h.subarray(0, 100).toString().replace(/\0.*$/s, '')); expect(h.subarray(100, 107).toString()).toBe('0000755'); expect(h.subarray(108, 115).toString()).toBe('0001000'); } } return out; };
+const listDirs = (b: Buffer) => { const out: string[] = []; for (let o = 0; o + 512 <= b.length; o += 512) { const h = b.subarray(o, o + 512); if (h[156] === 0x35) { out.push(h.subarray(0, 100).toString().replace(/\0.*$/s, '')); expect(h.subarray(100, 107).toString()).toBe('0000755'); expect(h.subarray(108, 115).toString()).toBe('0001750'); } } return out; };
 const fakeDriver = () => { const copied: Buffer[] = []; return { copied, out: tar([]), fail: false, async copyIn(_id: string, at: string, t: Buffer) { if (this.fail) throw new Error('no space left on device'); expect(at).toBe('/run'); copied.push(t); }, async copyOut(_id?: string, _p?: string, _max?: number): Promise<Buffer> { return this.out; } }; };
 
 beforeAll(async () => {

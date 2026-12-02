@@ -46,7 +46,7 @@ it('CAPY-228/229/230/231: pairing trust, machine picker metadata, workspace poli
   expect((await call('/api/v1/device-pairing/heartbeat', { method: 'POST', token: claimed.body.token, json: { status: 'online' } })).body.status).toBe('online');
 
   const picker = await call('/api/v1/devices/machine-picker');
-  expect(picker.body.items).toEqual(expect.arrayContaining([{ kind: 'cloud', id: 'cloud', label: 'Flotilla cloud' }, expect.objectContaining({ kind: 'device', id: claimed.body.device.id, machineMetering: 'none', workspacePolicy: { kind: 'new-worktree' } })]));
+  expect(picker.body.items).toEqual(expect.arrayContaining([{ kind: 'cloud', id: 'cloud', label: 'Cursor cloud' }, expect.objectContaining({ kind: 'device', id: claimed.body.device.id, machineMetering: 'none', workspacePolicy: { kind: 'new-worktree' } })]));
   const patched = await call(`/api/v1/devices/${claimed.body.device.id}`, { method: 'PATCH', json: { workspacePolicy: { kind: 'existing-worktree', path: '/srv/worktree' }, settings: { keepAwakeWhileRunning: true } } });
   expect(patched.status).toBe(200); expect(patched.body.workspacePolicy).toEqual({ kind: 'existing-worktree', path: '/srv/worktree' }); expect(patched.body.settings.keepAwakeWhileRunning).toBe(true);
   const renamed = await call(`/api/v1/devices/${claimed.body.device.id}`, { method: 'PATCH', json: { name: 'Renamed' } });

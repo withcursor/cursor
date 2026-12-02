@@ -12,16 +12,22 @@ const input = (over: Partial<StartInput> = {}): StartInput => ({
 describe('claude-code adapter', () => {
   it('builds documented start argv with budget and vendor-login flags', () => {
     const argv = argvFor(input());
-    expect(argv).toEqual(expect.arrayContaining(['-p', '--output-format', 'stream-json', '--verbose', '--max-budget-usd', '0.05', '--strict-mcp-config', '--setting-sources', 'user']));
+    expect(argv).toEqual(expect.arrayContaining(['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'bypassPermissions', '--disallowedTools', 'AskUserQuestion', '--max-budget-usd', '0.05', '--strict-mcp-config', '--setting-sources', 'user']));
     expect(argv).not.toContain('--bare');
   });
-  it('uses --bare only for api-key auth', () => {
-    expect(argvFor(input({ auth: 'api-key' }))).toContain('--bare');
-    expect(argvFor(input({ auth: 'api-key' }))).not.toContain('--setting-sources');
+  it('uses --bare only for api-key auth and keeps noninteractive permission flags', () => {
+    const argv = argvFor(input({ auth: 'api-key' }));
+    expect(argv).toContain('--bare');
+    expect(argv).not.toContain('--setting-sources');
+    expect(argv).toEqual(expect.arrayContaining(['--permission-mode', 'bypassPermissions', '--disallowedTools', 'AskUserQuestion']));
   });
-  it('adds mcp config and resume id', () => {
-    const argv = argvFor({ ...input({ mcpConfigPath: '/tmp/mcp.json' }), adapterSessionId: 'sess_1' });
-    expect(argv).toEqual(expect.arrayContaining(['--mcp-config', '/tmp/mcp.json', '--strict-mcp-config', '--resume', 'sess_1']));
+  it('adds mcp config and keeps noninteractive permission flags', () => {
+    const argv = argvFor(input({ mcpConfigPath: '/tmp/mcp.json' }));
+    expect(argv).toEqual(expect.arrayContaining(['--mcp-config', '/tmp/mcp.json', '--strict-mcp-config', '--permission-mode', 'bypassPermissions', '--disallowedTools', 'AskUserQuestion']));
+  });
+  it('adds resume id and keeps noninteractive permission flags', () => {
+    const argv = argvFor({ ...input(), adapterSessionId: 'sess_1' });
+    expect(argv).toEqual(expect.arrayContaining(['--resume', 'sess_1', '--permission-mode', 'bypassPermissions', '--disallowedTools', 'AskUserQuestion']));
   });
   it('parses fixture session, text, tools, usage, final usd cost, and done', () => {
     const events = parseClaudeJsonl(readFileSync(new URL('../fixtures/happy.jsonl', import.meta.url), 'utf8'));

@@ -24,7 +24,7 @@ export function createApiPlatformRoute(store = () => apiPlatformStore()) {
   for (const path of ['/principal', '/api-keys', '/api-keys/*', '/files', '/files/*']) app.use(path, requireSession);
   app.get('/principal', (c) => c.json(principal(c)));
   app.post('/api-keys', async (c) => {
-    if (principal(c).via !== 'session') return apiError(c, 'Forbidden', 'API keys are minted only from the Flotilla app');
+    if (principal(c).via !== 'session') return apiError(c, 'Forbidden', 'API keys are minted only from the Cursor app');
     return c.json(await store().mintKey(principal(c).userId, await json(c)), 201);
   });
   app.get('/api-keys', async (c) => c.json(await store().listKeys(principal(c).userId)));

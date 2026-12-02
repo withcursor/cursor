@@ -1,13 +1,35 @@
 import { Hono } from 'hono';
-import { authStore, cookieSession } from '../auth/store.js';
+import { authStore, cookieSession, sessionCookie } from '../auth/store.js';
+import { issueAutomaticLocalSession } from '../auth/localAuto.js';
+import { authMode, constantTimeEqual, loopbackHost, type AuthMode } from '../auth/local.js';
 import { TwoStepService } from '../two-step/index.js';
 
-export function sessionCookie(id: string, secure: boolean): string {
-  return `flotilla_session=${id}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
-}
-export function createAuthRoute(store = authStore()) {
+export { sessionCookie } from '../auth/store.js';
+export function createAuthRoute(store = authStore(), mode: AuthMode = authMode()) {
   const app = new Hono();
   const csrf = (c: { req: { header(n: string): string | undefined } }) => store.session(cookieSession(c.req.header('cookie')));
+  const localPrincipal = async (c: { req: { header(n: string): string | undefined } }, token: string | undefined) => {
+    if (mode.kind !== 'local') return { status: 404 as const };
+    if (!loopbackHost(c.req.header('host')) || !token || !constantTimeEqual(token, mode.token)) return { status: 403 as const };
+    return { status: 200 as const, userId: (await store.ensureOwner()).userId };
+  };
+  const localCookie = (c: { req: { header(n: string): string | undefined; url: string } }, id: string) => sessionCookie(id, c.req.header('x-forwarded-proto') === 'https' || c.req.url.startsWith('https://'));
+  app.get('/local/enter', async (c) => {
+    const out = await localPrincipal(c, c.req.query('token'));
+    if (out.status !== 200) return c.body(null, out.status);
+    const session = await store.localSession(out.userId);
+    c.header('set-cookie', localCookie(c, session.id));
+    const to = c.req.query('to') ?? '/';
+    return c.redirect(to.startsWith('/') && !to.startsWith('//') ? to : '/', 302);
+  });
+  app.post('/local/session', async (c) => {
+    const out = await localPrincipal(c, c.req.header('x-flotilla-local-token'));
+    if (out.status !== 200) return c.body(null, out.status);
+    const session = await store.localSession(out.userId);
+    c.header('set-cookie', localCookie(c, session.id));
+    return c.json({ userId: out.userId, csrfToken: session.csrfToken });
+  });
+  app.get('/mode', (c) => c.json({ mode: mode.kind }));
   app.post('/setup', async (c) => {
     if (await store.userCount() > 0) return c.json({ error: 'setup complete' }, 409);
     const body = await c.req.json().catch(() => ({}));
@@ -35,7 +57,7 @@ export function createAuthRoute(store = authStore()) {
     return c.json({ ok: true });
   });
   app.get('/me', async (c) => {
-    const session = await csrf(c);
+    const session = (await csrf(c)) ?? (await issueAutomaticLocalSession(c, store, mode));
     if (!session) return c.text('unauthorized', 401);
     const user=(await store.pool.query('SELECT u.role,s.sign_in_method FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.id=$1',[session.id])).rows[0];return c.json({ userId: session.userId, role:user?.role, signInMethod:user?.sign_in_method, csrfToken: session.csrfToken });
   });

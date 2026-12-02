@@ -1,9 +1,9 @@
-export type ShortcutAction = 'commandMenu'|'newThread'|'sidebar'|'rightPane'|'diffs'|'settings'|'jumpThread'|'stepThread'|'newShell'|'sideChat'|'newTab'|'threadUp'|'threadArchive'|'threadDone'|'commentMessage'|'annotate'|'modelFavorite';
+export type ShortcutAction = 'commandMenu'|'newThread'|'sidebar'|'rightPane'|'diffs'|'settings'|'jumpThread'|'stepThread'|'newShell'|'sideChat'|'newTab'|'threadUp'|'threadArchive'|'threadDone'|'commentMessage'|'annotate'|'modelFavorite'|'inboxDown'|'inboxUp'|'inboxOpen';
 export type ShortcutMap = Record<ShortcutAction,string>;
 export const defaultShortcuts: ShortcutMap = {
- commandMenu:'mod+k',newThread:'mod+shift+o',sidebar:'mod+b',rightPane:'mod+shift+b',diffs:'mod+shift+g',settings:'mod+,',jumpThread:'alt+1..9',stepThread:'mod+alt+up/down',newShell:'ctrl+shift+`',sideChat:'mod+shift+s',newTab:'mod+t',threadUp:'u',threadArchive:'a',threadDone:'d',commentMessage:'mod+shift+m',annotate:'c',modelFavorite:'alt+1..9'
+ commandMenu:'mod+k',newThread:'mod+shift+o',sidebar:'mod+b',rightPane:'mod+shift+b',diffs:'mod+shift+g',settings:'mod+,',jumpThread:'alt+1..9',stepThread:'mod+alt+up/down',newShell:'ctrl+shift+`',sideChat:'mod+shift+s',newTab:'mod+t',threadUp:'u',threadArchive:'a',threadDone:'d',commentMessage:'mod+shift+m',annotate:'c',modelFavorite:'alt+1..9',inboxDown:'j',inboxUp:'k',inboxOpen:'enter'
 };
-const comboRe=/^(?:(?:mod|ctrl|alt|shift)\+)*(?:[a-z0-9,`]|up|down|1\.\.9)(?:\/(?:up|down))?$/i;
+const comboRe=/^(?:(?:mod|ctrl|alt|shift)\+)*(?:[a-z0-9,`]|up|down|enter|1\.\.9)(?:\/(?:up|down))?$/i;
 export function normalizeCombo(combo:string,mac=false):string {
  const c=combo.trim().toLowerCase().replace('cmd','mod').replace('ctrl','ctrl').replace('option','alt');
  if(!comboRe.test(c)) throw new Error('invalid shortcut combination');

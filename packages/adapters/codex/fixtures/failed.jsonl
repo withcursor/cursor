@@ -1,0 +1,3 @@
+{"type":"thread.started","thread_id":"codex-failed"}
+{"type":"turn.started"}
+{"type":"turn.failed","error":{"message":"boom"}}

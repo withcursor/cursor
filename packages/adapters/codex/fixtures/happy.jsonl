@@ -1,6 +1,12 @@
 {"type":"thread.started","thread_id":"codex-sess"}
 {"type":"turn.started"}
-{"type":"item.started","item":{"id":"cmd_1","type":"command_execution","command":"bash -lc ls","status":"in_progress"}}
-{"type":"item.completed","item":{"id":"cmd_1","type":"command_execution","command":"bash -lc ls","status":"completed","exit_code":0,"output":"ok"}}
+{"type":"item.started","item":{"id":"cmd_1","type":"command_execution","command":"bash -lc ls","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"cmd_1","type":"command_execution","command":"bash -lc ls","aggregated_output":"ok","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"file_1","type":"file_change","changes":[{"path":"a.ts","kind":"add"}],"status":"completed"}}
+{"type":"item.started","item":{"id":"mcp_1","type":"mcp_tool_call","server":"docs","tool":"search","arguments":{"q":"x"},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"mcp_1","type":"mcp_tool_call","server":"docs","tool":"search","arguments":{"q":"x"},"result":{"content":[{"type":"text","text":"found"}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"reason_1","type":"reasoning","text":"thinking"}}
+{"type":"item.updated","item":{"id":"todo_1","type":"todo_list","items":[{"text":"x","completed":false}]}}
+{"type":"item.completed","item":{"id":"web_1","type":"web_search","query":"x","action":{"type":"search"}}}
 {"type":"item.completed","item":{"id":"msg_1","type":"agent_message","text":"Hello"}}
-{"type":"turn.completed","usage":{"input_tokens":12,"cached_input_tokens":2,"output_tokens":4}}
+{"type":"turn.completed","usage":{"input_tokens":12,"cached_input_tokens":2,"cache_write_input_tokens":0,"output_tokens":4,"reasoning_output_tokens":0}}

@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests src",
+    "test": "vitest run --passWithNoTests --maxWorkers=2 src",
     "test:e2e": "playwright test",
     "lint": "oxlint src e2e"
   },

@@ -21,7 +21,7 @@ export class GitHubSigningStore {
     if (existing) return existing;
     const home = mkdtempSync(join(tmpdir(), 'flotilla-gpg-'));
     try {
-      const batch = `Key-Type: eddsa\nKey-Curve: ed25519\nKey-Usage: sign\nName-Real: Flotilla managed commit key\nName-Email: ${email}\nExpire-Date: 0\n%no-protection\n%commit\n`;
+      const batch = `Key-Type: eddsa\nKey-Curve: ed25519\nKey-Usage: sign\nName-Real: Cursor managed commit key\nName-Email: ${email}\nExpire-Date: 0\n%no-protection\n%commit\n`;
       execFileSync('gpg', ['--batch','--pinentry-mode','loopback','--gen-key'], { env: { ...process.env, GNUPGHOME: home }, input: batch, stdio: ['pipe','pipe','pipe'] });
       const list = await exec('gpg', ['--batch','--with-colons','--fingerprint',email], { env: { ...process.env, GNUPGHOME: home } });
       const fingerprint = list.stdout.split('\n').find((l) => l.startsWith('fpr:'))?.split(':')[9];

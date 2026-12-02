@@ -21,7 +21,7 @@ async function git(repoDir: string, args: string[]): Promise<void> { await exec(
 /** Commits every tracked/untracked workspace change and pushes it to the thread's backup branch. */
 export async function captureWipInRepo(repoDir: string, branch: string): Promise<void> {
   if (!/^flotilla\/wip\/[A-Za-z0-9_-]+$/.test(branch)) throw new Error('invalid WIP branch');
-  await git(repoDir, ['config', 'user.name', 'Flotilla']);
+  await git(repoDir, ['config', 'user.name', 'Cursor']);
   await git(repoDir, ['config', 'user.email', 'flotilla@localhost']);
   await git(repoDir, ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', 'add', '-A']);
   await git(repoDir, ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', 'commit', '--allow-empty', '-qm', 'WIP before machine deletion']);
@@ -35,7 +35,7 @@ export async function captureWipDocker(docker: Docker, threadId: string, image =
 ulimit -f 524288
 if [ ! -d /workspace/repo/.git ]; then exit 0; fi
 cd /workspace/repo
-git config user.name Flotilla
+git config user.name Cursor
 git config user.email flotilla@localhost
 git -c core.hooksPath=/dev/null -c core.fsmonitor=false add -A
 git -c core.hooksPath=/dev/null -c core.fsmonitor=false commit --allow-empty -qm 'WIP before machine deletion'

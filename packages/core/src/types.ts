@@ -101,7 +101,7 @@ interface AdapterCapabilities {
 }
 type AuthMethod =
   | { kind: "vendor-login"; command: string[] }   // user runs it inside their own container/runner, e.g. ["claude","auth","login"]
-  | { kind: "api-key"; envVar: string; baseUrlEnvVar?: string } // stored in Flotilla's secret vault, injected per run; baseUrlEnvVar carries a connection's Base URL
+  | { kind: "api-key"; envVar: string; baseUrlEnvVar?: string } // stored in Cursor's secret vault, injected per run; baseUrlEnvVar carries a connection's Base URL
   | { kind: "none" };
 
 // ---------- Event (append-only log; source of truth) ----------

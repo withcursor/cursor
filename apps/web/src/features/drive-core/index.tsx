@@ -29,7 +29,7 @@ export function ThreadDrivePane(){
  const[items,setItems]=useState<Item[]>([]);const[open,setOpen]=useState<Item|null>(null);const[card,setCard]=useState<Card|null>(null);
  const load=()=>api('/drive/items?scope=user').then((r:{items:Item[]})=>setItems(r.items.filter(i=>i.type==='file'))).catch(()=>{});
  useEffect(()=>{void load()},[]);
- return <aside aria-label='thread drive' className='drive-side'><h2>Drive</h2>{card&&<div role='alert'><b>{card.title}</b><p>{card.nextStep}</p></div>}{items.slice(0,20).map(i=><button className='row' key={i.id} onClick={()=>setOpen(i)}>{i.path}</button>)}{open&&<DriveEditor key={open.id} scope='user' item={open} onSaved={async c=>{setCard(c);await load()}}/>}</aside>;
+ return <aside aria-label='thread drive' className='drive-side'><h2>Drive</h2>{card&&<div role='alert'><b>{card.title}</b><p>{card.nextStep}</p></div>}{items.length===0&&<small>No files yet. Files in your Drive show up here.</small>}{items.slice(0,20).map(i=><button className='row' key={i.id} onClick={()=>setOpen(i)}>{i.path}</button>)}{open&&<DriveEditor key={open.id} scope='user' item={open} onSaved={async c=>{setCard(c);await load()}}/>}</aside>;
 }
 
 function Drive(){const[scopes,setScopes]=useState<Usage[]>([]);const[scope,setScope]=useState('user');const[folder,setFolder]=useState('');const[items,setItems]=useState<Item[]>([]);const[open,setOpen]=useState<Item|null>(null);const[card,setCard]=useState<Card|null>(null);const[name,setName]=useState('');const[shares,setShares]=useState<Share[]>([]);

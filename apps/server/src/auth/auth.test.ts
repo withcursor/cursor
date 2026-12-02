@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate } from '../db/migrate.js';
 import { AuthStore, authStore } from './store.js';
 import { createAuthRoute } from '../routes/auth.route.js';
+import { assertLocalModeSafe, authMode } from './local.js';
 import { requireSession } from './requireSession.js';
 
 const exec = promisify(execFile);
@@ -21,7 +22,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL = url;
   store = new AuthStore(url);
   app = new Hono();
-  app.route('/api/v1/auth', createAuthRoute(store).app);
+  app.route('/api/v1/auth', createAuthRoute(store, { kind: 'setup-token' }).app);
   app.get('/secure', requireSession, (c) => c.text('ok'));
   app.post('/secure', requireSession, (c) => c.text('posted'));
 }, 30_000);
@@ -48,5 +49,87 @@ describe('auth', () => {
     expect((await app.request('http://local/secure', { headers: { cookie } })).status).toBe(200);
     expect((await app.request('http://local/secure', { method: 'POST', headers: { cookie } })).status).toBe(403);
     expect((await app.request('http://local/secure', { method: 'POST', headers: { cookie, 'x-flotilla-csrf': csrfToken } })).status).toBe(200);
+  });
+
+  it('local enter signs in the owner and rejects bad token, host and external redirect', async () => {
+    const token = '0123456789abcdef0123456789abcdef';
+    const local = new Hono();
+    local.route('/api/v1/auth', createAuthRoute(store, { kind: 'local', token }).app);
+    const enter = await local.request(`http://localhost/api/v1/auth/local/enter?token=${token}&to=/`, { headers: { host: 'localhost' } });
+    expect(enter.status).toBe(302);
+    expect(enter.headers.get('location')).toBe('/');
+    const cookie = (enter.headers.get('set-cookie') ?? '').split(';')[0];
+    expect((await local.request('http://localhost/api/v1/auth/me', { headers: { cookie } })).status).toBe(200);
+    expect((await local.request(`http://localhost/api/v1/auth/local/enter?token=wrong&to=/`)).status).toBe(403);
+    expect((await local.request(`http://localhost/api/v1/auth/local/enter?token=${token}&to=/`, { headers: { host: 'evil.example' } })).status).toBe(403);
+    const external = await local.request(`http://localhost/api/v1/auth/local/enter?token=${token}&to=//evil.example`, { headers: { host: 'localhost' } });
+    expect(external.headers.get('location')).toBe('/');
+  });
+  it('local native session returns csrf and concurrent enters create one owner', async () => {
+    const root = new pg.Client({ connectionString: url });
+    await root.connect();
+    await root.query('DROP DATABASE IF EXISTS flotilla_local_test WITH (FORCE)');
+    await root.query('CREATE DATABASE flotilla_local_test');
+    await root.end();
+    const dburl = url.replace(/\/postgres$/, '/flotilla_local_test');
+    await migrate(dburl);
+    const fresh = new AuthStore(dburl);
+    const token = 'fedcba9876543210fedcba9876543210';
+    const local = new Hono();
+    local.route('/api/v1/auth', createAuthRoute(fresh, { kind: 'local', token }).app);
+    const pair = await Promise.all([
+      local.request(`http://localhost/api/v1/auth/local/enter?token=${token}&to=/`, { headers: { host: 'localhost' } }),
+      local.request(`http://localhost/api/v1/auth/local/enter?token=${token}&to=/`, { headers: { host: 'localhost' } }),
+    ]);
+    expect(pair.map((x) => x.status)).toEqual([302, 302]);
+    expect((await fresh.pool.query('SELECT count(*)::int n FROM users')).rows[0].n).toBe(1);
+    const native = await local.request('http://localhost/api/v1/auth/local/session', { method: 'POST', headers: { host: 'localhost', 'x-flotilla-local-token': token } });
+    expect(native.status).toBe(200);
+    expect(native.headers.get('set-cookie')).toContain('flotilla_session=');
+    expect(((await native.json()) as { csrfToken?: string }).csrfToken).toBeTruthy();
+    await fresh.pool.end();
+  });
+  it('auto-signs loopback requests in local mode but not non-loopback or public mode', async () => {
+    const token = 'aabbccddeeff00112233445566778899';
+    const oldToken = process.env.FLOTILLA_LOCAL_TOKEN;
+    const oldLocal = process.env.FLOTILLA_LOCAL;
+    process.env.FLOTILLA_LOCAL_TOKEN = token;
+    delete process.env.FLOTILLA_LOCAL;
+    try {
+      const local = new Hono();
+      local.route('/api/v1/auth', createAuthRoute(store, { kind: 'local', token }).app);
+      local.get('/secure', requireSession, (c) => c.text('ok'));
+      const secure = await local.request('http://localhost/secure', { headers: { host: 'localhost' } });
+      expect(secure.status).toBe(200);
+      const cookie = (secure.headers.get('set-cookie') ?? '').split(';')[0];
+      expect(cookie).toContain('flotilla_session=');
+      const me = await local.request('http://localhost/api/v1/auth/me', { headers: { host: 'localhost', cookie } });
+      expect(me.status).toBe(200);
+      expect(((await me.json()) as { signInMethod?: string }).signInMethod).toBe('local');
+      const again = await local.request('http://localhost/secure', { headers: { host: 'localhost' } });
+      expect(((again.headers.get('set-cookie') ?? '').split(';')[0])).toBe(cookie);
+      const external = await local.request('http://localhost/secure', { headers: { host: 'evil.example' } });
+      expect(external.status).toBe(401);
+      expect(external.headers.get('set-cookie')).toBeNull();
+      process.env.FLOTILLA_LOCAL = '0';
+      const publicMode = await local.request('http://localhost/secure', { headers: { host: 'localhost' } });
+      expect(publicMode.status).toBe(401);
+      expect(publicMode.headers.get('set-cookie')).toBeNull();
+    } finally {
+      if (oldToken === undefined) delete process.env.FLOTILLA_LOCAL_TOKEN; else process.env.FLOTILLA_LOCAL_TOKEN = oldToken;
+      if (oldLocal === undefined) delete process.env.FLOTILLA_LOCAL; else process.env.FLOTILLA_LOCAL = oldLocal;
+    }
+  });
+
+  it('local routes are absent without a token and public local mode is refused', async () => {
+    expect((await app.request('http://localhost/api/v1/auth/local/enter?token=x&to=/')).status).toBe(404);
+    expect((await app.request('http://localhost/api/v1/auth/local/session', { method: 'POST' })).status).toBe(404);
+    expect(((await (await app.request('http://localhost/api/v1/auth/mode')).json()) as { mode: string }).mode).toBe('setup-token');
+    expect(authMode({ FLOTILLA_LOCAL_TOKEN: 'x'.repeat(32) }).kind).toBe('local');
+    expect(authMode({ FLOTILLA_LOCAL_TOKEN: 'x'.repeat(32), FLOTILLA_LOCAL: '0' }).kind).toBe('setup-token');
+    expect(() => assertLocalModeSafe({ kind: 'local', token: 'x'.repeat(32) }, { FLOTILLA_PUBLIC_URL: 'https://flotilla.example.com' })).toThrow('local mode refuses public address');
+    expect(() => assertLocalModeSafe({ kind: 'local', token: 'x'.repeat(32) }, { FLOTILLA_PUBLIC_URL: 'http://192.168.1.8:8080' })).not.toThrow();
+    expect(() => assertLocalModeSafe({ kind: 'local', token: 'x'.repeat(32) }, { FLOTILLA_BIND: '0.0.0.0' })).toThrow('local mode refuses public bind');
+    expect(() => assertLocalModeSafe({ kind: 'local', token: 'x'.repeat(32) }, { FLOTILLA_BIND: '127.0.0.1' })).not.toThrow();
   });
 });

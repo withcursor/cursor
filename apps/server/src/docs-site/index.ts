@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-export const DEFAULT_DOCS:DocsPage[]=[{slug:'index',title:'Flotilla docs',markdown:'# Flotilla docs\n\nSelf-hosted Flotilla documentation. See the repository `docs/` directory for the complete operator guides.'},{slug:'troubleshooting',title:'Troubleshooting',markdown:'# Troubleshooting\n\nCheck machine state, environment setup logs, budget usage, CI wake behavior, preview networking and MCP configuration before changing a thread.'}];
+export const DEFAULT_DOCS:DocsPage[]=[{slug:'index',title:'Cursor docs',markdown:'# Cursor docs\n\nSelf-hosted Cursor documentation. See the repository `docs/` directory for the complete operator guides.'},{slug:'troubleshooting',title:'Troubleshooting',markdown:'# Troubleshooting\n\nCheck machine state, environment setup logs, budget usage, CI wake behavior, preview networking and MCP configuration before changing a thread.'}];
 export type DocsPage={slug:string;title:string;markdown:string};
 export function markdownTitle(markdown:string,slug:string):string{return markdown.match(/^#\s+(.+)$/m)?.[1]??slug.replace(/[-_]/g,' ')}
 export function renderMarkdown(markdown:string):string{
@@ -14,7 +14,7 @@ export function renderMarkdown(markdown:string):string{
   return`<p>${text}</p>`;
  }).join('\n');
 }
-export function docsHtml(page:DocsPage):string{return`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${page.title.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')} - Flotilla docs</title></head><body><main>${renderMarkdown(page.markdown)}</main></body></html>`}
+export function docsHtml(page:DocsPage):string{return`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${page.title.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')} - Cursor docs</title></head><body><main>${renderMarkdown(page.markdown)}</main></body></html>`}
 export class DocsSite{
  constructor(readonly root=join(process.cwd(),'docs'),readonly pages:DocsPage[]=[]){}
  async list():Promise<DocsPage[]>{

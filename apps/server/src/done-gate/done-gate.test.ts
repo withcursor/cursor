@@ -18,7 +18,7 @@ describe('done gate', () => {
   it('puts unverified crew completion in progress rather than new', () => {
     expect(digestSection('unverified')).toBe('In progress'); expect(digestSection('done')).toBe('New'); expect(digestSection('failed')).toBe('Needs you');
   });
-  it('captures command evidence through Flotilla transport rather than model text', async () => {
+  it('captures command evidence through Cursor transport rather than model text', async () => {
     const transport = { spawn: () => ({ stdout: (async function* () { yield 'out'; })(), stderr: (async function* () { yield 'err'; })(), exit: Promise.resolve({ code: 0 }) }) };
     const out = await captureCommandEvidence(transport, ['make', 'check'], '/workspace/repo');
     expect(out).toMatchObject({ capturedBy: 'flotilla', exitCode: 0, cmd: ['make', 'check'] }); expect(out.outputTail).toContain('stderr');

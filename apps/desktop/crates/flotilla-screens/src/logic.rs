@@ -2,7 +2,8 @@ use flotilla_protocol::{Approval, Input};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ComposerDraft {
@@ -142,9 +143,9 @@ impl Notifier {
 
 pub fn window_title(needs: usize) -> String {
     if needs == 0 {
-        "Flotilla".into()
+        "Cursor".into()
     } else {
-        format!("Flotilla — {needs} need you")
+        format!("Cursor — {needs} need you")
     }
 }
 
@@ -227,6 +228,107 @@ impl SessionFile {
             serde_json::from_str(&fs::read_to_string(&self.path).ok()?).ok()?;
         v["serverUrl"].as_str().map(str::to_string)
     }
+}
+
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalInstall {
+    pub server_url: String,
+    pub token: String,
+    pub home: String,
+}
+
+pub fn read_local_install(path: &Path) -> Option<LocalInstall> {
+    let value: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    let out = LocalInstall {
+        server_url: value["serverUrl"].as_str()?.into(),
+        token: value["token"].as_str()?.into(),
+        home: value["home"].as_str().unwrap_or_default().into(),
+    };
+    (!out.server_url.is_empty() && !out.token.is_empty()).then_some(out)
+}
+
+pub fn local_install_file(session_file: &SessionFile) -> PathBuf {
+    session_file.path.with_file_name("local.json")
+}
+
+pub fn startup_log_file(session_file: &SessionFile) -> PathBuf {
+    session_file.path.with_file_name("startup.log")
+}
+
+fn docker_command(program: &str) -> Command {
+    let mut command = Command::new(program);
+    if let Ok(host) = std::env::var("FLOTILLA_DOCKER_HOST") {
+        command.env("DOCKER_HOST", host);
+    }
+    command
+}
+
+/// Returns the user-facing Docker problem without contacting or changing system state.
+pub fn docker_problem() -> Option<&'static str> {
+    if std::env::var_os("FLOTILLA_DOCKER_CHECK_SKIP").is_some() {
+        return None;
+    }
+    let docker_ok = docker_command("docker")
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|x| x.success())
+        .unwrap_or(false);
+    if !docker_ok {
+        return Some("Docker isn't installed");
+    }
+    let compose_ok = docker_command("docker")
+        .args(["compose", "version"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|x| x.success())
+        .unwrap_or(false);
+    if !compose_ok {
+        return Some("Docker Compose v2 isn't installed");
+    }
+    let daemon_ok = docker_command("docker")
+        .arg("info")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|x| x.success())
+        .unwrap_or(false);
+    if !daemon_ok {
+        return Some("The Docker daemon isn't running");
+    }
+    None
+}
+
+pub fn spawn_local_stack(local: &LocalInstall, log_file: &Path) -> bool {
+    let script = Path::new(&local.home).join("cursor");
+    if local.home.is_empty() || !script.is_file() {
+        return false;
+    }
+    let Ok(log) = std::fs::File::create(log_file) else {
+        return false;
+    };
+    let Ok(log_err) = log.try_clone() else {
+        return false;
+    };
+    let mut command = Command::new(script);
+    command
+        .arg("up")
+        .arg("--no-open")
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(log))
+        .stderr(Stdio::from(log_err));
+    if let Ok(host) = std::env::var("FLOTILLA_DOCKER_HOST") {
+        command.env("DOCKER_HOST", host);
+    }
+    command.env("FLOTILLA_DESKTOP_PROGRESS", "1");
+    command.spawn().is_ok()
 }
 
 pub fn insecure_remote_http(server_url: &str) -> bool {
@@ -473,7 +575,7 @@ mod tests {
         assert!(n.notify("one", 1000));
         assert!(!n.notify("two", 2000));
         assert!(n.notify("two", 32_000));
-        assert_eq!(window_title(2), "Flotilla — 2 need you");
+        assert_eq!(window_title(2), "Cursor — 2 need you");
     }
 
     #[test]

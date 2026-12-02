@@ -6,7 +6,7 @@ export type MemberUsageRow={userId:string;email:string;usd:number;tokens:number;
 const usd=(x:number)=>`$${(x/1e6).toFixed(2)}`;
 export function UsageAnalyticsView({activity,members,sort}:{activity:ActivityReport;members:MemberUsageRow[];sort:'cost'|'tokens'}){
  return <><p>Workspace: {activity.workspace.type} ({activity.workspace.userCount} users); no billing attached.</p>
- <p>Private work is shown as metadata only. Flotilla share of merged PRs: {(activity.capyShareOfMergedPrs*100).toFixed(0)}%.</p>
+ <p>Private work is shown as metadata only. Cursor share of merged PRs: {(activity.capyShareOfMergedPrs*100).toFixed(0)}%.</p>
  <section><h2>Activity</h2><div className='list'>{activity.items.map(r=><div className='row' key={r.userId}><span>{r.email}</span><span>{r.mergedPrs} merged / {r.contributedPrs} contributed PRs</span><span>{r.reviewFoundIssues} review-found issues</span><span>{r.agentHours.toFixed(1)} agent hours</span></div>)}</div></section>
  <section><h2>By member, ranked by {sort}</h2><div className='list'>{members.map(r=><div className='row' key={r.userId}><span>{r.email}</span><span>{usd(r.usd)}</span><span>{r.tokens.toLocaleString('en-US')} tokens</span><span>{r.cacheTokens.toLocaleString('en-US')} cached tokens</span></div>)}</div></section></>}
 function UsageAnalytics(){const[activity,setActivity]=useState<ActivityReport|null>(null);const[members,setMembers]=useState<MemberUsageRow[]>([]);const[sort,setSort]=useState<'cost'|'tokens'>('cost');

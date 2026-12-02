@@ -194,7 +194,7 @@ describe('models catalog and connections', () => {
     expect(by('claude-code:sub-model')).toMatchObject({ badge: 'subscription', tooltip: `Subscription via ${sub.label}`, favorite: null, shortcut: null });
     expect(by('codex:gw-alpha')).toMatchObject({ badge: 'key', favorite: 2, shortcut: 'Alt+2' });
     expect(by('codex:gw-alpha').tooltip).toMatch(/^API key via /);
-    expect(by('fake:fake-small')).toMatchObject({ badge: 'free', tooltip: 'Free via Flotilla free models', favorite: 1, shortcut: 'Alt+1' });
+    expect(by('fake:fake-small')).toMatchObject({ badge: 'free', tooltip: 'Free via Cursor free models', favorite: 1, shortcut: 'Alt+1' });
     expect(new Set(items.map((i: any) => i.key)).size).toBe(items.length);
     expect((await json('/api/v1/me/model-favorites', { method: 'PUT', json: { models: Array.from({ length: 10 }, () => 'fake:fake-small') } })).status).toBe(400);
     expect((await json('/api/v1/me/model-favorites', { method: 'PUT', json: { models: ['codex:unknown'] } })).status).toBe(400);

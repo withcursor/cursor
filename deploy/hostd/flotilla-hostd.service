@@ -1,5 +1,5 @@
 [Unit]
-Description=Flotilla host compute helper
+Description=Cursor host compute helper
 
 [Service]
 Type=simple

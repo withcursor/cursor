@@ -8,7 +8,7 @@ const builtIn: ModelCatalogEntry[] = [
   { adapter: 'fake', model: 'fake-small', displayName: 'Fake small', provider: 'flotilla', listPrice: { inputMicroUsdPerMTok: 0, outputMicroUsdPerMTok: 0 }, byok: false, zdr: true, free: true, efforts: ['none', 'low', 'medium', 'high'] },
   { adapter: 'fake', model: 'fake-large', displayName: 'Fake large', provider: 'flotilla', listPrice: { inputMicroUsdPerMTok: 0, outputMicroUsdPerMTok: 0 }, byok: false, zdr: true, free: true, efforts: [...reasoningEfforts] }
 ];
-export const FREE_CONNECTION = { id: 'free', adapter: 'fake', label: 'Flotilla free models' } as const;
+export const FREE_CONNECTION = { id: 'free', adapter: 'fake', label: 'Cursor free models' } as const;
 
 export type Catalog = { models: ModelCatalogEntry[]; providers: Provider[] };
 /** `{ models?: ModelCatalogEntry[], providers?: Provider[] }` (gateways/coding plans the operator configures). */

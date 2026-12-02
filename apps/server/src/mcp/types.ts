@@ -33,7 +33,7 @@ export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, '-').
 export const FORBIDDEN_CHECKLIST = [
   'The API key or token belongs to an account with access to this server',
   'The OAuth scopes or key permissions include the tools you need',
-  'The server allows requests from this Flotilla host (IP allowlist / egress)',
+  'The server allows requests from this Cursor host (IP allowlist / egress)',
   'Reconnect or rotate the key, then press Test again'
 ];
 

@@ -23,7 +23,7 @@ write_files:
     permissions: '0644'
     content: |
       [Unit]
-      Description=Flotilla isolated computer browser
+      Description=Cursor isolated computer browser
       After=network.target
       [Service]
       User=agent

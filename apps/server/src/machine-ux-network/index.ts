@@ -39,7 +39,7 @@ export class MachineUxStore {
   async network(threadId: string): Promise<MachineNetwork> {
     const [r] = await this.q('SELECT * FROM machine_networks WHERE thread_id=$1', [threadId]);
     const mode = (r?.mode ?? 'private') as MachineNetworkMode;
-    return { threadId, mode, inbound: 'none-published', access: mode === 'public' ? 'authenticated Flotilla session; containers publish no host ports' : mode === 'oidc' ? 'OIDC-required private access' : 'private per-thread Docker network', updatedAt: r?.updated_at?.toISOString?.() ?? null };
+    return { threadId, mode, inbound: 'none-published', access: mode === 'public' ? 'authenticated Cursor session; containers publish no host ports' : mode === 'oidc' ? 'OIDC-required private access' : 'private per-thread Docker network', updatedAt: r?.updated_at?.toISOString?.() ?? null };
   }
   async setNetwork(threadId: string, raw: unknown): Promise<MachineNetwork> {
     const mode = String(raw ?? '');

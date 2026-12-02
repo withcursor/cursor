@@ -8,7 +8,7 @@ type Row=Record<string,any>;
 const failGateway:PrPageGateway={create:async()=>{throw new ApiFailure('Conflict','live GitHub gateway is not configured')},updateBody:async()=>{throw new ApiFailure('Conflict','live GitHub gateway is not configured')}};
 const clean=(v:unknown,name:string,max=200)=>{const x=String(v??'').trim();if(!x||x.length>max)throw new ApiFailure('ValidationFailed',`${name} must be 1-${max} characters`);return x};
 const repoName=(v:unknown)=>{const x=clean(v,'repo',160);if(!/^[\w.-]+\/[\w.-]+$/.test(x))throw new ApiFailure('ValidationFailed','repo must be owner/name');return x};
-export function withFlotillaLink(body:string,url:string){return `${body.trim()}${body.trim()?'\n\n':''}[Open in Flotilla](${url})`}
+export function withFlotillaLink(body:string,url:string){return `${body.trim()}${body.trim()?'\n\n':''}[Open in Cursor](${url})`}
 export function chooseDraft(orgDefault:boolean,personal:boolean|undefined,perPr:boolean|undefined){return perPr??personal??orgDefault}
 export class PrPageStore{
  constructor(readonly pool:pg.Pool,private readonly gateway:PrPageGateway=failGateway,private readonly createThread:CreateThreadLike=async()=>{throw new ApiFailure('Conflict','thread runner is not configured')},private readonly uiUrl=process.env.FLOTILLA_UI_URL??process.env.FLOTILLA_PUBLIC_URL??'http://localhost:5173'){}
