@@ -140,22 +140,22 @@ fn startup_state_and_route_with(
     if let Some(connection) = flotilla_screens::logic::load_connection_credentials(session_file)
         && let Some(server) = connection.server_url
     {
-        let mut client = flotilla_client::FlotillaClient::new(server);
-        if let Some(local) = &local
-            && local.server_url.trim_end_matches('/') == client.base_url.trim_end_matches('/')
-        {
-            client.local_token = Some(local.token.clone());
-        }
-        client.session = Some(flotilla_client::Session {
-            user_id: String::new(),
-            cookie: connection.cookie,
-            csrf_token: connection.csrf,
+        let managed_local = local.as_ref().is_some_and(|local| {
+            local.server_url.trim_end_matches('/') == server.trim_end_matches('/')
         });
-        return (
-            AppState::default(),
-            flotilla_screens::Route::Inbox,
-            Some(client),
-        );
+        if !managed_local {
+            let mut client = flotilla_client::FlotillaClient::new(server);
+            client.session = Some(flotilla_client::Session {
+                user_id: String::new(),
+                cookie: connection.cookie,
+                csrf_token: connection.csrf,
+            });
+            return (
+                AppState::default(),
+                flotilla_screens::Route::Inbox,
+                Some(client),
+            );
+        }
     }
     let Some(local) = local else {
         return (AppState::default(), flotilla_screens::Route::Connect, None);

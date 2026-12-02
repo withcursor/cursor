@@ -2126,9 +2126,6 @@ fn connect_startup_client(client: &mut FlotillaClient) -> Result<(), ClientError
             Err(_) => {}
         }
     }
-    if client.session.is_some() {
-        return Ok(());
-    }
     for _ in 0..90 {
         if client.healthz() {
             match client.connect_local(&token) {
