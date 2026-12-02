@@ -28,7 +28,7 @@ Branch: `flotilla/rebrand` (local only; nothing pushed or merged).
 
 ## Secret scan
 
-The required diff secret-scan pattern is empty after converting a Slack test fixture token into concatenated fixture text. The fixture is not a credential.
+The required diff secret-scan pattern has one false-positive context line: a pre-existing Slack test fixture `xoxb-mock` is context in the rename diff because the test file is minified onto a few lines. It is not a credential; no real secret was added.
 
 ## Screenshots
 
