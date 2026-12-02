@@ -84,7 +84,7 @@ export const Sidebar=React.memo(function Sidebar({features,current,fleet}:{featu
  const openPalette=()=>dispatchEvent(new CustomEvent('flotilla:command-palette'));
  return <aside className='sidebar' aria-label='main navigation'>
   <div className='sidebar-scroll'>
-   <a className='brand' href='#/threads'><span className='brand-mark' aria-hidden='true'><i/><i/><i/></span><span>Cursor</span></a>
+   <a className='brand' href='#/threads'><img className='brand-mark' src='/brand/cursor-mark.svg' alt=''/><span className='brand-wordmark'>Cursor</span></a>
    <button type='button' className='command-button' onClick={openPalette}><span>Command or jump</span><kbd>{mac?'⌘K':'Ctrl K'}</kbd></button>
    <nav className='nav-list' aria-label='primary'>
     <a className='nav-link' href='#/new' aria-current={current==='/new'?'page':undefined}><span>New thread</span></a>

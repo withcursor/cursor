@@ -5,7 +5,7 @@ use flotilla_store::{
     AppState, Need, NeedKind, crew_for, micro_usd_to_usd, needs_you, thread_rows,
 };
 use flotilla_ui_kit::{
-    button, context_chip, cost_instrument, divider, input_shell, live_bars, meter, monogram,
+    brand_mark, button, context_chip, cost_instrument, divider, input_shell, live_bars, meter,
     needs_bar, needs_count, primary_button, register_fonts, thread_row, tokens,
 };
 use gpui::{
@@ -211,12 +211,13 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
                 .gap_2()
                 .h(px(38.0))
                 .px_2()
-                .child(monogram("F"))
+                .child(brand_mark(24.0))
                 .child(
                     div()
+                        .font_family(tokens::DISPLAY_FONT)
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(tokens::TEXT_1))
-                        .child("Cursor"),
+                        .child("cursor"),
                 ),
         )
         .w(px(tokens::SIDEBAR_WIDTH))
@@ -743,7 +744,8 @@ pub fn starting_screen() -> Div {
         .justify_center()
         .gap_3()
         .size_full()
-        .child(hero("Starting Cursor…"))
+        .child(brand_mark(72.0))
+        .child(hero("starting the fleet…"))
         .child(muted(
             "The app will open your inbox when the server answers.",
         ))
@@ -2177,14 +2179,23 @@ impl Render for ShellView {
     }
 }
 
+fn window_options() -> WindowOptions {
+    let mut options = WindowOptions::default();
+    if let Some(titlebar) = options.titlebar.as_mut() {
+        titlebar.title = Some(SharedString::from("Cursor"));
+    }
+    options.app_id = Some("cursor".into());
+    if let Ok(icon) = image::load_from_memory(tokens::CURSOR_ICON_PNG) {
+        options.icon = Some(std::sync::Arc::new(icon.to_rgba8()));
+    }
+    options
+}
+
 pub fn run_shell_with_route(state: AppState, route: Route) {
     gpui_platform::application().run(move |cx| {
+        cx.set_app_identity("dev.cursor", "Cursor");
         register_fonts(cx);
-        let mut options = WindowOptions::default();
-        if let Some(titlebar) = options.titlebar.as_mut() {
-            titlebar.title = Some(SharedString::from("Cursor"));
-        }
-        cx.open_window(options, |_, cx| {
+        cx.open_window(window_options(), |_, cx| {
             cx.new(|cx| ShellView::new(state.clone(), route, cx))
         })
         .unwrap_or_else(|err| panic!("failed to open Cursor window: {err:#}"));
@@ -2193,12 +2204,9 @@ pub fn run_shell_with_route(state: AppState, route: Route) {
 
 pub fn run_shell_with_startup_client(state: AppState, route: Route, client: FlotillaClient) {
     gpui_platform::application().run(move |cx| {
+        cx.set_app_identity("dev.cursor", "Cursor");
         register_fonts(cx);
-        let mut options = WindowOptions::default();
-        if let Some(titlebar) = options.titlebar.as_mut() {
-            titlebar.title = Some(SharedString::from("Cursor"));
-        }
-        cx.open_window(options, |_, cx| {
+        cx.open_window(window_options(), |_, cx| {
             cx.new(|cx| ShellView::new(state.clone(), route, cx).with_startup_client(client))
         })
         .unwrap_or_else(|err| panic!("failed to open Cursor window: {err:#}"));

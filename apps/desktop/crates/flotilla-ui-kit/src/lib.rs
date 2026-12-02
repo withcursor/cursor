@@ -248,6 +248,14 @@ pub fn divider() -> Div {
     div().h(px(1.0)).w_full().bg(rgb(tokens::LINE))
 }
 
+pub fn brand_mark(size: f32) -> gpui::Svg {
+    gpui::svg()
+        .data(tokens::CURSOR_MARK_SVG)
+        .w(px(size))
+        .h(px(size * 0.733))
+        .text_color(rgb(tokens::TEXT_HI))
+}
+
 pub fn glyph(text: &'static str) -> Div {
     div().text_color(rgb(tokens::TEXT_2)).child(text)
 }
@@ -258,6 +266,8 @@ pub fn register_fonts(cx: &mut gpui::App) {
         Cow::Borrowed(tokens::INTER_FONT),
         Cow::Borrowed(tokens::INTER_MEDIUM_FONT),
         Cow::Borrowed(tokens::INTER_SEMIBOLD_FONT),
+        Cow::Borrowed(tokens::INTER_DISPLAY_MEDIUM_FONT),
+        Cow::Borrowed(tokens::INTER_DISPLAY_SEMIBOLD_FONT),
         Cow::Borrowed(tokens::JETBRAINS_MONO_FONT),
     ]);
 }

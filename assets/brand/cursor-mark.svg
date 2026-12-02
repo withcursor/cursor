@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 88" role="img" aria-label="Cursor formation mark">
+  <g fill="#F4F4F2">
+    <path d="M60 3 84 31l-10.5 7L60 20.5 46.5 38 36 31Z"/>
+    <path d="M38 29 56 50l-9.5 6.5L38 44.5l-8.5 12L20 50Z"/>
+    <path d="M82 29l18 21-9.5 6.5L82 44.5l-8.5 12L64 50Z"/>
+    <path d="M25 54l15 17-8.5 6L25 66l-6.5 11L10 71Z"/>
+    <path d="M95 54l15 17-8.5 6L95 66l-6.5 11L80 71Z"/>
+  </g>
+</svg>

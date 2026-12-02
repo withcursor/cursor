@@ -93,6 +93,8 @@ function ThreadView({id}:{id:string}){
  </main>;
 }
 
+function SeaBackdrop(){return <div className='sea' aria-hidden='true'><i className='sea-light'/><i className='sea-scan'/><i className='sea-halftone'/><i className='sea-grain'/><i className='sea-signal'/><i className='sea-vignette'/></div>}
+
 function App(){
  const[route,setRoute]=useState(location.hash);
  useEffect(()=>{void bootstrapCsrf()},[]);
@@ -102,7 +104,7 @@ function App(){
  const feature=features.find(f=>match(f.path)||(f.path==='/pull'&&path.startsWith('/pull/')));
  const page=feature?React.cloneElement(feature.element as React.ReactElement,{key:route}):route.startsWith('#/threads/')?<ThreadView key={route} id={route.split('/')[2]}/>:route==='#/login'?<Login/>:path==='/setup'?<Setup/>:<Threads/>;
  const bare=route==='#/login'||path==='/setup';
- return <>{bare?page:<Shell features={features} current={path}>{page}</Shell>}<CommandPalette/></>;
+ return <><SeaBackdrop/>{bare?page:<Shell features={features} current={path}>{page}</Shell>}<CommandPalette/></>;
 }
 
 applyAppearanceToDocument(storedAppearance(),document);

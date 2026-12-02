@@ -24,16 +24,20 @@ cat > "$out/cursor/install-desktop.sh" <<'EOF'
 #!/bin/sh
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-applications=${XDG_DATA_HOME:-$HOME/.local/share}/applications
-mkdir -p "$applications"
+data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+applications=$data_home/applications
+icons=$data_home/icons/hicolor/512x512/apps
+mkdir -p "$applications" "$icons"
+cp "$here/cursor.png" "$icons/cursor.png"
 cat > "$applications/cursor.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Cursor
 Exec="$here/cursor"
-Icon=$here/cursor.png
+Icon=cursor
 Terminal=false
 Categories=Development;
+StartupWMClass=cursor
 DESKTOP
 echo "$applications/cursor.desktop"
 EOF
@@ -46,8 +50,10 @@ Exec=./cursor
 Icon=cursor
 Terminal=false
 Categories=Development;
+StartupWMClass=cursor
 EOF
-printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d > "$out/cursor/cursor.png" 2>/dev/null || true
+cp crates/flotilla-ui-kit/assets/brand/cursor-icon.png "$out/cursor/cursor.png"
+cp crates/flotilla-ui-kit/assets/brand/cursor-icon.svg "$out/cursor/cursor.svg"
 tar -C "$out" -czf "$out/cursor-linux-x86_64.tar.gz" cursor
 (cd "$out" && sha256sum cursor-linux-x86_64.tar.gz > SHA256SUMS)
 echo "$out/cursor-linux-x86_64.tar.gz"

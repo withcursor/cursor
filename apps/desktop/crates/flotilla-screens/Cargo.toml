@@ -14,3 +14,4 @@ flotilla-client = { path = "../flotilla-client", version = "=0.1.0" }
 serde_json = "1"
 keyring = "4"
 url = "=2.5.9"
+image = "=0.25.10"
