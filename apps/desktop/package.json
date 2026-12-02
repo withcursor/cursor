@@ -1,0 +1,1 @@
+{"name":"@flotilla/desktop","private":true,"type":"module","scripts":{"typecheck":"node --check electron/shell.js && node --check electron/shell.test.js","test":"node --test electron/shell.test.js","lint":"node --check electron/shell.js && node --check electron/shell.test.js"}}

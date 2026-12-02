@@ -1,0 +1,47 @@
+{
+  "name": "@flotilla/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./types": {
+      "types": "./src/types.ts",
+      "development": "./src/types.ts",
+      "import": "./dist/types.js"
+    },
+    "./schemas": {
+      "types": "./src/schemas.ts",
+      "development": "./src/schemas.ts",
+      "import": "./dist/schemas.js"
+    },
+    "./kernel/*": {
+      "types": "./src/kernel/*.ts",
+      "development": "./src/kernel/*.ts",
+      "import": "./dist/kernel/*.js"
+    },
+    "./kernel/autofix": {
+      "types": "./src/kernel/autofix.ts",
+      "development": "./src/kernel/autofix.ts",
+      "import": "./dist/kernel/autofix.js"
+    },
+    "./compute/*": {
+      "types": "./src/compute/*.ts",
+      "development": "./src/compute/*.ts",
+      "import": "./dist/compute/*.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "oxlint src"
+  },
+  "dependencies": {
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "vitest": "^3.0.0",
+    "oxlint": "^1.0.0"
+  }
+}

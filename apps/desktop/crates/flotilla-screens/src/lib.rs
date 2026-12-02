@@ -1,0 +1,2497 @@
+pub mod logic;
+
+use flotilla_client::{ClientError, FlotillaClient};
+use flotilla_store::{
+    AppState, Need, NeedKind, crew_for, micro_usd_to_usd, needs_you, thread_rows,
+};
+use flotilla_ui_kit::{
+    brand_mark, button, cost_instrument, divider, meter, needs_bar, needs_count,
+    primary_button, register_fonts, thread_row, tokens,
+};
+use gpui::{
+    Context, Div, FocusHandle, FontWeight, Render, SharedString, Stateful, Window, WindowBounds,
+    WindowOptions,
+    div, linear_color_stop, linear_gradient, prelude::*, px, rgb, size,
+};
+
+use logic::{
+    Notifier, PaletteCommand, approval_actions, default_session_file, insecure_remote_http,
+    docker_problem, load_connection_credentials, local_install_file, palette_match,
+    parse_composer, read_local_install, save_connection_credentials, spawn_local_stack,
+    startup_log_file, window_title,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Route {
+    Connect,
+    Starting,
+    DockerMissing,
+    SessionExpired,
+    Inbox,
+    Captain,
+    Thread,
+    Computer,
+    Settings,
+    Palette,
+    NewThread,
+    Approval,
+    Diffs,
+    Files,
+    Prs,
+    Budget,
+    Takeover,
+}
+
+fn signin_route(route: Route) -> bool {
+    matches!(route, Route::Connect | Route::SessionExpired)
+}
+
+fn inactive_route(route: Route) -> bool {
+    matches!(
+        route,
+        Route::Connect | Route::SessionExpired | Route::Starting | Route::DockerMissing
+    )
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShellModel {
+    pub route: Route,
+    pub focus: usize,
+    pub focus_count: usize,
+    pub pending_g: bool,
+    pub selected_thread_id: Option<String>,
+    pub selected_approval_id: Option<String>,
+    pub selected_captain_id: Option<String>,
+}
+
+impl Default for ShellModel {
+    fn default() -> Self {
+        Self {
+            route: Route::Inbox,
+            focus: 0,
+            focus_count: 1,
+            pending_g: false,
+            selected_thread_id: None,
+            selected_approval_id: None,
+            selected_captain_id: None,
+        }
+    }
+}
+
+pub fn keypress(mut model: ShellModel, key: &str) -> ShellModel {
+    match key {
+        "j" | "down" if model.focus + 1 < model.focus_count => model.focus += 1,
+        "k" | "up" if model.focus > 0 => model.focus -= 1,
+        "g" => model.pending_g = true,
+        "i" if model.pending_g => {
+            model.route = Route::Inbox;
+            model.pending_g = false;
+        }
+        "g i" => model.route = Route::Inbox,
+        "cmd+n" => model.route = Route::NewThread,
+        "cmd+k" => model.route = Route::Palette,
+        _ => model.pending_g = false,
+    }
+    model
+}
+
+fn text(value: impl Into<SharedString>, color: u32) -> Div {
+    div().text_color(rgb(color)).child(value.into())
+}
+fn muted(value: impl Into<SharedString>) -> Div {
+    text(value, tokens::TEXT_2)
+}
+fn faint(value: impl Into<SharedString>) -> Div {
+    text(value, tokens::TEXT_3).text_size(px(tokens::TEXT_SMALL))
+}
+fn title(value: &'static str) -> Div {
+    div()
+        .text_size(px(tokens::TEXT_TITLE))
+        .font_weight(FontWeight::SEMIBOLD)
+        .line_height(px(tokens::TEXT_HERO + 4.0))
+        .text_center()
+        .text_color(rgb(tokens::TEXT_1))
+        .child(value)
+}
+fn section_label(value: impl Into<SharedString>) -> Div {
+    div()
+        .text_size(px(tokens::TEXT_SMALL))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgb(tokens::TEXT_3))
+        .child(value.into())
+}
+fn row(label: impl Into<SharedString>, active: bool) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap_2()
+        .h(px(tokens::ROW_HEIGHT))
+        .px(px(10.0))
+        .rounded(px(tokens::RADIUS_CONTROL))
+        .bg(rgb(if active {
+            tokens::BG_ACTIVE
+        } else {
+            tokens::BG_SIDE
+        }))
+        .hover(|s| {
+            s.bg(rgb(if active {
+                tokens::BG_ACTIVE
+            } else {
+                tokens::BG_HOVER
+            }))
+        })
+        .text_color(rgb(if active {
+            tokens::TEXT_1
+        } else {
+            tokens::TEXT_2
+        }))
+        .child(label.into())
+}
+fn card() -> Div {
+    div()
+        .bg(rgb(tokens::BG_PANEL))
+        .border_1()
+        .border_color(rgb(tokens::LINE))
+        .rounded(px(tokens::RADIUS_CARD))
+        .p_4()
+}
+fn page() -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_4()
+        .px_8()
+        .py_6()
+        .w_full()
+        .max_w(px(880.0))
+}
+fn kv(label: impl Into<SharedString>, value: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap_4()
+        .h(px(tokens::ROW_HEIGHT))
+        .child(text(label, tokens::TEXT_1))
+        .child(muted(value))
+}
+
+fn nav_row(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    trailing: Option<Div>,
+    active: bool,
+    target: Route,
+    cx: &mut Context<ShellView>,
+) -> Stateful<Div> {
+    let id: SharedString = id.into();
+    let label: SharedString = label.into();
+    row(label.clone(), active)
+        .when_some(trailing, |x, t| x.child(t))
+        .id(id)
+        .cursor_pointer()
+        .role(gpui::accesskit::Role::Button)
+        .aria_label(label)
+        .on_click(cx.listener(move |this, _, _, cx| {
+            if inactive_route(this.model.route) {
+                return;
+            }
+            this.model.route = target;
+            cx.notify();
+        }))
+}
+
+fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
+    let needs = needs_you(state).len();
+    let mut side = div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .gap(px(2.0))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .h(px(38.0))
+                .px_2()
+                .child(brand_mark(24.0))
+                .child(
+                    div()
+                        .font_family(tokens::DISPLAY_FONT)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(tokens::TEXT_1))
+                        .child("cursor"),
+                ),
+        )
+        .w(px(tokens::SIDEBAR_WIDTH))
+        .h_full()
+        .bg(rgb(tokens::BG_SIDE))
+        .border_1()
+        .border_color(rgb(tokens::LINE))
+        .rounded(px(tokens::RADIUS_WINDOW))
+        .overflow_hidden()
+        .px(px(10.0))
+        .py_3()
+        .child(nav_row(
+            "nav-new-thread",
+            "New thread",
+            Some(faint("⌘N")),
+            route == Route::NewThread,
+            Route::NewThread,
+            cx,
+        ))
+        .child(nav_row(
+            "nav-inbox",
+            "Needs you",
+            Some(needs_count(needs)),
+            route == Route::Inbox,
+            Route::Inbox,
+            cx,
+        ))
+        .child(nav_row(
+            "nav-threads",
+            "Threads",
+            None,
+            route == Route::Thread,
+            Route::Thread,
+            cx,
+        ))
+        .child(nav_row(
+            "nav-prs",
+            "Pull requests",
+            None,
+            route == Route::Prs,
+            Route::Prs,
+            cx,
+        ))
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .px(px(10.0))
+                .pt_5()
+                .pb_1()
+                .child(section_label("Captains")),
+        );
+    for captain in state.captains.values() {
+        let count = crew_for(state, &captain.id).len();
+        let captain_id = captain.id.clone();
+        let click_id = captain.id.clone();
+        side = side.child(
+            row(captain.title.clone(), route == Route::Captain)
+                .child(faint(count.to_string()))
+                .id(format!("nav-captain-{captain_id}"))
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if inactive_route(this.model.route) {
+                        return;
+                    }
+                    this.model.selected_captain_id = Some(click_id.clone());
+                    this.model.route = Route::Captain;
+                    cx.notify();
+                })),
+        );
+    }
+    side.child(div().flex_1())
+        .child(divider())
+        .child(div().pt_2().child(nav_row(
+            "nav-settings",
+            "local fleet",
+            Some(faint("Settings")),
+            route == Route::Settings,
+            Route::Settings,
+            cx,
+        )))
+}
+
+fn header(name: &'static str, used: f64, cap: f64, right: &'static str, show_spend: bool) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_between()
+        .h(px(44.0))
+        .px_5()
+        .bg(rgb(tokens::BG_PANEL))
+        .border_b_1()
+        .border_color(rgb(tokens::LINE))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(tokens::TEXT_1))
+                        .child(name),
+                )
+                .when(show_spend, |x| x.child(cost_instrument(used, cap))),
+        )
+        .child(faint(right))
+}
+
+fn action_button(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+    button(label).id(id)
+}
+
+fn need_card(need: &Need, index: usize, cx: &mut Context<ShellView>) -> Div {
+    let mut action_row = div().flex().gap_2();
+    for (position, label) in need.actions.iter().enumerate() {
+        let need_for_click = need.clone();
+        let option_id = need.option_ids.get(position).cloned();
+        action_row = action_row.child(
+            action_button(format!("need-action-{index}-{position}"), label.clone()).on_click(
+                cx.listener(move |this, _, _, cx| {
+                    this.model.focus = index;
+                    this.select_need(&need_for_click);
+                    if let Some(option_id) = option_id.clone() {
+                        this.answer_need(&need_for_click, option_id, cx);
+                    } else {
+                        this.open_need(&need_for_click);
+                    }
+                    cx.notify();
+                }),
+            ),
+        );
+    }
+    card()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .gap_3()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(needs_bar(need.title.clone()))
+                .child(faint(need.meta.clone())),
+        )
+        .child(muted(need.detail.clone()))
+        .child(action_row)
+}
+
+pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>) -> Div {
+    let needs = needs_you(state);
+    let running = state.threads.values().filter(|x| x.status == "running").count();
+    let errors = state
+        .threads
+        .values()
+        .filter(|x| matches!(x.status.as_str(), "failed" | "error"))
+        .count();
+    let summary = format!("{running} running · {errors} errors · 0 prs ready");
+    let mut body = page()
+        .child(
+            div()
+                .font_family(tokens::MONO_FONT)
+                .text_size(px(tokens::TEXT_TITLE))
+                .text_color(rgb(tokens::TEXT_1))
+                .child(summary),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(section_label(format!("NEEDS YOU {}", needs.len())))
+                .child(needs_count(needs.len())),
+        );
+    for (i, need) in needs.iter().enumerate() {
+        let c = need_card(need, i, cx);
+        body = body.child(if i == focus {
+            c.border_color(rgb(tokens::LINE_STRONG))
+        } else {
+            c
+        });
+    }
+    if needs.is_empty() {
+        body = body.child(
+            card()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap_2()
+                .py_10()
+                .child(
+                    div()
+                        .text_size(px(tokens::TEXT_TITLE_LG))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(tokens::TEXT_1))
+                        .child("quiet right now."),
+                )
+                .child(muted("new work and decisions appear here")),
+        );
+    }
+    body
+}
+
+fn need_matches_captain(state: &AppState, need: &Need, captain_id: &str) -> bool {
+    if need.kind == NeedKind::Approval
+        && let Some(approval) = state.approvals.get(&need.target_id)
+    {
+        return approval.captain_id.as_deref() == Some(captain_id);
+    }
+    state.threads.get(&need.thread_id).is_some_and(|thread| {
+        thread.id == captain_id
+            || thread.crew_of.as_deref() == Some(captain_id)
+            || thread.captain_id.as_deref() == Some(captain_id)
+    })
+}
+
+pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<Div> {
+    let needs = needs_you(state);
+    let captain = selected_id
+        .and_then(|id| state.captains.get(id))
+        .or_else(|| state.captains.values().next());
+    let needs = captain
+        .map(|captain| {
+            needs
+                .iter()
+                .filter(|need| need_matches_captain(state, need, &captain.id))
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or(needs);
+    let crew = captain.map(|x| crew_for(state, &x.id)).unwrap_or_default();
+    let active = crew.iter().filter(|x| x.status == "running").count();
+    let mut body = card()
+        .id(format!(
+            "captain-overview-{}",
+            captain.map(|x| x.id.as_str()).unwrap_or("none")
+        ))
+        .flex()
+        .flex_col()
+        .gap_3()
+        .m_3()
+        .overflow_y_scroll()
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(tokens::TEXT_1))
+                .child("Overview"),
+        )
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .child(text("Needs you", tokens::TEXT_1))
+                .child(needs_count(needs.len())),
+        );
+    for need in needs.iter().take(3) {
+        body = body.child(needs_bar(need.title.clone()));
+    }
+    body = body
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .child(text("In progress", tokens::TEXT_1))
+                .child(muted(active.to_string())),
+        )
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .child(text("Pull requests", tokens::TEXT_1))
+                .child(muted("0")),
+        );
+    for thread in crew.iter().take(5) {
+        body = body.child(
+            div()
+                .flex()
+                .justify_between()
+                .child(text(thread.title.clone(), tokens::TEXT_1))
+                .child(muted(thread.status.clone())),
+        );
+    }
+    if let Some(captain) = captain
+        && let Some(digest) = state.digests.get(&captain.id)
+    {
+        let text_digest = if digest.digest_md.is_empty() {
+            digest.content.clone().unwrap_or_default()
+        } else {
+            digest.digest_md.clone()
+        };
+        if !text_digest.is_empty() {
+            body = body.child(divider()).child(section_label("Digest"));
+            for line in text_digest.lines() {
+                body = body.child(muted(line.to_string()));
+            }
+        }
+    }
+    body.child(faint(
+        "Captain notes and digest are read-only in the native client.",
+    ))
+}
+
+pub fn transcript_screen(state: &AppState, selected_thread_id: Option<&str>) -> Div {
+    let mut body = div().flex().flex_col().flex_1().gap_3().px_6().py_5();
+    let events = selected_thread_id
+        .and_then(|id| state.events.get(id))
+        .or_else(|| state.events.values().next());
+    if let Some(events) = events {
+        let tools = events
+            .iter()
+            .filter(|event| event.kind.contains("tool"))
+            .count();
+        body = body.child(faint(format!("▸ {} events · {} tool calls", events.len(), tools)));
+        for event in events.iter().rev().take(20).rev() {
+            let body_text = event
+                .data
+                .get("text")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string();
+            body = body.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(faint(format!("{} · {}", event.kind, event.seq)))
+                    .when(!body_text.is_empty(), |x| {
+                        x.child(text(body_text, tokens::TEXT_1).line_height(px(22.0)))
+                    }),
+            );
+        }
+    } else {
+        for row in thread_rows(state).iter().take(20) {
+            body = body.child(thread_row(
+                row.title.clone(),
+                format!("{} · {}", row.status, row.id),
+                row.status == "running",
+                false,
+            ).child(faint(format!("{} · {}", row.status, row.id))));
+        }
+    }
+    if state.threads.is_empty() && state.events.is_empty() {
+        body = body.child(
+            card()
+                .flex()
+                .justify_center()
+                .py_10()
+                .child(muted("No transcript events yet")),
+        );
+    }
+    body
+}
+
+pub fn computer_screen(state: &AppState, taken_over: bool, cx: &mut Context<ShellView>) -> Div {
+    let mut body = page()
+        .max_w(px(1200.0))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(title("Computer · Web"))
+                .child(
+                    button(if taken_over { "I'm done" } else { "Take over" })
+                        .id("computer-takeover")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.model.route = if taken_over {
+                                Route::Computer
+                            } else {
+                                Route::Takeover
+                            };
+                            cx.notify();
+                        })),
+                ),
+        )
+        .child(
+            card()
+                .flex()
+                .items_center()
+                .justify_center()
+                .h(px(420.0))
+                .bg(rgb(tokens::BG_INPUT))
+                .child(faint(
+                    "computer stream is not attached in the native client yet",
+                )),
+        );
+    if !state.input_requests.is_empty() {
+        body = body.child(needs_bar(
+            "Credential needed — type it locally; it is never shown to the agent",
+        ));
+    }
+    body.child(faint(
+        "Use the web computer view for live frames today. Credentials requested here are still typed locally and never shown to the agent.",
+    ))
+}
+
+pub fn diffs_screen() -> Div {
+    page().child(title("Diffs")).child(
+        card()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_2()
+            .py_10()
+            .child(text("No diff is attached to this thread yet", tokens::TEXT_1))
+            .child(muted(
+                "diffs open in the review pane on web for now; no preview rows are invented here",
+            )),
+    )
+}
+
+fn hero(value: &'static str) -> Div {
+    div()
+        .text_size(px(tokens::TEXT_HERO))
+        .font_family(tokens::DISPLAY_FONT)
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(tokens::TEXT_1))
+        .child(value)
+}
+
+fn field_label(value: &'static str) -> Div {
+    div()
+        .text_size(px(tokens::TEXT_SMALL))
+        .text_color(rgb(tokens::TEXT_2))
+        .child(value)
+}
+
+fn startup_phase(frame: u32) -> String {
+    let file = startup_log_file(&default_session_file());
+    if let Ok(log) = std::fs::read_to_string(file)
+        && let Some(step) = log
+            .lines()
+            .rev()
+            .find_map(|line| line.strip_prefix("progress:"))
+    {
+        return match step {
+            "docker-ok" => "docker checked",
+            "images-pulling" => "pulling the fleet images",
+            "images-ready" => "fleet images ready",
+            "compose-starting" => "starting docker compose",
+            "compose-up" => "containers are up",
+            "server-waiting" => "waiting for the server to answer",
+            "server-healthy" => "server healthy · signing in",
+            _ => "starting the local stack",
+        }
+        .into();
+    }
+    match frame / 13 {
+        0 => "checking the local service".into(),
+        1..=2 => "starting docker compose".into(),
+        _ => "waiting for the server to answer".into(),
+    }
+}
+
+fn startup_log_tail() -> String {
+    let file = startup_log_file(&default_session_file());
+    let Ok(log) = std::fs::read_to_string(file) else {
+        return "no startup log yet".into();
+    };
+    let rows: Vec<&str> = log.lines().rev().take(10).collect();
+    let text = rows
+        .into_iter()
+        .rev()
+        .collect::<Vec<_>>()
+        .join("\n")
+        .replace("FLOTILLA_LOCAL_TOKEN=", "FLOTILLA_LOCAL_TOKEN=<redacted-was->");
+    if text.trim().is_empty() {
+        "no startup log yet".into()
+    } else {
+        text
+    }
+}
+
+pub fn starting_screen(frame: u32, show_logs: bool, cx: &mut Context<ShellView>) -> Div {
+    let phase = ((frame % 24) as f32 / 24.0) * std::f32::consts::TAU;
+    let opacity = 0.42 + (phase.sin() + 1.0) * 0.29;
+    let mut body = div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .size_full()
+        .gap_0()
+        .child(brand_mark(72.0).opacity(opacity))
+        .child(div().h(px(28.0)))
+        .child(hero("starting cursor…"))
+        .child(div().h(px(48.0)))
+        .child(faint("the app will open your inbox when the server answers."))
+        .child(div().h(px(10.0)))
+        .child(
+            div()
+                .text_size(px(tokens::TEXT_SMALL))
+                .text_color(rgb(tokens::TEXT_3))
+                .child(startup_phase(frame)),
+        );
+    if frame > 125 {
+        body = body.child(div().h(px(24.0))).child(
+            div()
+                .flex()
+                .gap_2()
+                .child(
+                    button("view logs")
+                        .id("startup-view-logs")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.show_startup_logs = true;
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    button("connect to another server")
+                        .id("startup-connect-other")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.model.route = Route::Connect;
+                            cx.notify();
+                        })),
+                ),
+        );
+    }
+    if show_logs {
+        body = body.child(div().h(px(18.0))).child(
+            card()
+                .w(px(560.0))
+                .max_h(px(190.0))
+                .overflow_hidden()
+                .child(
+                    div()
+                        .font_family(tokens::MONO_FONT)
+                        .text_size(px(tokens::TEXT_SMALL))
+                        .text_color(rgb(tokens::TEXT_2))
+                        .child(startup_log_tail()),
+                ),
+        );
+    }
+    body
+}
+
+pub fn docker_missing_screen(cx: &mut Context<ShellView>) -> Div {
+    let problem = docker_problem().unwrap_or("Docker isn't available");
+    div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size_full()
+        .child(
+            card()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .w(px(440.0))
+                .p_6()
+                .child(brand_mark(40.0))
+                .child(title("Docker is needed"))
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(tokens::TEXT_1))
+                        .child(format!("✕ {}", problem.to_ascii_lowercase())),
+                )
+                .child(muted(match problem {
+                    "Docker isn't installed" => {
+                        "Install Docker with Compose v2, then retry. Cursor starts its local stack itself after that."
+                    }
+                    "Docker Compose v2 isn't installed" => {
+                        "Install the Docker Compose v2 plugin, then retry."
+                    }
+                    _ => "Start the Docker daemon, then retry. Cursor will finish the local setup itself.",
+                }))
+                .child(div().h(px(4.0)))
+                .child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(
+                            primary_button("retry")
+                                .id("docker-retry")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.retry_local_stack(cx);
+                                })),
+                        )
+                        .child(
+                            button("connect to another server")
+                                .id("docker-connect-other")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.model.route = Route::Connect;
+                                    cx.notify();
+                                })),
+                        ),
+                ),
+        )
+}
+
+pub fn settings_screen(state: &AppState, cx: &mut Context<ShellView>) -> Div {
+    let shortcuts = [
+        ("New thread", "⌘N"),
+        ("Command palette", "⌘K"),
+        ("Switch model", "⌘M"),
+        ("Move selection", "j / k"),
+        ("Open", "Enter"),
+        ("Act on item", "a"),
+        ("Dismiss", "x"),
+    ];
+    let mut keys = card().flex().flex_col().py_2();
+    for (label, key) in shortcuts {
+        keys = keys.child(kv(label, key));
+    }
+    page()
+        .child(title("Settings"))
+        .child(section_label("Appearance"))
+        .child(
+            card()
+                .flex()
+                .flex_col()
+                .py_2()
+                .child(kv("Theme", "Dark"))
+                .child(kv("Backdrop", "Ink"))
+                .child(kv("Effects", "Full"))
+                .child(kv("Motion", "System"))
+                .child(kv("Density", "Comfortable"))
+                .child(kv("Glass", "On")),
+        )
+        .child(section_label("Agents"))
+        .child({
+            let mut agents = card().flex().flex_col().py_2();
+            let mut seen = std::collections::BTreeSet::new();
+            for item in &state.model_options {
+                let key = format!("{}:{}", item.connection_id, item.adapter);
+                if seen.insert(key.clone()) {
+                    agents = agents.child(kv(item.display_name.clone(), item.adapter.clone()));
+                }
+            }
+            if seen.is_empty() {
+                agents = agents.child(kv("No agent connected", "connect one to start work"));
+            }
+            agents.child(
+                div()
+                    .pt_2()
+                    .px_3()
+                    .child(
+                        button("connect an agent on web")
+                            .id("settings-connect-agent")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let base = this
+                                    .client
+                                    .as_ref()
+                                    .map(|client| client.base_url.clone())
+                                    .unwrap_or_else(|| this.connect_server.clone());
+                                cx.open_url(&format!("{}/#/connections", base.trim_end_matches('/')));
+                            })),
+                    ),
+            )
+        })
+        .child(section_label("Keyboard shortcuts"))
+        .child(keys)
+        .child(faint("Shortcut remapping is edited on web for now."))
+        .child(section_label("Connection"))
+        .child(card().flex().flex_col().py_2().child(kv("Server", "local fleet")).child(kv("Session", "signed in locally")))
+        .child(section_label("About"))
+        .child(card().flex().flex_col().py_2().child(kv("Version", "dev")).child(kv("Logs", "~/.config/flotilla/startup.log")))
+}
+
+pub fn files_screen() -> Div {
+    page().child(title("Files")).child(
+        card()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_2()
+            .py_10()
+            .child(text("No workspace files are attached yet", tokens::TEXT_1))
+            .child(muted(
+                "files open in the web workspace for now; no sample tree is invented here",
+            )),
+    )
+}
+
+pub fn prs_screen() -> Div {
+    page().child(title("Pull requests")).child(
+        card()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_2()
+            .py_10()
+            .child(text("No pull request is attached yet", tokens::TEXT_1))
+            .child(muted(
+                "review state opens on web for now; owned rows appear here when the API exposes them natively",
+            )),
+    )
+}
+
+pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<ShellView>) -> Div {
+    let approval = model
+        .selected_approval_id
+        .as_ref()
+        .and_then(|id| state.approvals.get(id))
+        .or_else(|| state.approvals.values().next());
+    if let Some(approval) = approval {
+        let mut options = div().flex().gap_2().flex_wrap();
+        let allowed = approval_actions(approval);
+        for (position, option) in approval.options.iter().enumerate() {
+            let lower = option.label.to_ascii_lowercase();
+            if lower.contains("always")
+                && !allowed.contains(&logic::ApprovalDecision::AlwaysProject)
+            {
+                continue;
+            }
+            let approval_id = approval.id.clone();
+            let option_id = option.id.clone();
+            options = options.child(
+                action_button(
+                    format!("approval-option-{position}"),
+                    format!("{}  {}", position + 1, option.label),
+                )
+                .role(gpui::accesskit::Role::Button)
+                .aria_label(option.label.clone())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
+                })),
+            );
+        }
+        page().child(title("Approval")).child(
+            card()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(needs_bar(approval.question.clone()))
+                .child(faint(format!("in {} · kind {}", approval.thread_id, approval.kind)))
+                .child(options)
+                .child(faint("Keyboard: press the option number. Sensitive sign-in actions are never offered as saved rules.")),
+        )
+    } else {
+        page().child(title("Approval")).child(
+            card()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap_2()
+                .py_10()
+                .child(text("No open approval", tokens::TEXT_1))
+                .child(muted("decisions from running threads appear here when they need you")),
+        )
+    }
+}
+
+pub fn budget_screen(state: &AppState, model: &ShellModel, cx: &mut Context<ShellView>) -> Div {
+    let thread = model
+        .selected_thread_id
+        .as_ref()
+        .and_then(|id| state.threads.get(id))
+        .or_else(|| state.threads.values().next());
+    let (used, cap) = thread
+        .and_then(|x| {
+            Some((
+                micro_usd_to_usd(x.spent.as_ref()?.usd),
+                micro_usd_to_usd(x.budget.as_ref()?.max_usd?),
+            ))
+        })
+        .unwrap_or((0.0, 0.0));
+    let mut actions = div().flex().gap_2();
+    let budget_approval = thread.and_then(|thread| {
+        state.approvals.values().find(|approval| {
+            approval.thread_id == thread.id && approval.kind == "budget" && approval.state == "open"
+        })
+    });
+    if let Some(approval) = budget_approval {
+        for (position, option) in approval.options.iter().enumerate() {
+            let approval_id = approval.id.clone();
+            let option_id = option.id.clone();
+            actions = actions.child(
+                action_button(format!("budget-action-{position}"), option.label.clone()).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        if option_id == "raise" {
+                            this.answer_approval_value(
+                                approval_id.clone(),
+                                option_id.clone(),
+                                if cap <= 0.0 {
+                                    1_000_000.0
+                                } else {
+                                    (cap * 2_000_000.0).round()
+                                },
+                                cx,
+                            );
+                        } else {
+                            this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
+                        }
+                    }),
+                ),
+            );
+        }
+    } else {
+        actions = actions.child(muted("No open budget decision"));
+    }
+    page().child(title("Budget")).child(
+        card()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(text(
+                        format!("${used:.2} of ${cap:.2} spent"),
+                        tokens::TEXT_1,
+                    ))
+                    .child(meter(used, cap)),
+            )
+            .child(actions)
+            .child(faint(
+                "The cap is a hard stop: the composer refuses further work until it is raised.",
+            )),
+    )
+}
+
+fn tab(id: &'static str, label: &'static str, active: bool) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .h(px(28.0))
+        .px_3()
+        .rounded(px(6.0))
+        .cursor_pointer()
+        .bg(rgb(if active {
+            tokens::BG_ACTIVE
+        } else {
+            tokens::BG_PANEL
+        }))
+        .hover(|s| s.bg(rgb(tokens::BG_HOVER)))
+        .text_size(px(tokens::TEXT_SMALL))
+        .text_color(rgb(if active {
+            tokens::TEXT_1
+        } else {
+            tokens::TEXT_2
+        }))
+        .child(label)
+}
+
+fn context_pane(
+    state: &AppState,
+    selected_captain_id: Option<&str>,
+    cx: &mut Context<ShellView>,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .w(px(tokens::OVERVIEW_WIDTH))
+        .h_full()
+        .bg(rgb(tokens::BG_PANEL))
+        .border_1()
+        .border_color(rgb(tokens::LINE))
+        .rounded(px(tokens::RADIUS_WINDOW))
+        .overflow_hidden()
+        .child(
+            div()
+                .flex()
+                .gap_1()
+                .px_3()
+                .py_2()
+                .border_b_1()
+                .border_color(rgb(tokens::LINE))
+                .child(tab("tab-overview", "Overview", true))
+                .child(
+                    tab("tab-diffs", "Diffs", false).on_click(cx.listener(|this, _, _, cx| {
+                        this.model.route = Route::Diffs;
+                        cx.notify();
+                    })),
+                )
+                .child(
+                    tab("tab-files", "Files", false).on_click(cx.listener(|this, _, _, cx| {
+                        this.model.route = Route::Files;
+                        cx.notify();
+                    })),
+                )
+                .child(
+                    tab("tab-prs", "PRs", false).on_click(cx.listener(|this, _, _, cx| {
+                        this.model.route = Route::Prs;
+                        cx.notify();
+                    })),
+                ),
+        )
+        .child(captain_screen(state, selected_captain_id))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ConnectField {
+    Server,
+    Email,
+    Password,
+}
+
+pub struct ShellView {
+    pub state: AppState,
+    pub model: ShellModel,
+    client: Option<FlotillaClient>,
+    startup_client: Option<FlotillaClient>,
+    connect_server: String,
+    connect_email: String,
+    connect_password: String,
+    connect_error: Option<String>,
+    connecting: bool,
+    shell_focus: FocusHandle,
+    composer_focus: FocusHandle,
+    composer_input: String,
+    composer_plan: bool,
+    composer_access: usize,
+    composer_effort: usize,
+    composer_model: usize,
+    composer_images: usize,
+    composer_error: Option<String>,
+    palette_focus: FocusHandle,
+    palette_input: String,
+    context_visible: bool,
+    last_needs_count: usize,
+    notifier: Notifier,
+    startup_frame: u32,
+    startup_animation_started: bool,
+    show_startup_logs: bool,
+    server_focus: FocusHandle,
+    email_focus: FocusHandle,
+    password_focus: FocusHandle,
+}
+
+impl ShellView {
+    fn new(state: AppState, route: Route, cx: &mut Context<Self>) -> Self {
+        let file = default_session_file();
+        let stored = load_connection_credentials(&file);
+        Self {
+            state,
+            model: ShellModel {
+                route,
+                ..Default::default()
+            },
+            client: None,
+            startup_client: None,
+            connect_server: std::env::var("FLOTILLA_SERVER")
+                .ok()
+                .or_else(|| stored.as_ref().and_then(|x| x.server_url.clone()))
+                .unwrap_or_else(|| "http://localhost:8080".into()),
+            connect_email: String::new(),
+            connect_password: String::new(),
+            connect_error: (route == Route::Connect && stored.is_none())
+                .then(|| "Run `./cursor up` in the Cursor folder, then reopen.".to_string()),
+            connecting: false,
+            shell_focus: cx.focus_handle(),
+            composer_focus: cx.focus_handle(),
+            composer_input: std::env::var("FLOTILLA_COMPOSER_INPUT").unwrap_or_default(),
+            composer_plan: false,
+            composer_access: 0,
+            composer_effort: 1,
+            composer_model: 0,
+            composer_images: 0,
+            composer_error: None,
+            palette_focus: cx.focus_handle(),
+            palette_input: String::new(),
+            context_visible: true,
+            last_needs_count: 0,
+            notifier: Notifier::default(),
+            startup_frame: 0,
+            startup_animation_started: false,
+            show_startup_logs: false,
+            server_focus: cx.focus_handle(),
+            email_focus: cx.focus_handle(),
+            password_focus: cx.focus_handle(),
+        }
+    }
+
+    fn with_startup_client(mut self, client: FlotillaClient) -> Self {
+        self.startup_client = Some(client);
+        self
+    }
+
+    fn select_need(&mut self, need: &Need) {
+        self.model.selected_thread_id = Some(need.thread_id.clone());
+        self.model.selected_captain_id = self
+            .state
+            .threads
+            .get(&need.thread_id)
+            .and_then(|thread| thread.crew_of.clone().or_else(|| thread.captain_id.clone()));
+        self.model.selected_approval_id =
+            (need.kind == NeedKind::Approval).then(|| need.target_id.clone());
+    }
+
+    fn open_need(&mut self, need: &Need) {
+        self.select_need(need);
+        self.model.route = match need.kind {
+            NeedKind::Approval => Route::Approval,
+            NeedKind::Takeover => Route::Computer,
+            NeedKind::Budget => Route::Budget,
+        };
+    }
+
+    fn answer_need(&mut self, need: &Need, option_id: String, cx: &mut Context<Self>) {
+        self.select_need(need);
+        let Some(mut client) = self.client.clone() else {
+            self.open_need(need);
+            return;
+        };
+        let target_id = need.target_id.clone();
+        let state_target = need.target_id.clone();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { client.answer_approval(&target_id, &option_id) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if result.is_ok()
+                    && let Some(approval) = this.state.approvals.get_mut(&state_target)
+                {
+                    approval.state = "answered".into();
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn retry_local_stack(&mut self, cx: &mut Context<Self>) {
+        if docker_problem().is_some() {
+            cx.notify();
+            return;
+        }
+        let session_file = default_session_file();
+        let Some(local) = read_local_install(&local_install_file(&session_file)) else {
+            self.model.route = Route::Connect;
+            self.connect_error = Some("run `./cursor up` once to create the local install".into());
+            cx.notify();
+            return;
+        };
+        if spawn_local_stack(&local, &startup_log_file(&session_file)) {
+            let mut client = FlotillaClient::new(local.server_url);
+            client.local_token = Some(local.token);
+            self.client = None;
+            self.startup_client = Some(client);
+            self.model.route = Route::Starting;
+            self.startup_frame = 0;
+            self.startup_animation_started = false;
+            self.show_startup_logs = false;
+        }
+        cx.notify();
+    }
+
+    fn inbox_key(&mut self, command: &str, cx: &mut Context<Self>) -> bool {
+        if !matches!(self.model.route, Route::Inbox) {
+            return false;
+        }
+        let needs = needs_you(&self.state);
+        let Some(need) = needs.get(self.model.focus).cloned() else {
+            return true;
+        };
+        match command {
+            "enter" => self.open_need(&need),
+            "a" => {
+                if need.kind == NeedKind::Approval
+                    && let Some(option_id) = need.primary_option_id.clone()
+                {
+                    self.answer_need(&need, option_id, cx);
+                } else {
+                    self.open_need(&need);
+                }
+            }
+            "x" => {
+                match need.kind {
+                    NeedKind::Approval => {
+                        if let Some(approval) = self.state.approvals.get_mut(&need.target_id) {
+                            approval.state = "dismissed".into();
+                        }
+                    }
+                    NeedKind::Takeover => {
+                        self.state.input_requests.remove(&need.thread_id);
+                    }
+                    NeedKind::Budget => {}
+                }
+                self.model.focus_count = needs_you(&self.state).len().max(1);
+                if self.model.focus >= self.model.focus_count {
+                    self.model.focus = self.model.focus_count - 1;
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn load_startup_snapshot(&mut self, cx: &mut Context<Self>) {
+        let Some(mut client) = self.startup_client.take() else {
+            return;
+        };
+        self.client = Some(client.clone());
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    connect_startup_client(&mut client)?;
+                    load_snapshot(&mut client)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok(state) => {
+                        this.state = state;
+                        this.model.route = Route::Inbox;
+                    }
+                    Err(ClientError::SessionExpired) => {
+                        this.model.route = Route::SessionExpired;
+                    }
+                    Err(error) => {
+                        this.state.offline = true;
+                        this.model.route = Route::Connect;
+                        this.connect_error = Some(format!("{error}"));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn answer_approval_direct(
+        &mut self,
+        approval_id: String,
+        option_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mut client) = self.client.clone() else {
+            if let Some(approval) = self.state.approvals.get_mut(&approval_id) {
+                approval.state = format!("answered:{option_id}");
+            }
+            cx.notify();
+            return;
+        };
+        let state_approval_id = approval_id.clone();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { client.answer_approval(&approval_id, &option_id) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if result.is_ok()
+                    && let Some(approval) = this.state.approvals.get_mut(&state_approval_id)
+                {
+                    approval.state = "answered".into();
+                    this.model.route = Route::Inbox;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn answer_approval_value(
+        &mut self,
+        approval_id: String,
+        option_id: String,
+        value: f64,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(mut client) = self.client.clone() {
+            let state_approval_id = approval_id.clone();
+            let thread_id = self
+                .state
+                .approvals
+                .get(&approval_id)
+                .map(|approval| approval.thread_id.clone());
+            cx.spawn(async move |this, cx| {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let answer =
+                            client.answer_approval_with_value(&approval_id, &option_id, value);
+                        let refreshed = if answer.is_ok() {
+                            thread_id.and_then(|id| client.thread(&id).ok())
+                        } else {
+                            None
+                        };
+                        (answer, refreshed)
+                    })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    match result {
+                        (Ok(_), refreshed) => {
+                            if let Some(approval) = this.state.approvals.get_mut(&state_approval_id)
+                            {
+                                approval.state = "answered".into();
+                            }
+                            if let Some(thread) = refreshed {
+                                this.state.threads.insert(thread.id.clone(), thread);
+                            }
+                            this.model.route = Route::Inbox;
+                        }
+                        (Err(error), _) => this.composer_error = Some(error.to_string()),
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+    }
+
+    fn run_palette_command(&mut self, command: PaletteCommand, cx: &mut Context<Self>) {
+        match command {
+            PaletteCommand::NewThread => self.model.route = Route::NewThread,
+            PaletteCommand::OpenInbox => self.model.route = Route::Inbox,
+            PaletteCommand::ToggleContextPane => self.context_visible = !self.context_visible,
+            PaletteCommand::OpenSettings => self.model.route = Route::Settings,
+            PaletteCommand::TakeComputer => self.model.route = Route::Computer,
+        }
+        if command != PaletteCommand::ToggleContextPane {
+            self.palette_input.clear();
+        }
+        cx.notify();
+    }
+
+    fn palette_view(&self, cx: &mut Context<Self>) -> Div {
+        let commands = palette_match(&self.palette_input);
+        let input = div()
+            .id("palette-input")
+            .role(gpui::accesskit::Role::TextInput)
+            .aria_label("Command palette search")
+            .track_focus(&self.palette_focus)
+            .flex()
+            .items_center()
+            .h(px(40.0))
+            .px_3()
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .bg(rgb(tokens::BG_INPUT))
+            .border_1()
+            .border_color(rgb(tokens::LINE))
+            .on_click(cx.listener(|this, _, window, cx| {
+                let focus = this.palette_focus.clone();
+                window.focus(&focus, cx);
+                cx.notify();
+            }))
+            .on_key_down(
+                cx.listener(|this, event: &gpui::KeyDownEvent, _window, cx| {
+                    let key = event.keystroke.key.as_str();
+                    if key == "backspace" {
+                        this.palette_input.pop();
+                    } else if key == "enter" {
+                        if let Some(command) = palette_match(&this.palette_input).first().cloned() {
+                            this.run_palette_command(command, cx);
+                        }
+                    } else if let Some(text) = event.keystroke.key_char.as_ref()
+                        && !event.keystroke.modifiers.control
+                        && !event.keystroke.modifiers.platform
+                    {
+                        this.palette_input.push_str(text);
+                    }
+                    cx.notify();
+                }),
+            )
+            .text_color(rgb(if self.palette_input.is_empty() {
+                tokens::TEXT_3
+            } else {
+                tokens::TEXT_1
+            }))
+            .child(if self.palette_input.is_empty() {
+                SharedString::from("Type a command…")
+            } else {
+                SharedString::from(self.palette_input.clone())
+            });
+        let mut rows = div().flex().flex_col().gap_1();
+        for (index, command) in commands.iter().enumerate() {
+            let label = match command {
+                PaletteCommand::NewThread => "New thread",
+                PaletteCommand::OpenInbox => "Open inbox",
+                PaletteCommand::ToggleContextPane => "Toggle context pane",
+                PaletteCommand::OpenSettings => "Open settings",
+                PaletteCommand::TakeComputer => "Take computer",
+            };
+            let command = command.clone();
+            rows = rows.child(
+                div()
+                    .id(format!("palette-command-{index}"))
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label(label)
+                    .flex()
+                    .items_center()
+                    .h(px(tokens::ROW_HEIGHT))
+                    .px_3()
+                    .rounded(px(tokens::RADIUS_CONTROL))
+                    .cursor_pointer()
+                    .when(index == 0, |x| x.bg(rgb(tokens::BG_HOVER)))
+                    .hover(|s| s.bg(rgb(tokens::BG_HOVER)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.run_palette_command(command.clone(), cx);
+                    }))
+                    .child(text(label, tokens::TEXT_1)),
+            );
+        }
+        div().flex().justify_center().pt_16().w_full().child(
+            card()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_2()
+                .w(px(560.0))
+                .bg(rgb(tokens::BG_RAISED))
+                .border_color(rgb(tokens::LINE_STRONG))
+                .shadow_lg()
+                .child(input)
+                .child(rows),
+        )
+    }
+
+    fn interactive_composer(&self, cx: &mut Context<Self>) -> Div {
+        let draft = parse_composer(&self.composer_input);
+        let access = ["cloud", "local", "isolated"][self.composer_access];
+        let effort = ["low", "medium", "high"][self.composer_effort];
+        let model_choice = if self.state.model_options.is_empty() {
+            None
+        } else {
+            Some(&self.state.model_options[self.composer_model % self.state.model_options.len()])
+        };
+        let model_label = model_choice
+            .map(|x| x.display_name.as_str())
+            .unwrap_or(draft.model.as_str());
+        let input = div()
+            .id("composer-input")
+            .role(gpui::accesskit::Role::TextInput)
+            .aria_label("Composer message")
+            .track_focus(&self.composer_focus)
+            .px_2()
+            .py_2()
+            .min_h(px(44.0))
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .on_click(cx.listener(|this, _, window, cx| {
+                let focus = this.composer_focus.clone();
+                window.focus(&focus, cx);
+                cx.notify();
+            }))
+            .on_key_down(
+                cx.listener(|this, event: &gpui::KeyDownEvent, _window, cx| {
+                    let key = event.keystroke.key.as_str();
+                    let command =
+                        event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                    if key == "backspace" {
+                        this.composer_input.pop();
+                    } else if key == "enter" {
+                        if event.keystroke.modifiers.shift {
+                            this.composer_input.push('\n');
+                        } else {
+                            this.submit_composer(cx);
+                        }
+                    } else if key == "v" && command {
+                        if let Some(item) = cx.read_from_clipboard() {
+                            for entry in item.entries {
+                                match entry {
+                                    gpui::ClipboardEntry::String(text) => {
+                                        this.composer_input.push_str(&text.text)
+                                    }
+                                    gpui::ClipboardEntry::Image(_) => {
+                                        this.composer_images += 1;
+                                        this.composer_input.push_str(" [image]");
+                                    }
+                                    gpui::ClipboardEntry::ExternalPaths(paths) => {
+                                        for path in &paths.0 {
+                                            this.composer_input
+                                                .push_str(&format!(" @{}", path.display()));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if let Some(text) = event.keystroke.key_char.as_ref()
+                        && !command
+                    {
+                        this.composer_input.push_str(text);
+                    }
+                    cx.notify();
+                }),
+            )
+            .text_color(rgb(if self.composer_input.is_empty() {
+                tokens::TEXT_3
+            } else {
+                tokens::TEXT_1
+            }))
+            .child(if self.composer_input.is_empty() {
+                SharedString::from("Message or describe the outcome…")
+            } else {
+                SharedString::from(self.composer_input.clone())
+            });
+        let strip = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .px_2()
+            .text_size(px(tokens::TEXT_SMALL))
+            .child(faint(format!(
+                "@{} files{}  access {access}",
+                draft.files.len(),
+                if self.composer_images > 0 {
+                    format!(" · {} image", self.composer_images)
+                } else {
+                    String::new()
+                }
+            )))
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .id("composer-plan")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.composer_plan = !this.composer_plan;
+                                cx.notify();
+                            }))
+                            .child(muted(
+                                if self.composer_plan
+                                    || draft.plan
+                                    || draft.command.as_deref() == Some("plan")
+                                {
+                                    "Plan on"
+                                } else {
+                                    "Plan off"
+                                },
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id("composer-access")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.composer_access = (this.composer_access + 1) % 3;
+                                cx.notify();
+                            }))
+                            .child(muted(format!("{access} ▾"))),
+                    )
+                    .when(
+                        self.model.route == Route::NewThread
+                            || (self.model.route == Route::Thread && self.state.threads.is_empty()),
+                        |x| {
+                            x.child(
+                                div()
+                                    .id("composer-model")
+                                    .role(gpui::accesskit::Role::Button)
+                                    .aria_label("Choose model")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if !this.state.model_options.is_empty() {
+                                            this.composer_model = (this.composer_model + 1)
+                                                % this.state.model_options.len();
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(muted(format!("{model_label} ▾"))),
+                            )
+                        },
+                    )
+                    .child(
+                        div()
+                            .id("composer-effort")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.composer_effort = (this.composer_effort + 1) % 3;
+                                cx.notify();
+                            }))
+                            .child(muted(format!("{effort} ▾ ↑"))),
+                    ),
+            );
+        let mut out = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .rounded(px(tokens::RADIUS_CARD))
+            .bg(rgb(tokens::BG_PANEL))
+            .border_1()
+            .border_color(rgb(tokens::LINE_STRONG))
+            .p_2()
+            .child(input)
+            .child(strip);
+        if let Some(error) = &self.composer_error {
+            out = out.child(muted(format!("Composer error: {error}")));
+        }
+        out
+    }
+
+    fn submit_composer(&mut self, cx: &mut Context<Self>) {
+        let mut draft = parse_composer(&self.composer_input);
+        if self.composer_plan {
+            draft.plan = true;
+        }
+        draft.effort = ["low", "medium", "high"][self.composer_effort].into();
+        draft.access = ["cloud", "local", "isolated"][self.composer_access].into();
+        let selected_model = if self.state.model_options.is_empty() {
+            None
+        } else {
+            Some(
+                self.state.model_options[self.composer_model % self.state.model_options.len()]
+                    .clone(),
+            )
+        };
+        if let Some(model) = &selected_model {
+            draft.model = model.model.clone();
+        }
+        if draft.text.trim().is_empty() && draft.command.is_none() {
+            return;
+        }
+        let prompt = draft.text.clone();
+        let raw_input = self.composer_input.clone();
+        let mut input = std::mem::take(&mut self.composer_input);
+        let trimmed = input.trim_start();
+        let first_word = trimmed.split_whitespace().next().unwrap_or("");
+        let explicit_command = matches!(
+            first_word,
+            "/plan" | "/btw" | "/side" | "/fork" | "/fork-summary" | "/wait" | "/continue"
+        );
+        if (self.composer_plan || draft.plan) && !explicit_command {
+            input = format!("/plan {}", trimmed);
+        }
+        self.composer_images = 0;
+        self.composer_error = None;
+        let budget_hit = self
+            .model
+            .selected_thread_id
+            .as_ref()
+            .and_then(|id| self.state.threads.get(id))
+            .and_then(|thread| Some((thread.spent.as_ref()?.usd, thread.budget.as_ref()?.max_usd?)))
+            .is_some_and(|(spent, cap)| spent >= cap);
+        if budget_hit && self.model.route == Route::Thread {
+            self.composer_error =
+                Some("Budget cap reached; raise the cap or stop the thread".into());
+            self.composer_input = raw_input;
+            cx.notify();
+            return;
+        }
+        if let Some(mut client) = self.client.clone() {
+            let route = self.model.route;
+            let selected = if route == Route::Captain {
+                self.model.selected_captain_id.clone()
+            } else {
+                self.model.selected_thread_id.clone()
+            }
+            .or_else(|| self.state.threads.keys().next().cloned());
+            cx.spawn(async move |this, cx| {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move {
+                        if route == Route::NewThread || selected.is_none() {
+                            client
+                                .create_thread(
+                                    &prompt,
+                                    &input,
+                                    selected_model.as_ref(),
+                                    selected_model.as_ref().and_then(|model| {
+                                        if model.efforts.is_empty() {
+                                            None
+                                        } else if model.efforts.iter().any(|x| x == &draft.effort) {
+                                            Some(draft.effort.as_str())
+                                        } else {
+                                            model.efforts.first().map(String::as_str)
+                                        }
+                                    }),
+                                    &draft.access,
+                                )
+                                .map(Some)
+                        } else {
+                            if let Some(thread_id) = selected {
+                                client.message_thread(
+                                    &thread_id,
+                                    &input,
+                                    if draft.command.is_some() {
+                                        "steer"
+                                    } else {
+                                        "queue"
+                                    },
+                                )?;
+                            }
+                            Ok(None)
+                        }
+                    })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    match result {
+                        Ok(Some(thread)) => {
+                            this.model.selected_thread_id = Some(thread.id.clone());
+                            this.state.threads.insert(thread.id.clone(), thread);
+                            this.model.route = Route::Thread;
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            this.composer_error = Some(error.to_string());
+                            this.composer_input = raw_input.clone();
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        } else if self.model.route == Route::NewThread {
+            self.composer_error = Some("not connected to a fleet; the thread was not created".into());
+            self.composer_input = raw_input;
+        }
+    }
+
+    fn start_view(&self, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap_6()
+            .size_full()
+            .p_8()
+            .child(hero("what should the fleet do?"))
+            .child(div().w_full().max_w(px(720.0)).child(self.interactive_composer(cx)))
+    }
+
+    fn workspace_heading(&self) -> Option<SharedString> {
+        if self.model.route == Route::Captain {
+            return self
+                .model
+                .selected_captain_id
+                .as_ref()
+                .and_then(|id| self.state.captains.get(id))
+                .or_else(|| self.state.captains.values().next())
+                .map(|x| x.title.clone().into());
+        }
+        self.model
+            .selected_thread_id
+            .as_ref()
+            .or_else(|| self.state.events.keys().next())
+            .and_then(|id| self.state.threads.get(id))
+            .map(|x| x.title.clone().into())
+    }
+
+    fn thread_workspace_view(&self, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_1()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .when_some(self.workspace_heading(), |x, heading| {
+                        x.child(
+                            div()
+                                .px_6()
+                                .pt_5()
+                                .text_size(px(16.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(tokens::TEXT_1))
+                                .child(heading),
+                        )
+                    })
+                    .child(transcript_screen(
+                        &self.state,
+                        self.model.selected_thread_id.as_deref(),
+                    ))
+                    .child(div().px_6().pb_5().child(self.interactive_composer(cx))),
+            )
+            .when(self.context_visible, |x| {
+                x.child(context_pane(
+                    &self.state,
+                    self.model.selected_captain_id.as_deref(),
+                    cx,
+                ))
+            })
+    }
+
+    fn focus_for(&self, field: ConnectField) -> &FocusHandle {
+        match field {
+            ConnectField::Server => &self.server_focus,
+            ConnectField::Email => &self.email_focus,
+            ConnectField::Password => &self.password_focus,
+        }
+    }
+
+    fn value_mut(&mut self, field: ConnectField) -> &mut String {
+        match field {
+            ConnectField::Server => &mut self.connect_server,
+            ConnectField::Email => &mut self.connect_email,
+            ConnectField::Password => &mut self.connect_password,
+        }
+    }
+
+    fn value(&self, field: ConnectField) -> &str {
+        match field {
+            ConnectField::Server => &self.connect_server,
+            ConnectField::Email => &self.connect_email,
+            ConnectField::Password => &self.connect_password,
+        }
+    }
+
+    fn connect_input(
+        &self,
+        id: &'static str,
+        placeholder: &'static str,
+        field: ConnectField,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let focus = self.focus_for(field).clone();
+        let raw = self.value(field);
+        let shown = if field == ConnectField::Password && !raw.is_empty() {
+            "•".repeat(raw.len())
+        } else {
+            raw.to_string()
+        };
+        div()
+            .flex()
+            .items_center()
+            .h(px(36.0))
+            .px_3()
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .bg(rgb(tokens::BG_INPUT))
+            .border_1()
+            .border_color(rgb(tokens::LINE))
+            .hover(|s| s.border_color(rgb(tokens::LINE_STRONG)))
+            .focus(|s| s.border_color(rgb(tokens::TEXT_3)))
+            .text_color(rgb(if raw.is_empty() {
+                tokens::TEXT_3
+            } else {
+                tokens::TEXT_1
+            }))
+            .child(if shown.is_empty() {
+                SharedString::from(placeholder)
+            } else {
+                SharedString::from(shown)
+            })
+            .id(id)
+            .track_focus(&focus)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let focus = this.focus_for(field).clone();
+                window.focus(&focus, cx);
+            }))
+            .on_key_down(
+                cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
+                    let key = event.keystroke.key.as_str();
+                    let command =
+                        event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                    match key {
+                        "backspace" => {
+                            this.value_mut(field).pop();
+                        }
+                        "tab" => {
+                            let next = match field {
+                                ConnectField::Server => ConnectField::Email,
+                                ConnectField::Email => ConnectField::Password,
+                                ConnectField::Password => ConnectField::Server,
+                            };
+                            let focus = this.focus_for(next).clone();
+                            window.focus(&focus, cx);
+                        }
+                        "enter" => this.submit_connect(cx),
+                        "v" if command => {
+                            if let Some(text) =
+                                cx.read_from_clipboard().and_then(|item| item.text())
+                            {
+                                this.value_mut(field).push_str(&text.replace('\n', " "));
+                            }
+                        }
+                        _ if !command => {
+                            if let Some(text) = &event.keystroke.key_char {
+                                this.value_mut(field).push_str(text);
+                            }
+                        }
+                        _ => {}
+                    }
+                    cx.notify();
+                }),
+            )
+    }
+
+    fn connect_view(&self, expired: bool, cx: &mut Context<Self>) -> Div {
+        let mut body = card()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .w(px(400.0))
+            .p_6()
+            .child(div().pb_2().child(title(if expired {
+                "Session expired"
+            } else {
+                "Connect to Cursor"
+            })))
+            .child(field_label("Server"))
+            .child(self.connect_input(
+                "connect-server",
+                "https://cursor.local",
+                ConnectField::Server,
+                cx,
+            ))
+            .child(div().pt_1().child(field_label("Email")))
+            .child(self.connect_input("connect-email", "you@example.com", ConnectField::Email, cx))
+            .child(div().pt_1().child(field_label("Password")))
+            .child(self.connect_input("connect-password", "password", ConnectField::Password, cx))
+            .child(div().h(px(6.0)))
+            .child(
+                primary_button(if self.connecting {
+                    "Connecting…"
+                } else {
+                    "Connect"
+                })
+                .id("connect-submit")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.submit_connect(cx);
+                })),
+            );
+        if let Some(error) = &self.connect_error {
+            body = body.child(muted(error.clone()));
+        }
+        div()
+            .flex()
+            .justify_center()
+            .items_start()
+            .pt_16()
+            .size_full()
+            .child(body)
+    }
+
+    fn submit_connect(&mut self, cx: &mut Context<Self>) {
+        if self.connecting
+            || self.connect_server.trim().is_empty()
+            || self.connect_email.trim().is_empty()
+        {
+            return;
+        }
+        self.connecting = true;
+        self.connect_error = None;
+        let server = self.connect_server.trim().trim_end_matches('/').to_string();
+        if insecure_remote_http(&server) {
+            self.connecting = false;
+            self.connect_error =
+                Some("use https:// for remote servers; http:// is localhost-only".into());
+            cx.notify();
+            return;
+        }
+        let email = self.connect_email.trim().to_string();
+        let password = std::mem::take(&mut self.connect_password);
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let mut client = FlotillaClient::new(server);
+                    client.login(&email, &password)?;
+                    let snapshot = load_snapshot(&mut client);
+                    Ok::<(FlotillaClient, Result<AppState, ClientError>), ClientError>((
+                        client, snapshot,
+                    ))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.connecting = false;
+                match result {
+                    Ok((client, snapshot)) => {
+                        this.client = Some(client.clone());
+                        let Some(session) = client.session.clone() else {
+                            this.connect_error = Some("missing session".into());
+                            cx.notify();
+                            return;
+                        };
+                        save_connection_credentials(
+                            &client.base_url,
+                            &session.cookie,
+                            &session.csrf_token,
+                            &default_session_file(),
+                        );
+                        match snapshot {
+                            Ok(state) => {
+                                this.state = state;
+                                this.model.route = Route::Inbox;
+                            }
+                            Err(ClientError::SessionExpired) => {
+                                this.model.route = Route::SessionExpired
+                            }
+                            Err(error) => this.connect_error = Some(format!("{error}")),
+                        }
+                    }
+                    Err(ClientError::SessionExpired) => {
+                        this.connect_error = Some("invalid credentials".into())
+                    }
+                    Err(error) => this.connect_error = Some(format!("{error}")),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}
+
+fn connect_startup_client(client: &mut FlotillaClient) -> Result<(), ClientError> {
+    let Some(token) = client.local_token.clone() else {
+        return Ok(());
+    };
+    if client.healthz() {
+        match client.connect_local(&token) {
+            Ok(()) => {
+                if let Some(session) = &client.session {
+                    save_connection_credentials(
+                        &client.base_url,
+                        &session.cookie,
+                        &session.csrf_token,
+                        &default_session_file(),
+                    );
+                }
+                return Ok(());
+            }
+            Err(ClientError::Forbidden) => return Err(ClientError::Forbidden),
+            Err(_) => {}
+        }
+    }
+    for _ in 0..90 {
+        if client.healthz() {
+            match client.connect_local(&token) {
+                Ok(()) => {
+                    if let Some(session) = &client.session {
+                        save_connection_credentials(
+                            &client.base_url,
+                            &session.cookie,
+                            &session.csrf_token,
+                            &default_session_file(),
+                        );
+                    }
+                    return Ok(());
+                }
+                Err(ClientError::Forbidden) => return Err(ClientError::Forbidden),
+                Err(_) => {}
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    Err(ClientError::Io(
+        "Run `./cursor up` in the Cursor folder, then reopen.".into(),
+    ))
+}
+
+pub fn load_snapshot(client: &mut FlotillaClient) -> Result<AppState, ClientError> {
+    let mut state = AppState::default();
+    for thread in client.threads()? {
+        state.threads.insert(thread.id.clone(), thread);
+    }
+    for captain in client.captains()? {
+        if let Ok(digest) = client.digest(&captain.id) {
+            state.digests.insert(captain.id.clone(), digest);
+        }
+        state.captains.insert(captain.id.clone(), captain);
+    }
+    if let Ok(models) = client.model_picker() {
+        state.model_options = models;
+    }
+    for approval in client.approvals()? {
+        state.approvals.insert(approval.id.clone(), approval);
+    }
+    Ok(state)
+}
+
+impl Render for ShellView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.load_startup_snapshot(cx);
+        let needs_count = needs_you(&self.state).len();
+        window.set_window_title(&window_title(needs_count));
+        if needs_count > self.last_needs_count {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|x| x.as_millis() as u64)
+                .unwrap_or(0);
+            if self.notifier.notify("Cursor needs you", now) {
+                cx.show_system_notification(gpui::SystemNotification {
+                    tag: "flotilla-needs-you".into(),
+                    title: "Cursor needs you".into(),
+                    body: format!("{needs_count} item(s) need attention").into(),
+                    actions: vec![],
+                });
+            }
+        }
+        self.last_needs_count = needs_count;
+        self.model.focus_count = needs_count.max(1);
+        if self.model.focus >= self.model.focus_count {
+            self.model.focus = self.model.focus_count - 1;
+        }
+        if !signin_route(self.model.route) {
+            let focus = if matches!(self.model.route, Route::NewThread | Route::Thread) {
+                self.composer_focus.clone()
+            } else if self.model.route == Route::Palette {
+                self.palette_focus.clone()
+            } else {
+                self.shell_focus.clone()
+            };
+            window.focus(&focus, cx);
+        }
+        if signin_route(self.model.route)
+            && !self.server_focus.is_focused(window)
+            && !self.email_focus.is_focused(window)
+            && !self.password_focus.is_focused(window)
+        {
+            let focus = self.server_focus.clone();
+            window.focus(&focus, cx);
+        }
+        if self.model.route == Route::Starting && !self.startup_animation_started {
+            self.startup_animation_started = true;
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(160))
+                        .await;
+                    let keep = this
+                        .update(cx, |this, cx| {
+                            this.startup_frame = this.startup_frame.wrapping_add(1);
+                            cx.notify();
+                            this.model.route == Route::Starting
+                        })
+                        .unwrap_or(false);
+                    if !keep {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
+        let used = self
+            .state
+            .threads
+            .values()
+            .filter_map(|thread| thread.spent.as_ref().map(|spent| micro_usd_to_usd(spent.usd)))
+            .sum::<f64>();
+        let cap = self
+            .state
+            .threads
+            .values()
+            .filter_map(|thread| thread.budget.as_ref()?.max_usd)
+            .map(micro_usd_to_usd)
+            .sum::<f64>();
+        let content = match self.model.route {
+            Route::Connect => self.connect_view(false, cx),
+            Route::Starting => starting_screen(self.startup_frame, self.show_startup_logs, cx),
+            Route::DockerMissing => docker_missing_screen(cx),
+            Route::SessionExpired => self.connect_view(true, cx),
+            Route::Inbox => inbox_screen(&self.state, self.model.focus, cx),
+            Route::Captain => self.thread_workspace_view(cx),
+            Route::Thread => self.thread_workspace_view(cx),
+            Route::Computer => computer_screen(&self.state, false, cx),
+            Route::Settings => settings_screen(&self.state, cx),
+            Route::Palette => self.palette_view(cx),
+            Route::NewThread => self.start_view(cx),
+            Route::Approval => approval_screen(&self.state, &self.model, cx),
+            Route::Diffs => diffs_screen(),
+            Route::Files => files_screen(),
+            Route::Prs => prs_screen(),
+            Route::Budget => budget_screen(&self.state, &self.model, cx),
+            Route::Takeover => computer_screen(&self.state, true, cx),
+        };
+        div()
+            .id("shell-root")
+            .track_focus(&self.shell_focus)
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                let shortcut =
+                    event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                if (this.composer_focus.is_focused(window) || this.palette_focus.is_focused(window))
+                    && !shortcut
+                {
+                    return;
+                }
+                if inactive_route(this.model.route) {
+                    return;
+                }
+                let key = event.keystroke.key.as_str();
+                if this.model.route == Route::Approval
+                    && let Ok(index) = key.parse::<usize>()
+                    && index > 0
+                {
+                    let approval_id = this
+                        .model
+                        .selected_approval_id
+                        .clone()
+                        .or_else(|| this.state.approvals.keys().next().cloned());
+                    if let Some(approval_id) = approval_id
+                        && let Some(option) = this
+                            .state
+                            .approvals
+                            .get(&approval_id)
+                            .and_then(|approval| approval.options.get(index - 1))
+                            .cloned()
+                    {
+                        this.answer_approval_direct(approval_id, option.id, cx);
+                        cx.notify();
+                    }
+                    return;
+                }
+                let command_key =
+                    event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                let command = match (command_key, key) {
+                    (true, "n") => "cmd+n",
+                    (true, "k") => "cmd+k",
+                    (true, "m") => "cmd+m",
+                    (false, "j") | (false, "down") => "j",
+                    (false, "k") | (false, "up") => "k",
+                    (false, "g") => "g",
+                    (false, "i") => "i",
+                    (false, "enter") => "enter",
+                    (false, "a") => "a",
+                    (false, "x") => "x",
+                    _ => "",
+                };
+                if !command.is_empty() {
+                    if matches!(command, "enter" | "a" | "x") && this.inbox_key(command, cx) {
+                    } else if command == "cmd+m" {
+                        if !this.state.model_options.is_empty() {
+                            this.composer_model =
+                                (this.composer_model + 1) % this.state.model_options.len();
+                        }
+                    } else {
+                        this.model = keypress(this.model.clone(), command);
+                    }
+                    cx.notify();
+                }
+            }))
+            .flex()
+            .gap_2()
+            .p(px(12.0))
+            .size_full()
+            .bg(linear_gradient(
+                155.0,
+                linear_color_stop(rgb(tokens::SEA_DEEP), 0.0),
+                linear_color_stop(rgb(tokens::SEA_ABYSS), 1.0),
+            ))
+            .font_family(tokens::UI_FONT)
+            .text_size(px(tokens::TEXT_UI))
+            .text_color(rgb(tokens::TEXT_1))
+            .when(!inactive_route(self.model.route), |x| {
+                x.child(sidebar(&self.state, self.model.route, cx))
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .when(!inactive_route(self.model.route), |x| {
+                        x.bg(rgb(tokens::BG_PANEL))
+                            .border_1()
+                            .border_color(rgb(tokens::LINE))
+                            .rounded(px(tokens::RADIUS_WINDOW))
+                            .overflow_hidden()
+                            .child(header("Cursor", used, cap, "⌘K", true))
+                    })
+                    .child(content),
+            )
+    }
+}
+
+fn window_options(cx: &gpui::App) -> WindowOptions {
+    let mut options = WindowOptions::default();
+    if let Some(titlebar) = options.titlebar.as_mut() {
+        titlebar.title = Some(SharedString::from("Cursor"));
+    }
+    options.app_id = Some("cursor".into());
+    options.window_bounds = Some(WindowBounds::centered(None, size(px(1440.0), px(900.0)), cx));
+    options.window_min_size = Some(size(px(960.0), px(640.0)));
+    if let Ok(icon) = image::load_from_memory(tokens::CURSOR_ICON_PNG) {
+        options.icon = Some(std::sync::Arc::new(icon.to_rgba8()));
+    }
+    options
+}
+
+pub fn run_shell_with_route(state: AppState, route: Route) {
+    gpui_platform::application().run(move |cx| {
+        cx.set_app_identity("dev.cursor", "Cursor");
+        register_fonts(cx);
+        cx.open_window(window_options(cx), |_, cx| {
+            cx.new(|cx| ShellView::new(state.clone(), route, cx))
+        })
+        .unwrap_or_else(|err| panic!("failed to open Cursor window: {err:#}"));
+    });
+}
+
+pub fn run_shell_with_startup_client(state: AppState, route: Route, client: FlotillaClient) {
+    gpui_platform::application().run(move |cx| {
+        cx.set_app_identity("dev.cursor", "Cursor");
+        register_fonts(cx);
+        cx.open_window(window_options(cx), |_, cx| {
+            cx.new(|cx| ShellView::new(state.clone(), route, cx).with_startup_client(client))
+        })
+        .unwrap_or_else(|err| panic!("failed to open Cursor window: {err:#}"));
+    });
+}
+
+pub fn run_shell(state: AppState) {
+    run_shell_with_route(state, Route::Inbox);
+}
+
+pub fn accessibility_walkthrough() -> Vec<&'static str> {
+    vec![
+        "sidebar",
+        "needs-you-row",
+        "primary-action",
+        "composer",
+        "context-tabs",
+    ]
+}
+
+pub fn control_name(control: &str) -> String {
+    match control {
+        "takeover" => "Take over computer",
+        "im_done" => "I'm done driving",
+        "approve" => "Approve requested action",
+        "deny" => "Deny requested action",
+        "composer" => "Message composer",
+        _ => control,
+    }
+    .into()
+}
+
+pub fn visible_event_range(total: usize, scroll: usize, viewport: usize) -> (usize, usize) {
+    let start = scroll.min(total);
+    (start, (start + viewport).min(total))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use flotilla_protocol::Input;
+    use flotilla_store::Action;
+
+    #[test]
+    fn keyboard_focus_and_routes() {
+        let model = ShellModel {
+            focus_count: 3,
+            ..Default::default()
+        };
+        let model = keypress(model, "j");
+        assert_eq!(model.focus, 1);
+        let model = keypress(model, "j");
+        assert_eq!(model.focus, 2);
+        let model = keypress(model, "j");
+        assert_eq!(model.focus, 2);
+        let model = keypress(model, "k");
+        assert_eq!(model.focus, 1);
+        assert_eq!(keypress(model, "g i").route, Route::Inbox);
+    }
+
+    #[test]
+    fn fake_state_drives_needs_inbox() {
+        let mut state = AppState::default();
+        state = flotilla_store::reduce(
+            state,
+            Action::InputRequested {
+                thread_id: "t".into(),
+                input: Input::Key {
+                    key: "enter".into(),
+                },
+            },
+        );
+        assert_eq!(needs_you(&state).len(), 1);
+    }
+
+    #[test]
+    fn keyboard_walkthrough_names_every_control() {
+        assert_eq!(accessibility_walkthrough().len(), 5);
+        assert_eq!(control_name("takeover"), "Take over computer");
+        assert_eq!(control_name("im_done"), "I'm done driving");
+    }
+
+    #[test]
+    fn scroll_10k_events_is_indexed_not_materialized() {
+        assert_eq!(visible_event_range(10_000, 9_900, 50), (9_900, 9_950));
+        assert_eq!(visible_event_range(10_000, 20_000, 50), (10_000, 10_000));
+    }
+    #[test]
+    fn sequence_g_then_i_opens_inbox() {
+        let model = ShellModel {
+            route: Route::Settings,
+            ..Default::default()
+        };
+        let model = keypress(model, "g");
+        assert!(model.pending_g);
+        let model = keypress(model, "i");
+        assert_eq!(model.route, Route::Inbox);
+        assert!(!model.pending_g);
+    }
+}

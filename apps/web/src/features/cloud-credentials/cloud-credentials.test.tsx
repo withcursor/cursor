@@ -1,0 +1,2 @@
+import React from 'react';import{renderToStaticMarkup}from'react-dom/server';import{expect,it}from'vitest';import feature,{cloudIssuerText}from'./index.js';
+it('CAPY-390: Settings → Cloud credentials shows the issuer and discovery URL',()=>{expect(cloudIssuerText({issuer:'https://f/api/v1/cloud-oidc/issuers/org_1',discovery:'https://f/api/v1/cloud-oidc/issuers/org_1/.well-known/openid-configuration'})).toContain('Issuer: https://f');const html=renderToStaticMarkup(feature.element);expect(html).toContain('Settings → Cloud credentials');expect(html).toContain('OIDC issuer')});

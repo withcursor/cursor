@@ -1,0 +1,10 @@
+.git
+node_modules
+**/node_modules
+apps/desktop/target
+arch-test
+ARCH-TEST-REPORT.md
+*.log
+.env
+.env.*
+!.env.example

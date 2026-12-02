@@ -1,0 +1,7 @@
+#!/bin/sh
+# Backward-compatible alias for the Cursor operator CLI.
+case $0 in
+  */*) root_dir=${0%/*} ;;
+  *) root_dir=. ;;
+esac
+exec "$root_dir/cursor" "$@"

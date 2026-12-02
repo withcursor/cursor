@@ -1,0 +1,192 @@
+#!/bin/sh
+set -eu
+
+case $0 in
+  */*) root_dir=${0%/*} ;;
+  *) root_dir=. ;;
+esac
+ROOT=$(unset CDPATH; cd -- "$root_dir" && pwd)
+cd "$ROOT"
+
+cmd=up
+if [ $# -gt 0 ]; then
+  case $1 in
+    up|open|down|logs|status) cmd=$1; shift ;;
+    --*) cmd=up ;;
+    *) echo "Unknown command: $1. Use up, open, down, logs or status." >&2; exit 2 ;;
+  esac
+fi
+
+PUBLIC=0
+NO_OPEN=0
+for arg in "$@"; do
+  case $arg in
+    --public) PUBLIC=1 ;;
+    --no-open) NO_OPEN=1 ;;
+    *) echo "Unknown flag: $arg. Use --public or --no-open." >&2; exit 2 ;;
+  esac
+done
+
+compose() {
+  docker compose --env-file flotilla-images.env --env-file .env -p flotilla "$@"
+}
+
+env_value() {
+  if [ -f .env ]; then sed -n "s/^$1=//p" .env | tail -n 1; fi
+}
+
+write_env_value() {
+  key=$1
+  value=$2
+  tmp=$(mktemp)
+  if [ -f .env ]; then grep -v "^$key=" .env > "$tmp" 2>/dev/null || :; fi
+  printf '%s=%s\n' "$key" "$value" >> "$tmp"
+  cat "$tmp" > .env
+  rm -f "$tmp"
+  chmod 600 .env
+}
+
+ensure_env() {
+  if [ ! -f .env ]; then
+    (umask 077; : > .env)
+  else
+    chmod 600 .env 2>/dev/null || :
+  fi
+  token=$(env_value FLOTILLA_LOCAL_TOKEN)
+  if [ ${#token} -lt 32 ]; then
+    token=$(openssl rand -hex 32)
+    write_env_value FLOTILLA_LOCAL_TOKEN "$token"
+  fi
+}
+
+need_docker() {
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "Docker is not installed. Fix: install Docker with Compose v2, then run ./cursor up again." >&2
+    exit 1
+  fi
+  if ! docker compose version >/dev/null 2>&1; then
+    echo "Docker Compose v2 is missing. Fix: install the docker-compose-plugin, then run ./cursor up again." >&2
+    exit 1
+  fi
+  if ! docker info >/dev/null 2>&1; then
+    echo "The Docker daemon is not running. Fix: start Docker, then run ./cursor up again." >&2
+    exit 1
+  fi
+}
+
+healthy() {
+  curl -fsS --max-time 2 http://localhost:8080/healthz 2>/dev/null | grep -q '^ok'
+}
+
+wait_healthy() {
+  count=0
+  timeout=${FLOTILLA_HEALTH_TIMEOUT:-90}
+  while [ $count -lt "$timeout" ]; do
+    if healthy; then return 0; fi
+    count=$((count + 1))
+    sleep 1
+  done
+  return 1
+}
+
+progress() {
+  if [ "${FLOTILLA_DESKTOP_PROGRESS:-0}" = 1 ]; then printf 'progress:%s\n' "$1"; fi
+}
+
+json_escape() {
+  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+write_local_config() {
+  token=$(env_value FLOTILLA_LOCAL_TOKEN)
+  config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+  mkdir -p "$config_home/flotilla"
+  home_json=$(json_escape "$ROOT")
+  tmp="$config_home/flotilla/local.json.tmp"
+  (umask 077; printf '{"serverUrl":"http://localhost:8080","token":"%s","home":"%s"}\n' "$token" "$home_json" > "$tmp")
+  mv "$tmp" "$config_home/flotilla/local.json"
+  chmod 600 "$config_home/flotilla/local.json"
+}
+
+open_url() {
+  [ "$NO_OPEN" -eq 0 ] || return 0
+  if command -v xdg-open >/dev/null 2>&1; then xdg-open "$1" >/dev/null 2>&1 & return 0; fi
+  if command -v open >/dev/null 2>&1; then open "$1" >/dev/null 2>&1 & return 0; fi
+  if command -v wslview >/dev/null 2>&1; then wslview "$1" >/dev/null 2>&1 & return 0; fi
+  return 0
+}
+
+print_failure() {
+  echo "Cursor did not become ready. Fix: inspect the server lines below, correct the error, then run ./cursor up again." >&2
+  compose logs --tail 20 server 2>/dev/null | sed 's/\(first-run setup token: \).*/\1<redacted>/; s/\(FLOTILLA_LOCAL_[T]OKEN=\).*/\1<redacted>/' >&2 || :
+}
+
+enter_link() {
+  token=$(env_value FLOTILLA_LOCAL_TOKEN)
+  printf 'http://localhost:8080/api/v1/auth/local/enter?token=%s&to=/' "$token"
+}
+
+case $cmd in
+  down)
+    need_docker
+    compose down
+    ;;
+  logs)
+    need_docker
+    compose logs "$@"
+    ;;
+  status)
+    need_docker
+    compose ps
+    ;;
+  open)
+    ensure_env
+    open_url "$(enter_link)"
+    if [ "$NO_OPEN" -eq 1 ]; then printf 'Cursor is ready: http://localhost:8080\n'; else printf 'Cursor is ready: http://localhost:8080 (opened in your browser)\n'; fi
+    ;;
+  up)
+    need_docker
+    progress docker-ok
+    ensure_env
+    progress server-healthy
+    if [ "$PUBLIC" -eq 1 ]; then
+      FLOTILLA_BIND=0.0.0.0
+      FLOTILLA_LOCAL=0
+      export FLOTILLA_BIND FLOTILLA_LOCAL
+    fi
+    pull_log=$(mktemp)
+    progress images-pulling
+    COMPOSE_PROGRESS=quiet compose pull --ignore-pull-failures --quiet >"$pull_log" 2>&1 || :
+    progress images-ready
+    up_log=$(mktemp)
+    progress compose-starting
+    if ! COMPOSE_PROGRESS=quiet compose up -d --wait >"$up_log" 2>&1; then
+      cat "$up_log" >&2
+      rm -f "$pull_log" "$up_log"
+      print_failure
+      exit 1
+    fi
+    rm -f "$pull_log" "$up_log"
+    progress compose-up
+    progress server-waiting
+    if ! wait_healthy; then
+      print_failure
+      exit 1
+    fi
+    if [ "$PUBLIC" -eq 1 ]; then
+      setup_token=$(COMPOSE_PROGRESS=quiet compose exec -T server node apps/server/dist/print-setup-token.js 2>/dev/null | tr -d '\r\n' || :)
+      lan_ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+      [ -n "$lan_ip" ] || lan_ip=localhost
+      if [ -n "$setup_token" ]; then
+        printf 'Cursor setup: http://%s:8080/#/setup?token=%s\n' "$lan_ip" "$setup_token"
+      else
+        echo "Cursor is running, but the setup token is unavailable. Fix: check ./cursor logs server." >&2
+        exit 1
+      fi
+    else
+      write_local_config
+      open_url "$(enter_link)"
+      if [ "$NO_OPEN" -eq 1 ]; then printf 'Cursor is ready: http://localhost:8080\n'; else printf 'Cursor is ready: http://localhost:8080 (opened in your browser)\n'; fi
+    fi
+    ;;
+esac

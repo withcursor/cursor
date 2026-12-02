@@ -1,0 +1,4 @@
+import{Hono,type Context}from'hono';import pg from'pg';import{AutomationTriggerStore}from'../automation-triggers/index.js';
+const user=(c:Context)=>c.get('userId')as string;let one:AutomationTriggerStore|null=null;export function automationTriggerStore(databaseUrl=process.env.DATABASE_URL??'postgres://postgres@postgres:5432/flotilla'){one??=new AutomationTriggerStore(new pg.Pool({connectionString:databaseUrl}),{async run(){throw new Error('automation runner unconfigured')}},{async post(){throw new Error('automation poster unconfigured')}});return one}
+export function createAutomationTriggersRoute(getStore=()=>automationTriggerStore()){const app=new Hono();app.put('/automations/:id/trigger-settings',async c=>c.json(await getStore().configure(c.req.param('id'),await c.req.json(),user(c))));return{basePath:'/api/v1',app,public:false}}
+export default createAutomationTriggersRoute();

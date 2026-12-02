@@ -1,0 +1,69 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: flotilla
+    networks: [db]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+    volumes: [pgdata:/var/lib/postgresql/data]
+  thread-image:
+    image: ${FLOTILLA_THREAD_IMAGE:-ghcr.io/flotilla-ai/flotilla-thread:${FLOTILLA_TAG:-main}}
+    build: { context: ., dockerfile: deploy/thread.Dockerfile }
+    command: ["true"]
+  computer-image:
+    image: flotilla-computer:dev
+    build: { context: ., dockerfile: deploy/computer.Dockerfile }
+    command: ["true"]
+    profiles: ["computer"]
+  computer-isolated-image:
+    image: flotilla-computer-isolated:dev
+    build: { context: ., dockerfile: deploy/computer-isolated.Dockerfile }
+    command: ["true"]
+    profiles: ["computer"]
+  server:
+    image: ${FLOTILLA_SERVER_IMAGE:-ghcr.io/flotilla-ai/flotilla-server:${FLOTILLA_TAG:-main}}
+    build: { context: ., dockerfile: deploy/server.Dockerfile }
+    ports: ["${FLOTILLA_BIND:-127.0.0.1}:8080:8080", "${FLOTILLA_BIND:-127.0.0.1}:8081:8081"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      thread-image: { condition: service_completed_successfully }
+    networks: [db, edge, default]
+    command: ["sh","-c","test -f /run/flotilla-gate/token || node -e \"process.stdout.write(require('crypto').randomBytes(32).toString('base64url'))\" > /run/flotilla-gate/token; exec node apps/server/dist/index.js"]
+    environment:
+      DATABASE_URL: postgres://postgres@postgres:5432/flotilla
+      FLOTILLA_DOMAIN: localhost
+      FLOTILLA_THREAD_IMAGE: ${FLOTILLA_THREAD_IMAGE:-ghcr.io/flotilla-ai/flotilla-thread:${FLOTILLA_TAG:-main}}
+      FLOTILLA_MASTER_KEY_FILE: /run/secrets/master_key
+      FLOTILLA_LOCAL_TOKEN: ${FLOTILLA_LOCAL_TOKEN:-}
+      FLOTILLA_LOCAL: ${FLOTILLA_LOCAL:-1}
+      FLOTILLA_BIND: ${FLOTILLA_BIND:-127.0.0.1}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - data:/data
+      - gate-secret:/run/flotilla-gate
+      - secrets:/run/secrets
+  gate:
+    image: ${FLOTILLA_SERVER_IMAGE:-ghcr.io/flotilla-ai/flotilla-server:${FLOTILLA_TAG:-main}}
+    build: { context: ., dockerfile: deploy/server.Dockerfile }
+    command: ["node", "apps/gate/dist/main.js"]
+    environment:
+      GATE_EDGE_HOST: gate-edge
+    networks:
+      edge:
+        aliases: [gate-edge]
+      default: {}
+    labels: ["flotilla.role=gate"]
+    volumes: ["gate-secret:/run/flotilla-gate:ro"]
+networks:
+  db: { internal: true }
+  edge: { internal: true }
+  default: {}
+volumes:
+  pgdata: {}
+  data: {}
+  gate-secret: {}
+  secrets: {}

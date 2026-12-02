@@ -1,0 +1,41 @@
+#cloud-config
+# generated golden fixture: no private keys, passwords, sudo, or host mounts
+users:
+  - name: agent
+    shell: /bin/sh
+    sudo: false
+    lock_passwd: true
+package_update: true
+packages: [xvfb, x11-utils, nodejs, npm]
+write_files:
+  - path: /home/agent/.flotilla-provisioned
+    permissions: '0644'
+    content: flotilla guest provision marker
+  - path: /home/agent/start-computer.sh
+    permissions: '0755'
+    content: |
+      #!/bin/sh
+      Xvfb :99 -screen 0 1280x800x24 >/tmp/xvfb.log 2>&1 &
+      for i in 1 2 3 4 5 6 7 8 9 10; do xdpyinfo -display :99 >/dev/null 2>&1 && break; sleep 0.1; done
+      browser=$(echo /home/agent/.cache/ms-playwright/chromium-*/chrome-linux*/chrome)
+      exec "$browser" --headful --no-sandbox --disable-dev-shm-usage --remote-debugging-address=0.0.0.0 --remote-debugging-port=9222 --user-data-dir=/home/agent/.flotilla-profile about:blank
+  - path: /etc/systemd/system/flotilla-computer.service
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=Cursor isolated computer browser
+      After=network.target
+      [Service]
+      User=agent
+      Environment=DISPLAY=:99 HOME=/home/agent
+      ExecStart=/home/agent/start-computer.sh
+      Restart=always
+      [Install]
+      WantedBy=multi-user.target
+runcmd:
+  - mkdir -p /home/agent/.flotilla-profile /home/agent/workspaces
+  - chown -R agent:agent /home/agent
+  - npm install -g @playwright/mcp@0.0.67
+  - PLAYWRIGHT_BROWSERS_PATH=/home/agent/.cache/ms-playwright npx playwright@1.59.0-alpha-1771028105000 install --with-deps chromium
+  - systemctl daemon-reload
+  - systemctl enable --now flotilla-computer.service

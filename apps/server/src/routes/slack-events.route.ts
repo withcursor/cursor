@@ -1,0 +1,3 @@
+import{Hono}from'hono';import{slackStore}from'./slack.route.js';
+export function createSlackEventsRoute(getStore=()=>slackStore()){const app=new Hono();app.post('/slack/events',async c=>{const body=await c.req.text();getStore().verify(c.req.header('x-slack-request-timestamp')??'',c.req.header('x-slack-signature')??'',body);const envelope=JSON.parse(body);if(envelope.type==='url_verification')return c.text(String(envelope.challenge??''));const ev=envelope.type==='event_callback'?envelope.event:envelope;const owner=await getStore().ownerFor(String(ev.team??envelope.team_id??''),ev.user);return c.json(await getStore().mention(owner,ev))});return{basePath:'/api/v1',app,public:true}}
+export default createSlackEventsRoute();
