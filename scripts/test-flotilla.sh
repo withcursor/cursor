@@ -12,7 +12,7 @@ repo="$tmp/repo"
 fakebin="$tmp/bin"
 home="$tmp/home"
 mkdir -p "$repo" "$fakebin" "$home"
-cp flotilla flotilla-images.env "$repo/"
+cp flotilla cursor flotilla-images.env "$repo/"
 
 cat > "$fakebin/docker" <<'FAKE'
 #!/bin/sh
@@ -47,14 +47,14 @@ chmod +x "$fakebin/docker" "$fakebin/curl" "$fakebin/xdg-open"
 # Missing Docker fails before requiring any external path tools.
 (
   cd "$repo"
-  if PATH=/nonexistent /bin/sh ./flotilla up >"$tmp/missing.out" 2>&1; then exit 1; fi
+  if PATH=/nonexistent /bin/sh ./cursor up >"$tmp/missing.out" 2>&1; then exit 1; fi
 )
 grep -q 'Docker is not installed. Fix:' "$tmp/missing.out" || fail 'missing Docker fix line'
 echo 'ok - missing Docker prints one fix line'
 
 # A down daemon is a separate plain diagnosis.
 export FAKE_DOCKER_LOG="$tmp/docker.log" XDG_OPEN_LOG="$tmp/opened.log"
-if (cd "$repo" && PATH="$fakebin:$PATH" FAKE_DAEMON_UP=0 HOME="$home" XDG_CONFIG_HOME="$home/.config" ./flotilla up >"$tmp/daemon.out" 2>&1); then
+if (cd "$repo" && PATH="$fakebin:$PATH" FAKE_DAEMON_UP=0 HOME="$home" XDG_CONFIG_HOME="$home/.config" ./cursor up >"$tmp/daemon.out" 2>&1); then
   fail 'daemon-down run unexpectedly succeeded'
 fi
 grep -q 'The Docker daemon is not running. Fix:' "$tmp/daemon.out" || fail 'daemon fix line'
@@ -65,8 +65,8 @@ token=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 key=FLOTILLA_LOCAL_TOKEN
 printf '%s=%s\n' "$key" "$token" > "$repo/.env"
 chmod 600 "$repo/.env"
-(cd "$repo" && PATH="$fakebin:$PATH" HOME="$home" XDG_CONFIG_HOME="$home/.config" ./flotilla up >"$tmp/up.out")
-expected='Flotilla is ready: http://localhost:8080 (opened in your browser)'
+(cd "$repo" && PATH="$fakebin:$PATH" HOME="$home" XDG_CONFIG_HOME="$home/.config" ./cursor up >"$tmp/up.out")
+expected='Cursor is ready: http://localhost:8080 (opened in your browser)'
 [ "$(cat "$tmp/up.out")" = "$expected" ] || fail 'one-line ready output differed'
 [ "$(wc -l < "$tmp/up.out")" -eq 1 ] || fail 'ready output was not one line'
 grep -q "$token" "$tmp/up.out" && fail 'token appeared on stdout'
@@ -76,23 +76,28 @@ grep -q '"token":"'"$token"'"' "$home/.config/flotilla/local.json" || fail 'loca
 [ "$(stat -c %a "$home/.config/flotilla/local.json")" = 600 ] || fail 'local.json is not mode 600'
 echo 'ok - token reused, browser opened, stdout is one safe line'
 
-(cd "$repo" && PATH="$fakebin:$PATH" HOME="$home" XDG_CONFIG_HOME="$home/.config" ./flotilla up >"$tmp/up2.out")
+(cd "$repo" && PATH="$fakebin:$PATH" HOME="$home" XDG_CONFIG_HOME="$home/.config" ./cursor up >"$tmp/up2.out")
 [ "$(cat "$tmp/up2.out")" = "$expected" ] || fail 'second run output changed'
 [ "$(cat "$repo/.env")" = "$key=$token" ] || fail 'second run changed .env'
 echo 'ok - second run is safe and stable'
 
+# The legacy launcher remains a thin working alias.
+(cd "$repo" && PATH="$fakebin:$PATH" HOME="$home" XDG_CONFIG_HOME="$home/.config" ./flotilla up --no-open >"$tmp/alias.out")
+grep -q '^Cursor is ready: http://localhost:8080$' "$tmp/alias.out" || fail 'legacy flotilla alias did not reach cursor'
+echo 'ok - legacy flotilla alias works'
+
 
 # Public mode prints the setup link through the server command and never a local enter link.
-(cd "$repo" && PATH="$fakebin:$PATH" HOME="$home" XDG_CONFIG_HOME="$home/.config" ./flotilla up --public --no-open >"$tmp/public.out")
-grep -q '^Flotilla setup: http://.*/#/setup?token=fake-setup-token$' "$tmp/public.out" || fail 'public setup link missing'
+(cd "$repo" && PATH="$fakebin:$PATH" HOME="$home" XDG_CONFIG_HOME="$home/.config" ./cursor up --public --no-open >"$tmp/public.out")
+grep -q '^Cursor setup: http://.*/#/setup?token=fake-setup-token$' "$tmp/public.out" || fail 'public setup link missing'
 ! grep -q "$token" "$tmp/public.out" || fail 'public output leaked local token'
 echo 'ok - public mode prints setup link without local token'
 
 # Startup failure prints redacted server lines and a plain fix.
-if (cd "$repo" && PATH="$fakebin:$PATH" FAKE_HEALTHY=0 FLOTILLA_HEALTH_TIMEOUT=2 HOME="$home" XDG_CONFIG_HOME="$home/.config" ./flotilla up --no-open >"$tmp/unhealthy.out" 2>&1); then
+if (cd "$repo" && PATH="$fakebin:$PATH" FAKE_HEALTHY=0 FLOTILLA_HEALTH_TIMEOUT=2 HOME="$home" XDG_CONFIG_HOME="$home/.config" ./cursor up --no-open >"$tmp/unhealthy.out" 2>&1); then
   fail 'unhealthy run unexpectedly succeeded'
 fi
-grep -q 'Flotilla did not become ready. Fix:' "$tmp/unhealthy.out" || fail 'unhealthy fix line missing'
+grep -q 'Cursor did not become ready. Fix:' "$tmp/unhealthy.out" || fail 'unhealthy fix line missing'
 grep -q 'first-run setup token: <redacted>' "$tmp/unhealthy.out" || fail 'server lines were not redacted'
 echo 'ok - unhealthy start prints redacted logs and fix'
 

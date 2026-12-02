@@ -16,7 +16,7 @@ export function parseVariables(raw: unknown): EnvVarMutation[] {
   return raw.map((v: { name?: unknown; value?: unknown }) => {
     if (typeof v?.name !== 'string' || !ENV_NAME.test(v.name)) throw new ApiFailure('ValidationFailed', 'each variable needs a name matching [A-Za-z_][A-Za-z0-9_]*');
     if (typeof v.value !== 'string' || Buffer.byteLength(v.value) > MAX_VALUE_BYTES) throw new ApiFailure('ValidationFailed', `${v.name}: value must be a string up to 32 KiB`);
-    if (isReservedName(v.name)) throw new ApiFailure('ValidationFailed', `${v.name}: name is reserved by Flotilla`);
+    if (isReservedName(v.name)) throw new ApiFailure('ValidationFailed', `${v.name}: name is reserved by Cursor`);
     if (isGitHubCredential(v.name, v.value)) throw new ApiFailure('ValidationFailed', `${v.name}: GitHub tokens stay on the server and cannot be stored as env vars`);
     return { op: 'set', name: v.name, value: v.value };
   });

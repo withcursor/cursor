@@ -1,6 +1,6 @@
-# Flotilla
+# Cursor
 
-Flotilla is an open-source, self-hostable rebuild of [Capy](https://capy.ai): threads where coding agents work on isolated machines (Docker containers), with projects, pull requests, reviews, Captains and automations, all on your own host.
+Cursor is an open-source, self-hostable rebuild of [Capy](https://capy.ai): threads where coding agents work on isolated machines (Docker containers), with projects, pull requests, reviews, Captains and automations, all on your own host.
 
 Status: pre-release on branch `flotilla/p1`. Row-by-row parity is tracked in `docs/plan/PARITY.md`.
 
@@ -15,16 +15,16 @@ Status: pre-release on branch `flotilla/p1`. Row-by-row parity is tracked in `do
 ```sh
 git clone -b flotilla/p1 https://github.com/flotilla-ai/flotilla.git
 cd flotilla
-./flotilla up
+./cursor up
 ```
 
-`up` downloads the images it can, builds anything missing, starts Flotilla and opens <http://localhost:8080> already signed in. The sign-in proof is a random local token written once to `.env` (mode 600, git-ignored); it is never printed. Later, `./flotilla open` opens a fresh sign-in link, `./flotilla logs` shows logs, and `./flotilla down` stops the services.
+`up` downloads the images it can, builds anything missing, starts Cursor and opens <http://localhost:8080> already signed in. The sign-in proof is a random local token written once to `.env` (mode 600, git-ignored); it is never printed. Later, `./cursor open` opens a fresh sign-in link, `./cursor logs` shows logs, and `./cursor down` stops the services.
 
 The code is on branch `flotilla/p1` until it is merged into `main` (`main` has no compose file yet). The first start is about a minute once images are published; a source build is slower.
 
 ### Public server
 
-Loopback is the default. For LAN or a public host, run `./flotilla up --public`. This disables local token sign-in, binds the ports externally, and prints a one-time setup link. The link opens `#/setup`, where the first visitor creates the owner account. After setup, sign in with email and password.
+Loopback is the default. For LAN or a public host, run `./cursor up --public`. This disables local token sign-in, binds the ports externally, and prints a one-time setup link. The link opens `#/setup`, where the first visitor creates the owner account. After setup, sign in with email and password.
 
 ## Ports
 
@@ -46,7 +46,7 @@ Names only; see `.env.example`. None is needed for the quickstart.
 
 ## Claude and Codex
 
-Flotilla runs the official, unmodified `claude` and `codex` CLIs, which are installed in the thread image. You log each one in with your own account, using the CLI's own flow: `claude auth login` and `codex login`. Flotilla never stores or proxies Claude.ai session tokens. If a thread fails before the first agent message, see "Codex or Claude needs reconnecting" in `docs/TROUBLESHOOTING.md`.
+Cursor runs the official, unmodified `claude` and `codex` CLIs, which are installed in the thread image. You log each one in with your own account, using the CLI's own flow: `claude auth login` and `codex login`. Cursor never stores or proxies Claude.ai session tokens. If a thread fails before the first agent message, see "Codex or Claude needs reconnecting" in `docs/TROUBLESHOOTING.md`.
 
 ## Development
 

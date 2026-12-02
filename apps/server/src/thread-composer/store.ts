@@ -70,7 +70,7 @@ export class ThreadComposerStore {
     return { threadId, seq: r ? Number(r.seq) : null, offset: r?.offset_px ?? 0 };
   }
 
-  /** Drafts a feedback report as a request card; nothing leaves Flotilla until the owner approves it. */
+  /** Drafts a feedback report as a request card; nothing leaves Cursor until the owner approves it. */
   async draftFeedback(threadId: string, userId: string, input: { title?: unknown; body?: unknown }): Promise<RequestCard> {
     await this.owned(threadId, userId);
     const feedback = { title: str(input.title, 200, 'title'), body: str(input.body, 20_000, 'body') };

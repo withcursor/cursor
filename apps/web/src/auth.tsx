@@ -16,7 +16,7 @@ export async function bootstrapCsrf(fetcher:typeof fetch=fetch):Promise<boolean>
  return true;
 }
 export function loginErrorMessage(message:string,mode:AuthMode):string{
- return message==='401'&&mode==='local'?'Run `./flotilla open` to sign in again':message;
+ return message==='401'&&mode==='local'?'Run `./cursor open` to sign in again':message;
 }
 export async function fetchAuthMode(fetcher:typeof fetch=fetch):Promise<AuthMode>{
  const res=await fetcher('/api/v1/auth/mode').catch(()=>null);
@@ -34,7 +34,7 @@ export function Setup({initialToken}:{initialToken?:string}){
    const r=await api('/auth/login',{method:'POST',body:JSON.stringify({email,password})});
    sessionStorage.setItem('csrf',r.csrfToken);location.hash='#/threads';
   }catch(e){setError(e instanceof Error?e.message:String(e))}
- }}><h1>Set up Flotilla</h1><p className='muted'>Create the owner account for this server.</p>{error&&<p role='alert'>{error}</p>}<input aria-label='email' type='email' autoComplete='username' placeholder='Email' value={email} onChange={e=>setEmail(e.target.value)}/><input aria-label='password' type='password' autoComplete='new-password' placeholder='Password' value={password} onChange={e=>setPassword(e.target.value)}/><input aria-label='setup token' type='password' autoComplete='one-time-code' placeholder='Setup token' value={token} onChange={e=>setToken(e.target.value)}/><button>Create owner account</button></form></main>;
+ }}><h1>Set up Cursor</h1><p className='muted'>Create the owner account for this server.</p>{error&&<p role='alert'>{error}</p>}<input aria-label='email' type='email' autoComplete='username' placeholder='Email' value={email} onChange={e=>setEmail(e.target.value)}/><input aria-label='password' type='password' autoComplete='new-password' placeholder='Password' value={password} onChange={e=>setPassword(e.target.value)}/><input aria-label='setup token' type='password' autoComplete='one-time-code' placeholder='Setup token' value={token} onChange={e=>setToken(e.target.value)}/><button>Create owner account</button></form></main>;
 }
 export function useAuthMode():AuthMode|null{
  const[mode,setMode]=useState<AuthMode|null>(null);

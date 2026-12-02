@@ -20,7 +20,7 @@ function ConnectForm({providers,onCreated}:{providers:Provider[];onCreated:()=>v
   <label>agent provider<select aria-label='agent provider' value={p?.id??''} onChange={e=>setProvider(e.target.value)}>{providers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
   {p?.kind==='api-key'&&<label>API key<input aria-label='api key' type='password' autoComplete='off' value={apiKey} onChange={e=>setApiKey(e.target.value)}/><small>Stored sealed by the server; the value is never shown after saving.</small></label>}
   {p?.discovery==='openai-models'&&<label>base URL<input aria-label='provider base url' value={baseUrl} onChange={e=>setBaseUrl(e.target.value)}/></label>}
-  {p?.kind==='subscription'&&<small>Uses the vendor's sign-in. Flotilla stores only the resulting credential reference.</small>}
+  {p?.kind==='subscription'&&<small>Uses the vendor's sign-in. Cursor stores only the resulting credential reference.</small>}
   {error&&<p role='alert'>{error}</p>}<button onClick={()=>void create()}>Add connection</button>
  </section>;
 }

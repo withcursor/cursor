@@ -15,8 +15,8 @@ export function normalizeSettings(input: Record<string,unknown>): NotificationSe
 }
 export function mentionsIn(body:string): string[] { return [...new Set([...body.matchAll(/@([A-Za-z0-9._%+-]+(?:@[A-Za-z0-9.-]+)?)/g)].map((m)=>m[1].toLowerCase()))] }
 export function prFollowupSentence(input:{merged?:boolean;closed?:boolean;number:number;repo:string}): string {
-  if (input.merged) return `${input.repo}#${input.number} merged. Flotilla will watch the resulting checks and stop following the closed PR.`;
-  if (input.closed) return `${input.repo}#${input.number} was closed without merging. Flotilla will stop following it unless you reopen the work.`;
+  if (input.merged) return `${input.repo}#${input.number} merged. Cursor will watch the resulting checks and stop following the closed PR.`;
+  if (input.closed) return `${input.repo}#${input.number} was closed without merging. Cursor will stop following it unless you reopen the work.`;
   throw new ApiFailure('ValidationFailed','PR follow-up requires merged or closed state');
 }
 export class NotificationCenter {

@@ -28,7 +28,7 @@ export function FirstRunEmpty({ connections, onCheck }: { connections: FirstRunC
   const scrollToAgents=()=>document.getElementById('connect-agent-options')?.scrollIntoView({block:'center'});
   return <section className="empty first-run crt">
     <div className="welcome-copy">
-      <div className="brand welcome-brand"><span className="brand-mark" aria-hidden="true"><i/><i/><i/></span><span>Flotilla</span></div>
+      <div className="brand welcome-brand"><span className="brand-mark" aria-hidden="true"><i/><i/><i/></span><span>Cursor</span></div>
       <h1>your fleet, on station.</h1>
       <div className="welcome-actions"><button className="primary" onClick={scrollToAgents}>Connect an agent</button><button onClick={() => void demo()}>Or try the demo agent</button></div>
       <p>Local first-run setup. Vendor credentials stay with the vendor session or sealed server storage.</p>

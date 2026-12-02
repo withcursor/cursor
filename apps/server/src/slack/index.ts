@@ -46,8 +46,8 @@ export class SlackConnectorStore{constructor(private pool:pg.Pool,private api:Sl
     if(parsed.directives.project)projectId=parsed.directives.project;
   }
   if(team.post_confirmations){
-    const linkText=team.link_to_thread?` <http://flotilla.local/#/threads/${threadId}|Open in Flotilla>`:'';
-    await this.api('chat.postMessage',{channel:ev.channel,thread_ts:root,text:`${link?'Started':'Continued'} Flotilla thread ${threadId}${linkText}`},team.bot_token);
+    const linkText=team.link_to_thread?` <http://flotilla.local/#/threads/${threadId}|Open in Cursor>`:'';
+    await this.api('chat.postMessage',{channel:ev.channel,thread_ts:root,text:`${link?'Started':'Continued'} Cursor thread ${threadId}${linkText}`},team.bot_token);
   }
   return{aside:false,threadId,continued:Boolean(link),commandResult,projectId}
  }

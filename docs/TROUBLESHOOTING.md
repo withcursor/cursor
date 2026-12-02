@@ -1,4 +1,4 @@
-# Flotilla troubleshooting
+# Cursor troubleshooting
 
 Use this operator guide before changing configuration. Prefer thread/machine events and failure cards over guessing; live vendor login still requires a human.
 
@@ -30,7 +30,7 @@ run paused with budget approval or usage totals look stale
 ## Codex or Claude needs reconnecting
 vendor adapter asks for authentication or reports an expired connection
 - Symptoms: threads fail before the first agent message.
-- Recovery: reconnect with the official vendor CLI inside the thread machine. Flotilla never stores browser session tokens.
+- Recovery: reconnect with the official vendor CLI inside the thread machine. Cursor never stores browser session tokens.
 
 ## Machine, file, Drive, or upload limits
 409/413 responses, Drive full cards, or concurrent RAM failures

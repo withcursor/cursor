@@ -85,7 +85,7 @@ describe('model policy and model API', () => {
     expect(status).toBe(200);
     expect(body.items.filter((m: any) => m.id === 'claude-code:claude-fixture')).toHaveLength(1);
     expect(body.items.find((m: any) => m.id === 'claude-code:claude-fixture')).toMatchObject({ displayName: 'Claude fixture', connections: [{ id: sub, badge: 'subscription' }, { id: key, badge: 'key' }] });
-    expect(body.items.find((m: any) => m.id === 'fake:fake-small').connections).toEqual([{ id: 'free', label: 'Flotilla free models', badge: 'free' }]);
+    expect(body.items.find((m: any) => m.id === 'fake:fake-small').connections).toEqual([{ id: 'free', label: 'Cursor free models', badge: 'free' }]);
     expect((await post('/api/v1/models/resolve', { adapter: 'claude-code', model: 'claude-fixture' })).body).toMatchObject({ connectionId: sub, badge: 'subscription' });
   });
 
@@ -125,7 +125,7 @@ describe('model policy and model API', () => {
     const b = (await thread({ adapter: 'claude-code', model: 'claude-fixture' }, 'exhaust')).body;
     const card = await openCard(b.id); await settled(b.id, 2);
     expect(await runs(b.id)).toEqual(['run_out', 'run_out']);
-    expect(card.options.map((o: any) => o.label)).toEqual(['Wait', 'Use Flotilla free models']);
+    expect(card.options.map((o: any) => o.label)).toEqual(['Wait', 'Use Cursor free models']);
     expect((await put('/api/v1/me/model-policy', { runOut: 'later' })).status).toBe(400);
   });
 

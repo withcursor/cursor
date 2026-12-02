@@ -31,7 +31,7 @@ it('CAPY-402: managed per-user GPG key keeps the private key sealed and signs a 
   execFileSync('gpg',['--batch','--import'],{input:await store.secretArmor('usr_gpg'),env:env({GNUPGHOME:home}),stdio:['pipe','pipe','pipe']});
   const repo=mkdtempSync(join(tmpdir(),'gpg-repo-'));
   const git=(args:string[])=>execFileSync('git',args,{cwd:repo,env:env({GNUPGHOME:home}),stdio:['pipe','pipe','pipe']}).toString();
-  git(['init']);git(['config','user.name','Flotilla']);git(['config','user.email','usr_gpg@flotilla.local']);git(['config','user.signingkey',key.fingerprint]);git(['config','commit.gpgsign','true']);git(['config','gpg.program','gpg']);git(['config','color.ui','false']);
+  git(['init']);git(['config','user.name','Cursor']);git(['config','user.email','usr_gpg@flotilla.local']);git(['config','user.signingkey',key.fingerprint]);git(['config','commit.gpgsign','true']);git(['config','gpg.program','gpg']);git(['config','color.ui','false']);
   writeFileSync(join(repo,'a.txt'),'signed\n');git(['add','a.txt']);git(['commit','-m','signed commit']);
   expect(git(['verify-commit','HEAD'])).toBe('');
   expect(git(['log','-1','--format=%GF']).trim()).toBe(key.fingerprint);

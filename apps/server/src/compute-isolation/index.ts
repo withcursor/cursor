@@ -30,7 +30,7 @@ export function limaNetworkYaml(networkName = 'flotilla-gate'): string {
   return `# unverified against live limactl network schema in unit tests
 networks:
   - lima: ${networkName}
-# flotilla-gate network intent: restrict=on; forwarding terminates at the Flotilla egress gate
+# flotilla-gate network intent: restrict=on; forwarding terminates at the Cursor egress gate
 `;
 }
 export function limaNetworkStatus(vmType: 'qemu' | 'vz'): { enforcement: 'guest-and-network' | 'network-only-weaker'; note: string } {

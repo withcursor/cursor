@@ -97,7 +97,7 @@ describe('rules loader', () => {
     const b = buildBundle({ instructions: [{ scope: 'org', text: 'o'.repeat(400) }, { scope: 'user', text: 'u'.repeat(4000) }, { scope: 'project', text: 'later' }], repo: [], touched: [], memory: [], maxTokens: 300 });
     const kernel = Math.ceil(KERNEL_RULES.length / 4);
     expect(b.layers.map((l) => [l.kind, l.tokens, l.truncated])).toEqual([['kernel', kernel, false], ['org', 100, false], ['user', 200 - kernel, true], ['project', 0, true]]);
-    expect(b.layers[2]!.text).toContain(`[Flotilla truncated this layer: ${200 - kernel} of 1000 tokens shown; shared context budget 300 tokens]`);
+    expect(b.layers[2]!.text).toContain(`[Cursor truncated this layer: ${200 - kernel} of 1000 tokens shown; shared context budget 300 tokens]`);
     expect(b.budget).toEqual({ maxTokens: 300, usedTokens: 300 });
   });
 

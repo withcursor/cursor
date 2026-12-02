@@ -273,7 +273,7 @@ impl Render for GalleryWindow {
             .gap_4()
             .size_full()
             .p_4()
-            .child(div().text_xl().child("Flotilla UI kit"))
+            .child(div().text_xl().child("Cursor UI kit"))
             .child(primary_button("Primary button"))
             .child(button("Secondary button"))
             .child(input_shell("Input shell"))
@@ -292,10 +292,10 @@ pub fn run_gallery() {
         register_fonts(cx);
         let mut options = WindowOptions::default();
         if let Some(titlebar) = options.titlebar.as_mut() {
-            titlebar.title = Some(SharedString::from("Flotilla UI kit"));
+            titlebar.title = Some(SharedString::from("Cursor UI kit"));
         }
         cx.open_window(options, |_, cx| cx.new(|_| GalleryWindow))
-            .unwrap_or_else(|err| panic!("failed to open Flotilla window: {err:#}"));
+            .unwrap_or_else(|err| panic!("failed to open Cursor window: {err:#}"));
     });
 }
 
@@ -310,7 +310,7 @@ impl Render for HelloWindow {
             .size_full()
             .bg(rgb(tokens::BG_APP))
             .text_color(rgb(tokens::TEXT_1))
-            .child("Flotilla")
+            .child("Cursor")
     }
 }
 
@@ -319,10 +319,10 @@ pub fn run_hello() {
         gpui_component::init(cx);
         let mut options = WindowOptions::default();
         if let Some(titlebar) = options.titlebar.as_mut() {
-            titlebar.title = Some(SharedString::from("Flotilla"));
+            titlebar.title = Some(SharedString::from("Cursor"));
         }
         cx.open_window(options, |_, cx| cx.new(|_| HelloWindow))
-            .unwrap_or_else(|err| panic!("failed to open Flotilla window: {err:#}"));
+            .unwrap_or_else(|err| panic!("failed to open Cursor window: {err:#}"));
     });
 }
 

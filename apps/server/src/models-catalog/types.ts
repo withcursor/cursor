@@ -4,7 +4,7 @@ export const reasoningEfforts = ['none', 'minimal', 'low', 'medium', 'high', 'xh
 export type ReasoningEffort = (typeof reasoningEfforts)[number];
 /** Capy's gateways/coding plans are operator-supplied providers of kind `gateway`; `custom` is any OpenAI-compatible endpoint. */
 export type ConnectionKind = 'subscription' | 'gateway' | 'api-key' | 'custom';
-/** Capy credits have no self-hosted equivalent: the last stop in connection order is Flotilla's free models. */
+/** Capy credits have no self-hosted equivalent: the last stop in connection order is Cursor's free models. */
 export type ModelBadge = 'subscription' | 'key' | 'free';
 /** `openai-models` = `GET <baseUrl>/models`; `catalog` = the adapter's catalog rows (vendor CLIs list nothing offline). */
 export type Discovery = 'openai-models' | 'catalog';
@@ -18,10 +18,10 @@ export type Connection = {
   /** (available ∪ custom) − excluded: newly listed models are covered automatically. */
   models: string[]; availableModels: string[]; excludedModels: string[]; customModels: string[]; checkedAt: string | null;
 };
-/** Flotilla model choice = adapter + model id (+ effort), optionally pinned to one connection. */
+/** Cursor model choice = adapter + model id (+ effort), optionally pinned to one connection. */
 export type ModelSelection = { adapter: AdapterId; model: string | null; effort: ReasoningEffort | null; connectionId: string | null };
 export type ResolvedSelection = ModelSelection & { connectionId: string; badge: ModelBadge; connectionLabel: string; contextWindow?: number };
-/** CAPY-333 run-out: `ask` (Flotilla default, pause and ask) shows a Wait/Use card; `ask-before-free` moves to the next paid connection and asks before free models; `keep-going` never asks. */
+/** CAPY-333 run-out: `ask` (Cursor default, pause and ask) shows a Wait/Use card; `ask-before-free` moves to the next paid connection and asks before free models; `keep-going` never asks. */
 export type RunOutPolicy = 'ask' | 'ask-before-free' | 'keep-going';
 /** Per-user policy: run-out, never use the free models, exclude whole adapters (a company's models), and the model for background requests (null = the thread's own). */
 export type ModelPolicy = { runOut: RunOutPolicy; neverFree: boolean; excludedAdapters: AdapterId[]; background: ModelSelection | null };

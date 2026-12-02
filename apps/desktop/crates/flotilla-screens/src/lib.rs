@@ -216,7 +216,7 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(tokens::TEXT_1))
-                        .child("Flotilla"),
+                        .child("Cursor"),
                 ),
         )
         .w(px(tokens::SIDEBAR_WIDTH))
@@ -724,7 +724,7 @@ pub fn connect_screen(expired: bool) -> Div {
         .child(title(if expired {
             "Session expired"
         } else {
-            "Connect to Flotilla"
+            "Connect to Cursor"
         }))
         .child(field_label("Server"))
         .child(input_shell("https://flotilla.local"))
@@ -743,7 +743,7 @@ pub fn starting_screen() -> Div {
         .justify_center()
         .gap_3()
         .size_full()
-        .child(hero("Starting Flotilla…"))
+        .child(hero("Starting Cursor…"))
         .child(muted(
             "The app will open your inbox when the server answers.",
         ))
@@ -1045,7 +1045,7 @@ impl ShellView {
             connect_email: String::new(),
             connect_password: String::new(),
             connect_error: (route == Route::Connect && stored.is_none())
-                .then(|| "Run `./flotilla up` in the Flotilla folder, then reopen.".to_string()),
+                .then(|| "Run `./cursor up` in the Cursor folder, then reopen.".to_string()),
             connecting: false,
             shell_focus: cx.focus_handle(),
             composer_focus: cx.focus_handle(),
@@ -1851,7 +1851,7 @@ impl ShellView {
             .child(div().pb_2().child(title(if expired {
                 "Session expired"
             } else {
-                "Connect to Flotilla"
+                "Connect to Cursor"
             })))
             .child(field_label("Server"))
             .child(self.connect_input(
@@ -2003,7 +2003,7 @@ fn connect_startup_client(client: &mut FlotillaClient) -> Result<(), ClientError
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
     Err(ClientError::Io(
-        "Run `./flotilla up` in the Flotilla folder, then reopen.".into(),
+        "Run `./cursor up` in the Cursor folder, then reopen.".into(),
     ))
 }
 
@@ -2037,10 +2037,10 @@ impl Render for ShellView {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|x| x.as_millis() as u64)
                 .unwrap_or(0);
-            if self.notifier.notify("Flotilla needs you", now) {
+            if self.notifier.notify("Cursor needs you", now) {
                 cx.show_system_notification(gpui::SystemNotification {
                     tag: "flotilla-needs-you".into(),
-                    title: "Flotilla needs you".into(),
+                    title: "Cursor needs you".into(),
                     body: format!("{needs_count} item(s) need attention").into(),
                     actions: vec![],
                 });
@@ -2166,7 +2166,7 @@ impl Render for ShellView {
                     .flex_1()
                     .min_w_0()
                     .child(header(
-                        "Flotilla",
+                        "Cursor",
                         12.40,
                         40.0,
                         "⌘K",
@@ -2182,12 +2182,12 @@ pub fn run_shell_with_route(state: AppState, route: Route) {
         register_fonts(cx);
         let mut options = WindowOptions::default();
         if let Some(titlebar) = options.titlebar.as_mut() {
-            titlebar.title = Some(SharedString::from("Flotilla"));
+            titlebar.title = Some(SharedString::from("Cursor"));
         }
         cx.open_window(options, |_, cx| {
             cx.new(|cx| ShellView::new(state.clone(), route, cx))
         })
-        .unwrap_or_else(|err| panic!("failed to open Flotilla window: {err:#}"));
+        .unwrap_or_else(|err| panic!("failed to open Cursor window: {err:#}"));
     });
 }
 
@@ -2196,12 +2196,12 @@ pub fn run_shell_with_startup_client(state: AppState, route: Route, client: Flot
         register_fonts(cx);
         let mut options = WindowOptions::default();
         if let Some(titlebar) = options.titlebar.as_mut() {
-            titlebar.title = Some(SharedString::from("Flotilla"));
+            titlebar.title = Some(SharedString::from("Cursor"));
         }
         cx.open_window(options, |_, cx| {
             cx.new(|cx| ShellView::new(state.clone(), route, cx).with_startup_client(client))
         })
-        .unwrap_or_else(|err| panic!("failed to open Flotilla window: {err:#}"));
+        .unwrap_or_else(|err| panic!("failed to open Cursor window: {err:#}"));
     });
 }
 

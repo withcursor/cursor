@@ -150,7 +150,7 @@ describe('usage, budgets and API models', () => {
     await put('/api/v1/me/model-policy', { runOut: 'keep-going' });
     const a = (await call('/api/v1/threads', { method: 'POST', json: { title: 'sub', prompt: 'go', engine: { adapter: 'claude-code' } } }, threadsApp)).body;
     const card = await until(async () => (await pool.query(`SELECT * FROM approvals WHERE thread_id=$1 AND kind='run-out' AND state='open'`, [a.id])).rows[0]);
-    expect(card.options.map((o: any) => o.label)).toEqual(['Wait', 'Use Flotilla free models']);
+    expect(card.options.map((o: any) => o.label)).toEqual(['Wait', 'Use Cursor free models']);
     expect((await pool.query('SELECT engine FROM threads WHERE id=$1', [a.id])).rows[0].engine.adapter).toBe('claude-code');
     expect((await put('/api/v1/usage/settings', { runOutFree: 'never' })).body.runOutFree).toBe('never');
     const before = (await pool.query('SELECT status FROM threads WHERE id=$1', [a.id])).rows[0].status;

@@ -27,7 +27,7 @@ export function PwaShell({width=390}:{width?:number}){
  useEffect(()=>{registerServiceWorker().catch(()=>undefined);api('/settings/appearance').then(x=>setTheme(x.themeId)).catch(()=>{})},[]);
  const save=(themeId:string)=>{setTheme(themeId);applyAppearanceToDocument({...storedAppearance(),themeId},document);api('/settings/appearance',{method:'PUT',body:JSON.stringify({themeId})}).catch(()=>{})};
  return<main data-theme={theme} style={{width,maxWidth:'100%',overflowX:'hidden',margin:'0 auto',padding:12,boxSizing:'border-box'}}>
-  <h1>Flotilla</h1>
+  <h1>Cursor</h1>
   <div style={{display:'grid',gridTemplateColumns:shellColumns(width),gap:12,maxWidth:'100%'}}>
    <nav aria-label='thread list' style={{minWidth:0}}>{['Incident review','Docs update'].map(x=><a key={x} href='#thread' style={{display:'block',padding:8,overflowWrap:'anywhere'}}>{x}</a>)}</nav>
    <section aria-label='thread view' style={{minWidth:0}}><article style={{overflowWrap:'anywhere'}}>Thread events and responses remain readable on a 390px phone screen.</article>

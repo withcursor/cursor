@@ -9,7 +9,7 @@ describe('first-run auth web',()=>{
   expect(setupHashToken('#/setup?token=abc%20123')).toBe('abc 123');
   expect(setupHashToken('#/setup')).toBe('');
   const html=renderToStaticMarkup(<Setup initialToken='tok'/>);
-  expect(html).toContain('Set up Flotilla');
+  expect(html).toContain('Set up Cursor');
   expect(html).toContain('aria-label="setup token"');
   expect(html).toContain('value="tok"');
  });
@@ -21,7 +21,7 @@ describe('first-run auth web',()=>{
   expect(await bootstrapCsrf((async()=>{throw new Error('must not fetch')}) as typeof fetch)).toBe(true);
  });
  it('uses the local reopen copy only for local-mode 401s',()=>{
-  expect(loginErrorMessage('401','local')).toBe('Run `./flotilla open` to sign in again');
+  expect(loginErrorMessage('401','local')).toBe('Run `./cursor open` to sign in again');
   expect(loginErrorMessage('401','setup-token')).toBe('401');
  });
  it('reads local auth mode and defaults conservatively to setup-token',async()=>{

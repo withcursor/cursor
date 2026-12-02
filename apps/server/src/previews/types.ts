@@ -11,7 +11,7 @@ export type PreviewMachine = {
   listening(code: string): Promise<number[]>;
   run(code: string, command: string): Promise<void>;
 };
-// Flotilla's own control-plane ports (gate proxy/admin, UI/API, preview origin, tools listener) are never exposed as previews.
+// Cursor's own control-plane ports (gate proxy/admin, UI/API, preview origin, tools listener) are never exposed as previews.
 export const RESERVED_PORTS = [3128, 3129, 8080, 8081, 8082] as const;
 export const KEEP_AWAKE_MS = 5 * 60_000;
 export const MAX_AWAKE_MS = 4 * 60 * 60_000;

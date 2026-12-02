@@ -142,9 +142,9 @@ impl Notifier {
 
 pub fn window_title(needs: usize) -> String {
     if needs == 0 {
-        "Flotilla".into()
+        "Cursor".into()
     } else {
-        format!("Flotilla — {needs} need you")
+        format!("Cursor — {needs} need you")
     }
 }
 
@@ -473,7 +473,7 @@ mod tests {
         assert!(n.notify("one", 1000));
         assert!(!n.notify("two", 2000));
         assert!(n.notify("two", 32_000));
-        assert_eq!(window_title(2), "Flotilla — 2 need you");
+        assert_eq!(window_title(2), "Cursor — 2 need you");
     }
 
     #[test]
