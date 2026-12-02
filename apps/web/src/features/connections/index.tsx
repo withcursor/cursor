@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {api} from '../../lib/api.js';
-import {Monogram} from '../../fleet.js';
+import {Monogram} from '../../fleet.js';import {confirmDialog} from '../../ui-feedback.js';
 
 export type Connection={id:string;label:string;baseUrl:string|null;adapter?:string;provider?:string;kind?:string;status?:string;enabled?:boolean;loginCommand?:string[]|null;models?:string[];checkedAt?:string|null;hasKey?:boolean;scope?:string};
 type Provider={id:string;name:string;kind:string;adapter:string|null;baseUrl:string|null;discovery?:string};
@@ -37,7 +37,7 @@ function Detail({c,onChange}:{c:Connection|undefined;onChange:()=>void}){
   <section><h3>Connection</h3><dl><dt>auth method</dt><dd>{c.kind??'unknown'}</dd><dt>credential storage</dt><dd>{c.hasKey?'sealed server credential':'vendor session or none'}</dd><dt>scope</dt><dd>{c.scope??'user'}</dd><dt>last checked</dt><dd>{c.checkedAt?new Date(c.checkedAt).toLocaleString():'not checked'}</dd></dl>{c.loginCommand&&<><h3>Vendor sign-in</h3><code>{c.loginCommand.join(' ')}</code></>}</section>
   <section><h3>Model access</h3>{c.models?.length?<div className='model-access'>{c.models.map(m=><span key={m}>{m}</span>)}</div>:<p>No models exposed.</p>}</section>
   {c.id!=='free'&&<section><h3>Endpoint</h3><ConnectionEditor connection={c} onSave={saveBase}/></section>}
-  <div className='connection-actions'>{c.id!=='free'&&<><button onClick={()=>act(`/connections/${c.id}/test`)}>Test connection</button><button onClick={()=>act(`/connections/${c.id}`,{enabled:c.enabled===false})}>{c.enabled===false?'Enable':'Disable'}</button><button className='needs-action' onClick={()=>{if(confirm(`Disconnect ${c.label}?`))void api(`/connections/${c.id}`,{method:'DELETE'}).then(onChange).catch(e=>setError(e instanceof Error?e.message:String(e)))}}>Disconnect</button></>}</div>
+  <div className='connection-actions'>{c.id!=='free'&&<><button onClick={()=>act(`/connections/${c.id}/test`)}>Test connection</button><button onClick={()=>act(`/connections/${c.id}`,{enabled:c.enabled===false})}>{c.enabled===false?'Enable':'Disable'}</button><button className='needs-action' onClick={()=>void confirmDialog('Disconnect agent?',`Disconnect ${c.label}?`).then(ok=>{if(ok)return api(`/connections/${c.id}`,{method:'DELETE'}).then(onChange).catch(e=>setError(e instanceof Error?e.message:String(e)))})}>Disconnect</button></>}</div>
  </aside>;
 }
 

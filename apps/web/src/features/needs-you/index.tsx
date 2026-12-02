@@ -1,3 +1,4 @@
+import {toast} from '../../ui-feedback.js';
 import React,{useEffect,useMemo,useState} from 'react';
 import {api,money} from '../../lib/api.js';
 import {keyEventAction,loadShortcuts} from '../keyboard-shortcuts/model.js';
@@ -49,7 +50,7 @@ function Needs(){
  useEffect(()=>{api('/approvals?state=open').then((x:ApprovalCard[])=>{setRows(x);setSelected(s=>s&&x.some(a=>a.id===s)?s:x[0]?.id??null)}).catch(()=>{})},[]);
  const index=useMemo(()=>Math.max(0,rows.findIndex(a=>a.id===selected)),[rows,selected]);
  const answer=async(a:ApprovalCard,optionId:string,value?:number)=>{
-  try{await api(`/approvals/${a.id}/answer`,{method:'POST',body:JSON.stringify({optionId,value})});setRows(x=>{const next=x.filter(y=>y.id!==a.id);setSelected(next[Math.min(index,next.length-1)]?.id??null);return next})}catch{alert('Could not answer approval; shared budgets require an admin')}
+  try{await api(`/approvals/${a.id}/answer`,{method:'POST',body:JSON.stringify({optionId,value})});setRows(x=>{const next=x.filter(y=>y.id!==a.id);setSelected(next[Math.min(index,next.length-1)]?.id??null);return next})}catch{toast('Could not answer approval; shared budgets require an admin','error')}
  };
  useEffect(()=>{
   const key=(e:KeyboardEvent)=>{
