@@ -32,13 +32,14 @@ function Login(){
 }
 
 function Threads(){
- const[rows,setRows]=useState<Thread[]|null>(null);const[pulls,setPulls]=useState<PullRow[]>([]);const[machines,setMachines]=useState<any[]>([]);const[connections,setConnections]=useState<any[]>([]);
+ const[rows,setRows]=useState<Thread[]|null>(null);const[pulls,setPulls]=useState<PullRow[]>([]);const[machines,setMachines]=useState<any[]>([]);const[connections,setConnections]=useState<any[]>([]);const[focus,setFocus]=useState(0);
  const loadConnections=()=>api('/connections').then(x=>setConnections(x.items)).catch(()=>{});
  useEffect(()=>{api('/threads').then(setRows).catch(()=>setRows([]));api('/pulls').then(x=>setPulls(x.items)).catch(()=>{});api('/device-runs').then(x=>setMachines(x.items)).catch(()=>{});void loadConnections()},[]);
+ useEffect(()=>{const key=(e:KeyboardEvent)=>{const target=e.target as HTMLElement|null;if(target?.closest('input,textarea,select,[contenteditable=true]')||!rows?.length)return;if(e.key==='j'){e.preventDefault();setFocus(x=>Math.min(rows.length-1,x+1))}else if(e.key==='k'){e.preventDefault();setFocus(x=>Math.max(0,x-1))}else if(e.key==='enter'){e.preventDefault();location.hash=`#/threads/${rows[Math.min(focus,rows.length-1)].id}`}};addEventListener('keydown',key);return()=>removeEventListener('keydown',key)},[rows,focus]);
  const empty=rows?.length===0;const work=(rows??[]).filter(t=>(t as any).role!=='captain');
  return <main className='workspace-list'><div className='page-head'><div><h1>Captain workspace</h1><p className='muted'>Threads, captains, cost, and review state in one place.</p></div>{rows?.length?<a className='button primary' href='#/new'>New thread</a>:null}</div>
   {empty&&showFirstRun(0,connections)?<FirstRunEmpty connections={connections} onCheck={()=>void loadConnections()}/>:empty?<div className='empty'><p>No threads yet. Give an agent a task and it shows up here.</p><a className='button primary' href='#/new'>Start a thread</a></div>:<div className='workspace-table'>
-   {(rows??[]).map(t=>{const pull=pulls.find(p=>p.threadId===t.id||p.contextThreadIds?.includes(t.id));const active=!['idle','done','archived','failed','stopped'].includes(t.status);return <a className='workspace-row' href={`#/threads/${t.id}`} key={t.id}>
+   {(rows??[]).map(t=>{const pull=pulls.find(p=>p.threadId===t.id||p.contextThreadIds?.includes(t.id));const active=!['idle','done','archived','failed','stopped'].includes(t.status);const rowIndex=(rows??[]).indexOf(t);return <a className={`workspace-row${rowIndex===focus?' keyboard-focus':''}`} href={`#/threads/${t.id}`} key={t.id}>
     <Monogram name={t.title}/>
     <span className='workspace-title'><span>{t.title}</span><small>{t.code??t.id} · {(t as any).role==='captain'?'captain':t.status}{pull?` · ${prSidebarStatus(t.status,pull)}`:''}</small></span>
     <span className='workspace-machine'><ThreadMachine placement={machines.find(m=>m.threadId===t.id)??{deviceName:null}}/></span>
@@ -99,6 +100,7 @@ function App(){
  const[route,setRoute]=useState(location.hash);
  useEffect(()=>{void bootstrapCsrf()},[]);
  useEffect(()=>{const f=()=>setRoute(location.hash);addEventListener('hashchange',f);return()=>removeEventListener('hashchange',f)},[]);
+ useEffect(()=>{let pendingG=false;let timer=0;const key=(e:KeyboardEvent)=>{const target=e.target as HTMLElement|null;if(target?.closest('input,textarea,select,[contenteditable=true]'))return;const mod=e.ctrlKey||e.metaKey;if(mod&&e.key.toLowerCase()==='n'){e.preventDefault();location.hash='#/new';return}if(e.key.toLowerCase()==='g'&&!mod){pendingG=true;clearTimeout(timer);timer=window.setTimeout(()=>pendingG=false,900);return}if(pendingG){const dest=({t:'#/threads',n:'#/needs-you',i:'#/inbox',c:'#/captains',p:'#/pulls',s:'#/issues'} as Record<string,string|undefined>)[e.key.toLowerCase()];if(dest){e.preventDefault();location.hash=dest}pendingG=false;clearTimeout(timer)}};addEventListener('keydown',key);return()=>{removeEventListener('keydown',key);clearTimeout(timer)}},[]);
  const path=route.slice(1).split('?')[0];
  const match=(pattern:string)=>{const a=pattern.split('/'),b=path.split('/');return a.length===b.length&&a.every((x,i)=>x.startsWith(':')||x===b[i])};
  const feature=features.find(f=>match(f.path)||(f.path==='/pull'&&path.startsWith('/pull/')));

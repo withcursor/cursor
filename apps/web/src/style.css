@@ -396,3 +396,5 @@ main.new-thread-page{min-height:100%;background:transparent}
 .dialog h2{font-size:var(--type-heading-size);margin:0}.dialog p{color:var(--color-text-muted);font-size:var(--type-ui-size)}
 .dialog-actions{display:flex;justify-content:end;gap:8px}.dialog-actions button+button{margin-left:0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:1ms!important;animation-duration:1ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
+
+.workspace-row.keyboard-focus{background:var(--color-surface-2);box-shadow:inset 2px 0 0 var(--color-text-hi);color:var(--color-text)}
