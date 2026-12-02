@@ -5,12 +5,13 @@ use flotilla_store::{
     AppState, Need, NeedKind, crew_for, micro_usd_to_usd, needs_you, thread_rows,
 };
 use flotilla_ui_kit::{
-    brand_mark, button, context_chip, cost_instrument, divider, input_shell, live_bars, meter,
-    needs_bar, needs_count, primary_button, register_fonts, thread_row, tokens,
+    brand_mark, button, cost_instrument, divider, meter, needs_bar, needs_count,
+    primary_button, register_fonts, thread_row, tokens,
 };
 use gpui::{
-    Context, Div, FocusHandle, FontWeight, Render, SharedString, Stateful, Window, WindowOptions,
-    div, prelude::*, px, rgb,
+    Context, Div, FocusHandle, FontWeight, Render, SharedString, Stateful, Window, WindowBounds,
+    WindowOptions,
+    div, linear_color_stop, linear_gradient, prelude::*, px, rgb, size,
 };
 
 use logic::{
@@ -107,6 +108,8 @@ fn title(value: &'static str) -> Div {
     div()
         .text_size(px(tokens::TEXT_TITLE))
         .font_weight(FontWeight::SEMIBOLD)
+        .line_height(px(tokens::TEXT_HERO + 4.0))
+        .text_center()
         .text_color(rgb(tokens::TEXT_1))
         .child(value)
 }
@@ -225,8 +228,10 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
         .w(px(tokens::SIDEBAR_WIDTH))
         .h_full()
         .bg(rgb(tokens::BG_SIDE))
-        .border_r_1()
+        .border_1()
         .border_color(rgb(tokens::LINE))
+        .rounded(px(tokens::RADIUS_WINDOW))
+        .overflow_hidden()
         .px(px(10.0))
         .py_3()
         .child(nav_row(
@@ -261,8 +266,6 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
             Route::Prs,
             cx,
         ))
-        .child(row("Issues", false))
-        .child(row("Automations", false))
         .child(
             div()
                 .flex()
@@ -270,8 +273,7 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
                 .px(px(10.0))
                 .pt_5()
                 .pb_1()
-                .child(section_label("Captains"))
-                .child(section_label("+")),
+                .child(section_label("Captains")),
         );
     for captain in state.captains.values() {
         let count = crew_for(state, &captain.id).len();
@@ -296,7 +298,7 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
         .child(divider())
         .child(div().pt_2().child(nav_row(
             "nav-settings",
-            "you@host",
+            "local fleet",
             Some(faint("Settings")),
             route == Route::Settings,
             Route::Settings,
@@ -312,7 +314,7 @@ fn header(name: &'static str, used: f64, cap: f64, right: &'static str, show_spe
         .justify_between()
         .h(px(44.0))
         .px_5()
-        .bg(rgb(tokens::BG_APP))
+        .bg(rgb(tokens::BG_PANEL))
         .border_b_1()
         .border_color(rgb(tokens::LINE))
         .child(
@@ -374,14 +376,29 @@ fn need_card(need: &Need, index: usize, cx: &mut Context<ShellView>) -> Div {
 
 pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>) -> Div {
     let needs = needs_you(state);
-    let mut body = page().child(
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .child(title("Needs you"))
-            .child(needs_count(needs.len())),
-    );
+    let running = state.threads.values().filter(|x| x.status == "running").count();
+    let errors = state
+        .threads
+        .values()
+        .filter(|x| matches!(x.status.as_str(), "failed" | "error"))
+        .count();
+    let summary = format!("{running} running · {errors} errors · 0 prs ready");
+    let mut body = page()
+        .child(
+            div()
+                .font_family(tokens::MONO_FONT)
+                .text_size(px(tokens::TEXT_TITLE))
+                .text_color(rgb(tokens::TEXT_1))
+                .child(summary),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(section_label(format!("NEEDS YOU {}", needs.len())))
+                .child(needs_count(needs.len())),
+        );
     for (i, need) in needs.iter().enumerate() {
         let c = need_card(need, i, cx);
         body = body.child(if i == focus {
@@ -398,8 +415,14 @@ pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>)
                 .items_center()
                 .gap_2()
                 .py_10()
-                .child(text("Quiet right now", tokens::TEXT_1))
-                .child(muted("0 threads running · 0 errors · 0 PRs ready")),
+                .child(
+                    div()
+                        .text_size(px(tokens::TEXT_TITLE_LG))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(tokens::TEXT_1))
+                        .child("quiet right now."),
+                )
+                .child(muted("new work and decisions appear here")),
         );
     }
     body
@@ -510,7 +533,11 @@ pub fn transcript_screen(state: &AppState, selected_thread_id: Option<&str>) -> 
         .and_then(|id| state.events.get(id))
         .or_else(|| state.events.values().next());
     if let Some(events) = events {
-        body = body.child(faint("▸ Worked for 4s · 3 tools"));
+        let tools = events
+            .iter()
+            .filter(|event| event.kind.contains("tool"))
+            .count();
+        body = body.child(faint(format!("▸ {} events · {} tool calls", events.len(), tools)));
         for event in events.iter().rev().take(20).rev() {
             let body_text = event
                 .data
@@ -551,51 +578,6 @@ pub fn transcript_screen(state: &AppState, selected_thread_id: Option<&str>) -> 
     body
 }
 
-pub fn composer(approval: bool) -> Div {
-    if approval {
-        return card()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(needs_bar("Run a command?"))
-            .child(text("pnpm install --frozen-lockfile", tokens::TEXT_1))
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(primary_button("Allow once"))
-                    .child(button("Allow for this thread"))
-                    .child(button("Always in web"))
-                    .child(button("Deny")),
-            );
-    }
-    div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .rounded(px(tokens::RADIUS_COMPOSER))
-        .bg(rgb(tokens::BG_SURFACE_1))
-        .border_1()
-        .border_color(rgb(tokens::LINE_STRONG))
-        .p_2()
-        .child(input_shell("Message or describe the outcome…"))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(context_chip("access", "locked"))
-                        .child(live_bars()),
-                )
-                .child(context_chip("model", "Opus 5.5 · Med")),
-        )
-}
-
 pub fn computer_screen(state: &AppState, taken_over: bool, cx: &mut Context<ShellView>) -> Div {
     let mut body = page()
         .max_w(px(1200.0))
@@ -626,7 +608,7 @@ pub fn computer_screen(state: &AppState, taken_over: bool, cx: &mut Context<Shel
                 .h(px(420.0))
                 .bg(rgb(tokens::BG_INPUT))
                 .child(faint(
-                    "frame (1280x800 scaled to fit; input mapped in native coordinates)",
+                    "computer stream is not attached in the native client yet",
                 )),
         );
     if !state.input_requests.is_empty() {
@@ -635,79 +617,32 @@ pub fn computer_screen(state: &AppState, taken_over: bool, cx: &mut Context<Shel
         ));
     }
     body.child(faint(
-        "Native browser dialogs are not shown. Credentials are never shown to the agent.",
+        "Use the web computer view for live frames today. Credentials requested here are still typed locally and never shown to the agent.",
     ))
 }
 
-fn mono(value: impl Into<SharedString>, color: u32) -> Div {
-    text(value, color)
-        .font_family(tokens::MONO_FONT)
-        .text_size(px(tokens::TEXT_SMALL))
-}
-
 pub fn diffs_screen() -> Div {
-    page()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(title("Diffs"))
-                .child(faint("3 files  +17 −35")),
-        )
-        .child(
-            card()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(text("▾ src/signup/form.tsx", tokens::TEXT_1))
-                .child(
-                    div()
-                        .flex()
-                        .gap_3()
-                        .px_2()
-                        .py_1()
-                        .rounded(px(4.0))
-                        .bg(rgb(tokens::DIFF_DEL))
-                        .child(mono("42  −", tokens::TEXT_3))
-                        .child(mono("setForm({})", tokens::TEXT_2)),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap_3()
-                        .px_2()
-                        .py_1()
-                        .rounded(px(4.0))
-                        .bg(rgb(tokens::DIFF_ADD))
-                        .child(mono("42  +", tokens::TEXT_3))
-                        .child(mono(
-                            "setForm(prev => ({ ...prev, email }))",
-                            tokens::TEXT_1,
-                        )),
-                ),
-        )
+    page().child(title("Diffs")).child(
+        card()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_2()
+            .py_10()
+            .child(text("No diff is attached to this thread yet", tokens::TEXT_1))
+            .child(muted(
+                "diffs open in the review pane on web for now; no preview rows are invented here",
+            )),
+    )
 }
 
 fn hero(value: &'static str) -> Div {
     div()
         .text_size(px(tokens::TEXT_HERO))
+        .font_family(tokens::DISPLAY_FONT)
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(tokens::TEXT_1))
         .child(value)
-}
-
-pub fn start_screen() -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap_6()
-        .size_full()
-        .p_8()
-        .child(hero("What should we build?"))
-        .child(div().w(px(720.0)).child(composer(false)))
 }
 
 fn field_label(value: &'static str) -> Div {
@@ -715,27 +650,6 @@ fn field_label(value: &'static str) -> Div {
         .text_size(px(tokens::TEXT_SMALL))
         .text_color(rgb(tokens::TEXT_2))
         .child(value)
-}
-
-pub fn connect_screen(expired: bool) -> Div {
-    card()
-        .flex()
-        .flex_col()
-        .gap_3()
-        .w(px(400.0))
-        .p_6()
-        .child(title(if expired {
-            "Session expired"
-        } else {
-            "Connect to Cursor"
-        }))
-        .child(field_label("Server"))
-        .child(input_shell("https://flotilla.local"))
-        .child(field_label("Email"))
-        .child(input_shell("you@example.com"))
-        .child(field_label("Password"))
-        .child(input_shell("password never shown or logged"))
-        .child(primary_button(if expired { "Sign in" } else { "Connect" }))
 }
 
 fn startup_phase(frame: u32) -> String {
@@ -902,7 +816,7 @@ pub fn docker_missing_screen(cx: &mut Context<ShellView>) -> Div {
         )
 }
 
-pub fn settings_screen() -> Div {
+pub fn settings_screen(state: &AppState, cx: &mut Context<ShellView>) -> Div {
     let shortcuts = [
         ("New thread", "⌘N"),
         ("Command palette", "⌘K"),
@@ -925,10 +839,50 @@ pub fn settings_screen() -> Div {
                 .flex_col()
                 .py_2()
                 .child(kv("Theme", "Dark"))
-                .child(kv("Density", "Comfortable · compact planned")),
+                .child(kv("Backdrop", "Ink"))
+                .child(kv("Effects", "Full"))
+                .child(kv("Motion", "System"))
+                .child(kv("Density", "Comfortable"))
+                .child(kv("Glass", "On")),
         )
+        .child(section_label("Agents"))
+        .child({
+            let mut agents = card().flex().flex_col().py_2();
+            let mut seen = std::collections::BTreeSet::new();
+            for item in &state.model_options {
+                let key = format!("{}:{}", item.connection_id, item.adapter);
+                if seen.insert(key.clone()) {
+                    agents = agents.child(kv(item.display_name.clone(), item.adapter.clone()));
+                }
+            }
+            if seen.is_empty() {
+                agents = agents.child(kv("No agent connected", "connect one to start work"));
+            }
+            agents.child(
+                div()
+                    .pt_2()
+                    .px_3()
+                    .child(
+                        button("connect an agent on web")
+                            .id("settings-connect-agent")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let base = this
+                                    .client
+                                    .as_ref()
+                                    .map(|client| client.base_url.clone())
+                                    .unwrap_or_else(|| this.connect_server.clone());
+                                cx.open_url(&format!("{}/#/connections", base.trim_end_matches('/')));
+                            })),
+                    ),
+            )
+        })
         .child(section_label("Keyboard shortcuts"))
         .child(keys)
+        .child(faint("Shortcut remapping is edited on web for now."))
+        .child(section_label("Connection"))
+        .child(card().flex().flex_col().py_2().child(kv("Server", "local fleet")).child(kv("Session", "signed in locally")))
+        .child(section_label("About"))
+        .child(card().flex().flex_col().py_2().child(kv("Version", "dev")).child(kv("Logs", "~/.config/flotilla/startup.log")))
 }
 
 pub fn files_screen() -> Div {
@@ -936,10 +890,13 @@ pub fn files_screen() -> Div {
         card()
             .flex()
             .flex_col()
-            .py_2()
-            .child(kv("src/signup/form.tsx", ""))
-            .child(kv("src/signup/form.test.tsx", ""))
-            .child(div().pt_2().child(faint("Read-only workspace files"))),
+            .items_center()
+            .gap_2()
+            .py_10()
+            .child(text("No workspace files are attached yet", tokens::TEXT_1))
+            .child(muted(
+                "files open in the web workspace for now; no sample tree is invented here",
+            )),
     )
 }
 
@@ -948,13 +905,13 @@ pub fn prs_screen() -> Div {
         card()
             .flex()
             .flex_col()
-            .py_2()
-            .child(kv("web#8357", "+17 −35"))
-            .child(
-                div()
-                    .pt_2()
-                    .child(faint("Owned by the thread; read-only summary")),
-            ),
+            .items_center()
+            .gap_2()
+            .py_10()
+            .child(text("No pull request is attached yet", tokens::TEXT_1))
+            .child(muted(
+                "review state opens on web for now; owned rows appear here when the API exposes them natively",
+            )),
     )
 }
 
@@ -999,7 +956,16 @@ pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<Sh
                 .child(faint("Keyboard: press the option number. Sensitive sign-in actions are never offered as saved rules.")),
         )
     } else {
-        page().child(composer(true))
+        page().child(title("Approval")).child(
+            card()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap_2()
+                .py_10()
+                .child(text("No open approval", tokens::TEXT_1))
+                .child(muted("decisions from running threads appear here when they need you")),
+        )
     }
 }
 
@@ -1110,8 +1076,10 @@ fn context_pane(
         .w(px(tokens::OVERVIEW_WIDTH))
         .h_full()
         .bg(rgb(tokens::BG_PANEL))
-        .border_l_1()
+        .border_1()
         .border_color(rgb(tokens::LINE))
+        .rounded(px(tokens::RADIUS_WINDOW))
+        .overflow_hidden()
         .child(
             div()
                 .flex()
@@ -1845,14 +1813,9 @@ impl ShellView {
                 });
             })
             .detach();
-        } else if self.model.route == Route::NewThread
-            && let Ok(thread) = serde_json::from_value::<flotilla_protocol::Thread>(
-                serde_json::json!({"id":"thr_local","title":if prompt.is_empty(){"Untitled native thread".to_string()}else{prompt.chars().take(48).collect::<String>()},"status":"queued"}),
-            )
-        {
-            self.model.selected_thread_id = Some(thread.id.clone());
-            self.state.threads.insert(thread.id.clone(), thread);
-            self.model.route = Route::Thread;
+        } else if self.model.route == Route::NewThread {
+            self.composer_error = Some("not connected to a fleet; the thread was not created".into());
+            self.composer_input = raw_input;
         }
     }
 
@@ -1865,8 +1828,8 @@ impl ShellView {
             .gap_6()
             .size_full()
             .p_8()
-            .child(hero("What should we build?"))
-            .child(div().w(px(720.0)).child(self.interactive_composer(cx)))
+            .child(hero("what should the fleet do?"))
+            .child(div().w_full().max_w(px(720.0)).child(self.interactive_composer(cx)))
     }
 
     fn workspace_heading(&self) -> Option<SharedString> {
@@ -2040,7 +2003,7 @@ impl ShellView {
             .child(field_label("Server"))
             .child(self.connect_input(
                 "connect-server",
-                "https://flotilla.local",
+                "https://cursor.local",
                 ConnectField::Server,
                 cx,
             ))
@@ -2274,6 +2237,19 @@ impl Render for ShellView {
             })
             .detach();
         }
+        let used = self
+            .state
+            .threads
+            .values()
+            .filter_map(|thread| thread.spent.as_ref().map(|spent| micro_usd_to_usd(spent.usd)))
+            .sum::<f64>();
+        let cap = self
+            .state
+            .threads
+            .values()
+            .filter_map(|thread| thread.budget.as_ref()?.max_usd)
+            .map(micro_usd_to_usd)
+            .sum::<f64>();
         let content = match self.model.route {
             Route::Connect => self.connect_view(false, cx),
             Route::Starting => starting_screen(self.startup_frame, self.show_startup_logs, cx),
@@ -2283,7 +2259,7 @@ impl Render for ShellView {
             Route::Captain => self.thread_workspace_view(cx),
             Route::Thread => self.thread_workspace_view(cx),
             Route::Computer => computer_screen(&self.state, false, cx),
-            Route::Settings => settings_screen(),
+            Route::Settings => settings_screen(&self.state, cx),
             Route::Palette => self.palette_view(cx),
             Route::NewThread => self.start_view(cx),
             Route::Approval => approval_screen(&self.state, &self.model, cx),
@@ -2359,8 +2335,14 @@ impl Render for ShellView {
                 }
             }))
             .flex()
+            .gap_2()
+            .p(px(12.0))
             .size_full()
-            .bg(rgb(tokens::BG_APP))
+            .bg(linear_gradient(
+                155.0,
+                linear_color_stop(rgb(tokens::SEA_DEEP), 0.0),
+                linear_color_stop(rgb(tokens::SEA_ABYSS), 1.0),
+            ))
             .font_family(tokens::UI_FONT)
             .text_size(px(tokens::TEXT_UI))
             .text_color(rgb(tokens::TEXT_1))
@@ -2374,19 +2356,26 @@ impl Render for ShellView {
                     .flex_1()
                     .min_w_0()
                     .when(!inactive_route(self.model.route), |x| {
-                        x.child(header("Cursor", 12.40, 40.0, "⌘K", true))
+                        x.bg(rgb(tokens::BG_PANEL))
+                            .border_1()
+                            .border_color(rgb(tokens::LINE))
+                            .rounded(px(tokens::RADIUS_WINDOW))
+                            .overflow_hidden()
+                            .child(header("Cursor", used, cap, "⌘K", true))
                     })
                     .child(content),
             )
     }
 }
 
-fn window_options() -> WindowOptions {
+fn window_options(cx: &gpui::App) -> WindowOptions {
     let mut options = WindowOptions::default();
     if let Some(titlebar) = options.titlebar.as_mut() {
         titlebar.title = Some(SharedString::from("Cursor"));
     }
     options.app_id = Some("cursor".into());
+    options.window_bounds = Some(WindowBounds::centered(None, size(px(1440.0), px(900.0)), cx));
+    options.window_min_size = Some(size(px(960.0), px(640.0)));
     if let Ok(icon) = image::load_from_memory(tokens::CURSOR_ICON_PNG) {
         options.icon = Some(std::sync::Arc::new(icon.to_rgba8()));
     }
@@ -2397,7 +2386,7 @@ pub fn run_shell_with_route(state: AppState, route: Route) {
     gpui_platform::application().run(move |cx| {
         cx.set_app_identity("dev.cursor", "Cursor");
         register_fonts(cx);
-        cx.open_window(window_options(), |_, cx| {
+        cx.open_window(window_options(cx), |_, cx| {
             cx.new(|cx| ShellView::new(state.clone(), route, cx))
         })
         .unwrap_or_else(|err| panic!("failed to open Cursor window: {err:#}"));
@@ -2408,7 +2397,7 @@ pub fn run_shell_with_startup_client(state: AppState, route: Route, client: Flot
     gpui_platform::application().run(move |cx| {
         cx.set_app_identity("dev.cursor", "Cursor");
         register_fonts(cx);
-        cx.open_window(window_options(), |_, cx| {
+        cx.open_window(window_options(cx), |_, cx| {
             cx.new(|cx| ShellView::new(state.clone(), route, cx).with_startup_client(client))
         })
         .unwrap_or_else(|err| panic!("failed to open Cursor window: {err:#}"));

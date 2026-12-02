@@ -342,11 +342,15 @@ mod tests {
 
     #[test]
     fn token_contract() {
-        assert_eq!(tokens::BG_APP, 0x101112);
+        assert_eq!(tokens::BG_APP, tokens::SEA_ABYSS);
+        assert_eq!(tokens::SEA_ABYSS, 0x050606);
         assert_eq!(tokens::NEEDS, 0xf97316);
         assert!(!tokens::INTER_FONT.is_empty());
         assert!(!tokens::INTER_SEMIBOLD_FONT.is_empty());
         assert!(!tokens::JETBRAINS_MONO_FONT.is_empty());
+        assert!(!tokens::INTER_DISPLAY_SEMIBOLD_FONT.is_empty());
+        assert!(!tokens::CURSOR_MARK_SVG.is_empty());
+        assert!(!tokens::CURSOR_ICON_PNG.is_empty());
     }
 
     #[test]
