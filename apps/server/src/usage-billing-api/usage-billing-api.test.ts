@@ -39,6 +39,7 @@ async function until<T>(f: () => Promise<T | undefined | null | false>): Promise
 }
 const runs = async (id: string) => (await pool.query('SELECT state FROM runs WHERE thread_id=$1 ORDER BY ordinal', [id])).rows.map((r) => r.state);
 const settled = (id: string, n: number) => until(async () => { const r = await runs(id); const t = (await pool.query('SELECT status FROM threads WHERE id=$1', [id])).rows[0]; return r.length >= n && !r.includes('starting') && !r.includes('running') && t.status !== 'working' && t.status !== 'queued' && t; });
+const runOutCard = (id: string) => until(async () => { const card = (await pool.query(`SELECT * FROM approvals WHERE thread_id=$1 AND kind='run-out' AND state='open'`, [id])).rows[0]; const t = (await pool.query('SELECT status FROM threads WHERE id=$1', [id])).rows[0]; return card && t?.status === 'paused' ? card : undefined; });
 async function seed(owner: string, title: string, entries: { at?: string; source?: string; model?: string | null; usd?: number; machineSec?: number; connectionId?: string | null }[]): Promise<string> {
   const id = `thr_${title}`;
   await pool.query(`INSERT INTO threads (id,code,role,owner_id,title,status,engine,budget,spent) VALUES ($1,$2,'thread',$3,$4,'idle',$5,'{"maxUsd":null}','{"usd":0}')`, [id, `FLO-${title.slice(0, 4).toUpperCase()}`, owner, title, JSON.stringify({ adapter: 'fake', model: null, connectionId: entries[0]?.connectionId ?? 'free' })]);
@@ -149,7 +150,7 @@ describe('usage, budgets and API models', () => {
     await call('/api/v1/connections', { method: 'POST', json: { provider: 'claude-code-subscription', label: 'Claude subscription' } });
     await put('/api/v1/me/model-policy', { runOut: 'keep-going' });
     const a = (await call('/api/v1/threads', { method: 'POST', json: { title: 'sub', prompt: 'go', engine: { adapter: 'claude-code' } } }, threadsApp)).body;
-    const card = await until(async () => (await pool.query(`SELECT * FROM approvals WHERE thread_id=$1 AND kind='run-out' AND state='open'`, [a.id])).rows[0]);
+    const card = await runOutCard(a.id);
     expect(card.options.map((o: any) => o.label)).toEqual(['Wait', 'Use Cursor free models']);
     expect((await pool.query('SELECT engine FROM threads WHERE id=$1', [a.id])).rows[0].engine.adapter).toBe('claude-code');
     expect((await put('/api/v1/usage/settings', { runOutFree: 'never' })).body.runOutFree).toBe('never');
@@ -159,7 +160,7 @@ describe('usage, budgets and API models', () => {
     expect((await pool.query('SELECT status FROM threads WHERE id=$1', [a.id])).rows[0].status).toBe(before); // not restarted on the exhausted connection
     expect((await pool.query('SELECT count(*)::int n FROM runs WHERE thread_id=$1', [a.id])).rows[0].n).toBe(1);
     const b = (await call('/api/v1/threads', { method: 'POST', json: { title: 'sub2', prompt: 'go', engine: { adapter: 'claude-code' } } }, threadsApp)).body;
-    const card2 = await until(async () => (await pool.query(`SELECT * FROM approvals WHERE thread_id=$1 AND kind='run-out' AND state='open'`, [b.id])).rows[0]);
+    const card2 = await runOutCard(b.id);
     expect(card2.options.map((o: any) => o.label)).toEqual(['Wait']);
     expect((await put('/api/v1/usage/settings', { runOutFree: 'silent' })).status).toBe(400);
     await settled(a.id, 1); await settled(b.id, 1);
