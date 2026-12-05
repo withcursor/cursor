@@ -1,6 +1,6 @@
 use flotilla_protocol::{
     Approval, Captain, Digest, Event, Input, MachinePickerItem, ModelPickerItem, Project, Spent,
-    ThreadDiff, WorkspaceFile,
+    PullRequest, ThreadDiff, WorkspaceFile,
     Thread,
 };
 use serde::{Deserialize, Serialize};
@@ -19,6 +19,7 @@ pub struct AppState {
     pub machine_options: Vec<MachinePickerItem>,
     pub diffs: BTreeMap<String, ThreadDiff>,
     pub workspace_files: BTreeMap<String, Vec<WorkspaceFile>>,
+    pub pull_requests: Vec<PullRequest>,
     pub offline: bool,
 }
 

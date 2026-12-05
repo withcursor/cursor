@@ -11,6 +11,10 @@ fn fake_state() -> AppState {
         .unwrap_or_default(),
         ..Default::default()
     };
+    state.pull_requests = serde_json::from_str(
+        r#"[{"repo":"cursor/web","number":128,"title":"Fix signup validation","author":"capy","state":"open","labels":["signup"],"draft":false,"checksState":"passing","blockedReason":null,"headBranch":"capy/fix-signup"}]"#,
+    )
+    .unwrap_or_default();
     state.workspace_files.insert(
         "thr_1".into(),
         serde_json::from_str(

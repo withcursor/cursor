@@ -1185,19 +1185,55 @@ pub fn files_screen(state: &AppState, thread_id: Option<&str>, error: Option<&st
     })
 }
 
-pub fn prs_screen() -> Div {
-    page().child(title("Pull requests")).child(
+pub fn prs_screen(state: &AppState, error: Option<&str>) -> Div {
+    page().child(title("Pull requests")).child(if !state.pull_requests.is_empty() {
+        let mut body = card().flex().flex_col().gap_1();
+        let total = state.pull_requests.len();
+        for pull in state.pull_requests.iter().take(100) {
+            let status = format!(
+                "{}{}{}",
+                pull.state,
+                if pull.draft { " · draft" } else { "" },
+                pull.checks_state
+                    .as_ref()
+                    .map(|checks| format!(" · {checks}"))
+                    .unwrap_or_default()
+            );
+            let mut row = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .min_h(px(tokens::ROW_HEIGHT))
+                .child(text(
+                    format!("{}#{} {}", pull.repo, pull.number, pull.title),
+                    tokens::TEXT_1,
+                ))
+                .child(muted(status));
+            if let Some(blocked) = &pull.blocked_reason {
+                row = row.child(faint(format!("blocked: {blocked}")));
+            }
+            body = body.child(row);
+        }
+        if total > 100 {
+            body = body.child(faint(format!("… {} more pull requests not shown", total - 100)));
+        }
+        body
+    } else {
         card()
             .flex()
             .flex_col()
             .items_center()
             .gap_2()
             .py_10()
-            .child(text("No pull request is attached yet", tokens::TEXT_1))
-            .child(muted(
-                "review state opens on web for now; owned rows appear here when the API exposes them natively",
-            )),
-    )
+            .child(text(
+                if error.is_some() { "Pull requests could not be loaded" } else { "No pull request is attached yet" },
+                tokens::TEXT_1,
+            ))
+            .child(muted(error.unwrap_or(
+                "owned rows appear here when the API exposes them; no sample rows are invented",
+            )))
+    })
 }
 
 pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<ShellView>) -> Div {
@@ -1484,6 +1520,8 @@ pub struct ShellView {
     diffs_failed: BTreeMap<String, String>,
     files_loading: BTreeSet<String>,
     files_failed: BTreeMap<String, String>,
+    pulls_loading: bool,
+    pulls_failed: Option<String>,
     context_visible: bool,
     last_needs_count: usize,
     notifier: Notifier,
@@ -1540,6 +1578,8 @@ impl ShellView {
             diffs_failed: BTreeMap::new(),
             files_loading: BTreeSet::new(),
             files_failed: BTreeMap::new(),
+            pulls_loading: false,
+            pulls_failed: None,
             context_visible: true,
             last_needs_count: initial_needs_count,
             notifier: Notifier::default(),
@@ -1609,6 +1649,34 @@ impl ShellView {
                             this.diffs_failed.insert(thread_id, error.to_string());
                         }
                     }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn load_pulls(&mut self, cx: &mut Context<Self>) {
+        if !self.state.pull_requests.is_empty() || self.pulls_loading {
+            return;
+        }
+        let Some(mut client) = self.client.clone() else {
+            return;
+        };
+        self.pulls_loading = true;
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { client.pull_requests() })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.pulls_loading = false;
+                match result {
+                    Ok(pulls) => {
+                        this.pulls_failed = None;
+                        this.state.pull_requests = pulls;
+                    }
+                    Err(error) => this.pulls_failed = Some(error.to_string()),
                 }
                 cx.notify();
             });
@@ -2968,6 +3036,9 @@ impl Render for ShellView {
             viewport_width >= 700.0
         };
         let show_overview = viewport_width >= 1120.0;
+        if self.model.route == Route::Prs {
+            self.load_pulls(cx);
+        }
         let content = match self.model.route {
             Route::Connect => self.connect_view(false, cx),
             Route::Starting => starting_screen(self.startup_frame, self.show_startup_logs, cx),
@@ -2999,7 +3070,7 @@ impl Render for ShellView {
                     .and_then(|id| self.files_failed.get(id))
                     .map(String::as_str),
             ),
-            Route::Prs => prs_screen(),
+            Route::Prs => prs_screen(&self.state, self.pulls_failed.as_deref()),
             Route::Budget => budget_screen(&self.state, &self.model, cx),
             Route::Takeover => computer_screen(&self.state, true, cx),
         };

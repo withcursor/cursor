@@ -181,6 +181,14 @@ impl FakeServer {
                                 r#"{"captainId":"cap_1","digestMd":"digest"}"#,
                                 "",
                             );
+                        } else if path == "/api/v1/pulls" {
+                            response(
+                                &mut stream,
+                                "200 OK",
+                                "application/json",
+                                r#"{"items":[{"repo":"cursor/web","number":128,"title":"Fix signup validation","author":"capy","state":"open","labels":["signup"],"draft":false,"checksState":"passing","blockedReason":null,"headBranch":"capy/fix-signup"}]}"#,
+                                "",
+                            );
                         } else if path == "/api/v1/threads/thr_1/machine/files" {
                             response(
                                 &mut stream,
