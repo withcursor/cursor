@@ -1928,7 +1928,6 @@ impl ShellView {
 
     fn interactive_composer(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let draft = parse_composer(&self.composer_input);
-        let access = ["cloud", "local", "isolated"][self.composer_access];
         let effort = ["low", "medium", "high"][self.composer_effort];
         let model_choice = if self.state.model_options.is_empty() {
             None
@@ -2075,11 +2074,8 @@ impl ShellView {
                     .child(
                         div()
                             .id("composer-access")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.composer_access = (this.composer_access + 1) % 3;
-                                cx.notify();
-                            }))
-                            .child(muted(format!("{access} ▾"))),
+                            .aria_label("Environment is server default; device placement is not available natively")
+                            .child(muted("server default")),
                     )
                     .when(
                         self.model.route == Route::NewThread
@@ -2282,7 +2278,7 @@ impl ShellView {
                 .gap_2()
                 .when(!compact, |x| {
                     x.child(div().flex().justify_end().child(faint(
-                        "Ctrl+Enter launches · click project/model/access to change",
+                        "Ctrl+Enter launches · click project/model to change",
                     )))
                 })
                 .child(self.interactive_composer(compact, cx)),

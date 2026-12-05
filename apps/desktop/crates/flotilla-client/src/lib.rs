@@ -366,7 +366,7 @@ impl FlotillaClient {
         prompt: &str,
         engine: Option<&flotilla_protocol::ModelPickerItem>,
         effort: Option<&str>,
-        access: &str,
+        _access: &str,
         project_id: Option<&str>,
     ) -> Result<flotilla_protocol::Thread, ClientError> {
         let value = self.post_json(
@@ -380,7 +380,6 @@ impl FlotillaClient {
                     "effort":effort,
                     "connectionId":engine.map(|x|x.connection_id.as_str()).unwrap_or("free")
                 },
-                "access":access,
                 "projectId":project_id
             }),
         )?;
