@@ -11,6 +11,11 @@ fn fake_state() -> AppState {
         .unwrap_or_default(),
         ..Default::default()
     };
+    if let Ok(diff) = serde_json::from_str::<flotilla_protocol::ThreadDiff>(
+        r#"{"branch":"capy/fix-signup","base":"main","patch":"diff --git a/src/signup.ts b/src/signup.ts\nindex 1111111..2222222 100644\n--- a/src/signup.ts\n+++ b/src/signup.ts\n@@ -4,6 +4,7 @@\n export function signup() {\n+  validateEmail(input);\n   return createSession(input);\n }\n"}"#,
+    ) {
+        state.diffs.insert("thr_1".into(), diff);
+    }
     if let Ok(project) = serde_json::from_str::<flotilla_protocol::Project>(
         r#"{"id":"prj_1","name":"Web","code":"web","repo":{"provider":"github","fullName":"cursor/web","baseBranch":"main"},"repos":[]}"#,
     ) {

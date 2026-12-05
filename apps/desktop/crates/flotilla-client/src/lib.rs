@@ -298,6 +298,15 @@ impl FlotillaClient {
             .map_err(|e| ClientError::Json(e.to_string()))
     }
 
+    pub fn thread_diff(
+        &mut self,
+        thread_id: &str,
+    ) -> Result<flotilla_protocol::ThreadDiff, ClientError> {
+        let path = format!("/api/v1/threads/{}/diff", thread_id);
+        let value = self.get_json(&path)?;
+        serde_json::from_value(value).map_err(|e| ClientError::Json(e.to_string()))
+    }
+
     pub fn machine_picker(
         &mut self,
     ) -> Result<Vec<flotilla_protocol::MachinePickerItem>, ClientError> {

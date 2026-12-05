@@ -1,5 +1,6 @@
 use flotilla_protocol::{
     Approval, Captain, Digest, Event, Input, MachinePickerItem, ModelPickerItem, Project, Spent,
+    ThreadDiff,
     Thread,
 };
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,7 @@ pub struct AppState {
     pub input_requests: BTreeMap<String, Input>,
     pub model_options: Vec<ModelPickerItem>,
     pub machine_options: Vec<MachinePickerItem>,
+    pub diffs: BTreeMap<String, ThreadDiff>,
     pub offline: bool,
 }
 

@@ -181,6 +181,14 @@ impl FakeServer {
                                 r#"{"captainId":"cap_1","digestMd":"digest"}"#,
                                 "",
                             );
+                        } else if path == "/api/v1/threads/thr_1/diff" {
+                            response(
+                                &mut stream,
+                                "200 OK",
+                                "application/json",
+                                r#"{"branch":"capy/fix-signup","base":"main","patch":"diff --git a/src/signup.ts b/src/signup.ts\nindex 1111111..2222222 100644\n--- a/src/signup.ts\n+++ b/src/signup.ts\n@@ -4,6 +4,7 @@\n export function signup() {\n+  validateEmail(input);\n   return createSession(input);\n }\n"}"#,
+                                "",
+                            );
                         } else if path.starts_with("/api/v1/threads/thr_1/messages") {
                             response(
                                 &mut stream,

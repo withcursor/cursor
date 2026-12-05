@@ -21,7 +21,7 @@ use logic::{
     read_local_install, save_connection_credentials, spawn_local_stack, startup_log_file,
     switch_model_shortcut, window_title,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
@@ -838,8 +838,30 @@ pub fn computer_screen(state: &AppState, taken_over: bool, cx: &mut Context<Shel
     ))
 }
 
-pub fn diffs_screen() -> Div {
-    page().child(title("Diffs")).child(
+pub fn diffs_screen(state: &AppState, thread_id: Option<&str>, error: Option<&str>) -> Div {
+    let diff = thread_id.and_then(|id| state.diffs.get(id));
+    page().child(title("Diffs")).child(if let Some(diff) = diff {
+        let mut body = card()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(muted(format!("{} ← {}", diff.base, diff.branch)));
+        let total = diff.patch.lines().count();
+        for line in diff.patch.lines().take(80) {
+            let color = if line.starts_with('+') && !line.starts_with("+++") {
+                tokens::TEXT_1
+            } else if line.starts_with('-') && !line.starts_with("---") {
+                tokens::TEXT_3
+            } else {
+                tokens::TEXT_2
+            };
+            body = body.child(text(line.to_string(), color));
+        }
+        if total > 80 {
+            body = body.child(faint(format!("… {} more diff lines not shown", total - 80)));
+        }
+        body
+    } else {
         card()
             .flex()
             .flex_col()
@@ -847,13 +869,13 @@ pub fn diffs_screen() -> Div {
             .gap_2()
             .py_10()
             .child(text(
-                "No diff is attached to this thread yet",
+                if error.is_some() { "Diff could not be loaded" } else { "No diff is attached to this thread yet" },
                 tokens::TEXT_1,
             ))
-            .child(muted(
-                "diffs open in the review pane on web for now; no preview rows are invented here",
-            )),
-    )
+            .child(muted(error.unwrap_or(
+                "select a thread with a branch; no preview rows are invented here",
+            )))
+    })
 }
 
 fn hero(value: &'static str) -> Div {
@@ -1377,6 +1399,7 @@ fn context_pane(
                 .child(
                     tab("tab-diffs", "Diffs", false).on_click(cx.listener(|this, _, _, cx| {
                         this.model.route = Route::Diffs;
+                        this.load_diff(cx);
                         cx.notify();
                     })),
                 )
@@ -1430,6 +1453,8 @@ pub struct ShellView {
     palette_return_route: Option<Route>,
     events_loading: BTreeSet<String>,
     events_failed: BTreeSet<String>,
+    diffs_loading: BTreeSet<String>,
+    diffs_failed: BTreeMap<String, String>,
     context_visible: bool,
     last_needs_count: usize,
     notifier: Notifier,
@@ -1479,6 +1504,8 @@ impl ShellView {
             palette_return_route: None,
             events_loading: BTreeSet::new(),
             events_failed: BTreeSet::new(),
+            diffs_loading: BTreeSet::new(),
+            diffs_failed: BTreeMap::new(),
             context_visible: true,
             last_needs_count: 0,
             notifier: Notifier::default(),
@@ -1514,6 +1541,45 @@ impl ShellView {
             NeedKind::Takeover => Route::Computer,
             NeedKind::Budget => Route::Budget,
         };
+    }
+
+    fn load_diff(&mut self, cx: &mut Context<Self>) {
+        let Some(thread_id) = self.model.selected_thread_id.clone() else {
+            return;
+        };
+        if self.state.diffs.contains_key(&thread_id) || self.diffs_loading.contains(&thread_id) {
+            return;
+        }
+        let Some(mut client) = self.client.clone() else {
+            return;
+        };
+        self.diffs_loading.insert(thread_id.clone());
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let diff = client.thread_diff(&thread_id)?;
+                    Ok::<_, flotilla_client::ClientError>((thread_id, diff))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok((thread_id, diff)) => {
+                        this.diffs_loading.remove(&thread_id);
+                        this.diffs_failed.remove(&thread_id);
+                        this.state.diffs.insert(thread_id, diff);
+                    }
+                    Err(error) => {
+                        if let Some(thread_id) = this.model.selected_thread_id.clone() {
+                            this.diffs_loading.remove(&thread_id);
+                            this.diffs_failed.insert(thread_id, error.to_string());
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn answer_need(&mut self, need: &Need, option_id: String, cx: &mut Context<Self>) {
@@ -2842,7 +2908,15 @@ impl Render for ShellView {
             Route::Palette => self.palette_view(cx),
             Route::NewThread => self.start_view(compact_width, cx),
             Route::Approval => approval_screen(&self.state, &self.model, cx),
-            Route::Diffs => diffs_screen(),
+            Route::Diffs => diffs_screen(
+                &self.state,
+                self.model.selected_thread_id.as_deref(),
+                self.model
+                    .selected_thread_id
+                    .as_ref()
+                    .and_then(|id| self.diffs_failed.get(id))
+                    .map(String::as_str),
+            ),
             Route::Files => files_screen(),
             Route::Prs => prs_screen(),
             Route::Budget => budget_screen(&self.state, &self.model, cx),

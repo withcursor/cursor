@@ -163,6 +163,15 @@ pub struct ModelPickerItem {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct ThreadDiff {
+    pub branch: String,
+    pub base: String,
+    #[serde(default)]
+    pub patch: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct MachinePickerItem {
     pub kind: String,
     pub id: String,
