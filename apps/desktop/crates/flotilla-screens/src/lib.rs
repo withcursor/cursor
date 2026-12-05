@@ -2940,7 +2940,7 @@ fn window_options(cx: &gpui::App) -> WindowOptions {
         size(px(1440.0), px(900.0)),
         cx,
     ));
-    options.window_min_size = Some(size(px(960.0), px(640.0)));
+    options.window_min_size = Some(size(px(560.0), px(560.0)));
     if let Ok(icon) = image::load_from_memory(tokens::CURSOR_ICON_PNG) {
         options.icon = Some(std::sync::Arc::new(icon.to_rgba8()));
     }
