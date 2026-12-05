@@ -2776,8 +2776,11 @@ impl Render for ShellView {
             .sum::<f64>();
         let viewport_width = f32::from(window.viewport_size().width);
         let compact_width = viewport_width < 980.0;
-        let show_sidebar =
-            viewport_width >= 700.0 || !matches!(self.model.route, Route::Thread | Route::Captain);
+        let show_sidebar = if matches!(self.model.route, Route::Thread | Route::Captain) {
+            !compact_width
+        } else {
+            viewport_width >= 700.0
+        };
         let show_overview = viewport_width >= 1120.0;
         let content = match self.model.route {
             Route::Connect => self.connect_view(false, cx),
