@@ -163,6 +163,18 @@ pub struct ModelPickerItem {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct MachinePickerItem {
+    pub kind: String,
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub platform: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Digest {
     pub captain_id: String,
     pub digest_md: String,

@@ -298,6 +298,14 @@ impl FlotillaClient {
             .map_err(|e| ClientError::Json(e.to_string()))
     }
 
+    pub fn machine_picker(
+        &mut self,
+    ) -> Result<Vec<flotilla_protocol::MachinePickerItem>, ClientError> {
+        let value = self.get_json("/api/v1/devices/machine-picker")?;
+        serde_json::from_value(value.get("items").cloned().unwrap_or(value))
+            .map_err(|e| ClientError::Json(e.to_string()))
+    }
+
     pub fn digest(&mut self, captain_id: &str) -> Result<flotilla_protocol::Digest, ClientError> {
         serde_json::from_value(self.get_json(&format!("/api/v1/captains/{captain_id}/digest"))?)
             .map_err(|e| ClientError::Json(e.to_string()))
@@ -366,8 +374,8 @@ impl FlotillaClient {
         prompt: &str,
         engine: Option<&flotilla_protocol::ModelPickerItem>,
         effort: Option<&str>,
-        _access: &str,
         project_id: Option<&str>,
+        device_id: Option<&str>,
     ) -> Result<flotilla_protocol::Thread, ClientError> {
         let value = self.post_json(
             "/api/v1/threads",
@@ -380,7 +388,8 @@ impl FlotillaClient {
                     "effort":effort,
                     "connectionId":engine.map(|x|x.connection_id.as_str()).unwrap_or("free")
                 },
-                "projectId":project_id
+                "projectId":project_id,
+                "deviceId":device_id
             }),
         )?;
         serde_json::from_value(value).map_err(|e| ClientError::Json(e.to_string()))
@@ -637,6 +646,7 @@ mod tests {
             client.create_captain("Captain 2", "Coordinate crew work").unwrap().id,
             "cap_new"
         );
+        assert_eq!(client.machine_picker().unwrap()[0].id, "cloud");
         let events = client.thread_messages("thr_1").unwrap();
         assert_eq!(events[0].seq, 1);
         assert_eq!(

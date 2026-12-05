@@ -4,7 +4,13 @@ use std::time::Instant;
 
 fn fake_state() -> AppState {
     let script = flotilla_fake::FakeScript::default();
-    let mut state = AppState::default();
+    let mut state = AppState {
+        machine_options: serde_json::from_str(
+            r#"[{"kind":"cloud","id":"cloud","label":"Cursor cloud"},{"kind":"device","id":"dev_1","label":"Linux laptop","platform":"linux","status":"online"}]"#,
+        )
+        .unwrap_or_default(),
+        ..Default::default()
+    };
     if let Ok(project) = serde_json::from_str::<flotilla_protocol::Project>(
         r#"{"id":"prj_1","name":"Web","code":"web","repo":{"provider":"github","fullName":"cursor/web","baseBranch":"main"},"repos":[]}"#,
     ) {

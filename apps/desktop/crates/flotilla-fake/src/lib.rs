@@ -146,6 +146,14 @@ impl FakeServer {
                                 r#"[{"id":"prj_1","name":"Web","code":"web","repo":{"provider":"github","fullName":"cursor/web","baseBranch":"main"},"repos":[{"provider":"github","fullName":"cursor/web","baseBranch":"main"}]}]"#,
                                 "",
                             );
+                        } else if path == "/api/v1/devices/machine-picker" {
+                            response(
+                                &mut stream,
+                                "200 OK",
+                                "application/json",
+                                r#"{"items":[{"kind":"cloud","id":"cloud","label":"Cursor cloud"},{"kind":"device","id":"dev_1","label":"Linux laptop","platform":"linux","status":"online"}]}"#,
+                                "",
+                            );
                         } else if first.starts_with("POST /api/v1/captains") {
                             response(
                                 &mut stream,

@@ -1419,6 +1419,7 @@ pub struct ShellView {
     composer_effort: usize,
     composer_model: usize,
     composer_project: usize,
+    composer_machine: usize,
     composer_images: usize,
     composer_error: Option<String>,
     palette_focus: FocusHandle,
@@ -1466,6 +1467,7 @@ impl ShellView {
             composer_effort: 1,
             composer_model: 0,
             composer_project: 0,
+            composer_machine: 0,
             composer_images: 0,
             composer_error: None,
             palette_focus: cx.focus_handle(),
@@ -1916,6 +1918,13 @@ impl ShellView {
         )
     }
 
+    fn selected_machine(&self) -> Option<&flotilla_protocol::MachinePickerItem> {
+        if self.state.machine_options.is_empty() {
+            return None;
+        }
+        Some(&self.state.machine_options[self.composer_machine % self.state.machine_options.len()])
+    }
+
     fn selected_project(&self) -> Option<&flotilla_protocol::Project> {
         if self.composer_project == 0 || self.state.projects.is_empty() {
             return None;
@@ -2073,9 +2082,22 @@ impl ShellView {
                     })
                     .child(
                         div()
-                            .id("composer-access")
-                            .aria_label("Environment is server default; device placement is not available natively")
-                            .child(muted("server default")),
+                            .id("composer-environment")
+                            .role(gpui::accesskit::Role::Button)
+                            .aria_label("Choose run environment")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if !this.state.machine_options.is_empty() {
+                                    this.composer_machine =
+                                        (this.composer_machine + 1) % this.state.machine_options.len();
+                                }
+                                cx.notify();
+                            }))
+                            .child(muted(format!(
+                                "{} ▾",
+                                self.selected_machine()
+                                    .map(|machine| machine.label.as_str())
+                                    .unwrap_or("server default")
+                            ))),
                     )
                     .when(
                         self.model.route == Route::NewThread
@@ -2178,6 +2200,13 @@ impl ShellView {
         } else {
             None
         };
+        let device_id = if self.model.route == Route::NewThread {
+            self.selected_machine().and_then(|machine| {
+                (machine.kind == "device").then(|| machine.id.clone())
+            })
+        } else {
+            None
+        };
         if let Some(mut client) = self.client.clone() {
             let route = self.model.route;
             let selected = if route == Route::Captain {
@@ -2206,8 +2235,8 @@ impl ShellView {
                                             model.efforts.first().map(String::as_str)
                                         }
                                     }),
-                                    &draft.access,
                                     project_id.as_deref(),
+                                    device_id.as_deref(),
                                 )
                                 .map(Some)
                         } else {
@@ -2278,7 +2307,7 @@ impl ShellView {
                 .gap_2()
                 .when(!compact, |x| {
                     x.child(div().flex().justify_end().child(faint(
-                        "Ctrl+Enter launches · click project/model to change",
+                        "Ctrl+Enter launches · click project/model/environment to change",
                     )))
                 })
                 .child(self.interactive_composer(compact, cx)),
@@ -2685,6 +2714,9 @@ pub fn load_snapshot(client: &mut FlotillaClient) -> Result<AppState, ClientErro
         for project in projects {
             state.projects.insert(project.id.clone(), project);
         }
+    }
+    if let Ok(machines) = client.machine_picker() {
+        state.machine_options = machines;
     }
     for approval in client.approvals()? {
         state.approvals.insert(approval.id.clone(), approval);
