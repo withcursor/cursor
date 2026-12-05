@@ -281,7 +281,18 @@ fn sidebar(
                 .px(px(10.0))
                 .pt_5()
                 .pb_1()
-                .child(section_label("Captains")),
+                .child(section_label("Captains"))
+                .child(
+                    div()
+                        .id("nav-new-captain")
+                        .role(gpui::accesskit::Role::Button)
+                        .aria_label("New captain")
+                        .cursor_pointer()
+                        .child(faint("+"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.create_captain(cx);
+                        })),
+                ),
         );
     for captain in state.captains.values() {
         let crew = crew_for(state, &captain.id);
@@ -1497,6 +1508,36 @@ impl ShellView {
             NeedKind::Takeover => Route::Computer,
             NeedKind::Budget => Route::Budget,
         };
+    }
+
+    fn create_captain(&mut self, cx: &mut Context<Self>) {
+        let Some(mut client) = self.client.clone() else {
+            return;
+        };
+        let number = self.state.captains.len() + 1;
+        let title = format!("Captain {number}");
+        let purpose = format!("Coordinate crew work for {title}");
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { client.create_captain(&title, &purpose) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok(captain) => {
+                        this.model.selected_captain_id = Some(captain.id.clone());
+                        this.model.selected_thread_id = Some(captain.id.clone());
+                        this.state.captains.insert(captain.id.clone(), captain);
+                        this.model.route = Route::Captain;
+                    }
+                    Err(error) => {
+                        this.composer_error = Some(format!("captain was not created: {error}"));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn answer_need(&mut self, need: &Need, option_id: String, cx: &mut Context<Self>) {

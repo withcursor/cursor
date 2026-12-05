@@ -146,6 +146,14 @@ impl FakeServer {
                                 r#"[{"id":"prj_1","name":"Web","code":"web","repo":{"provider":"github","fullName":"cursor/web","baseBranch":"main"},"repos":[{"provider":"github","fullName":"cursor/web","baseBranch":"main"}]}]"#,
                                 "",
                             );
+                        } else if first.starts_with("POST /api/v1/captains") {
+                            response(
+                                &mut stream,
+                                "201 Created",
+                                "application/json",
+                                r#"{"id":"cap_new","title":"Captain 2","status":"idle","captain":{"purpose":"Coordinate crew work"}}"#,
+                                "",
+                            );
                         } else if path == "/api/v1/captains" {
                             response(
                                 &mut stream,

@@ -275,6 +275,18 @@ impl FlotillaClient {
             .map_err(|e| ClientError::Json(e.to_string()))
     }
 
+    pub fn create_captain(
+        &mut self,
+        title: &str,
+        purpose: &str,
+    ) -> Result<flotilla_protocol::Captain, ClientError> {
+        let value = self.post_json(
+            "/api/v1/captains",
+            &serde_json::json!({"title":title,"purpose":purpose}),
+        )?;
+        serde_json::from_value(value).map_err(|e| ClientError::Json(e.to_string()))
+    }
+
     pub fn approvals(&mut self) -> Result<Vec<flotilla_protocol::Approval>, ClientError> {
         serde_json::from_value(self.get_json("/api/v1/approvals")?)
             .map_err(|e| ClientError::Json(e.to_string()))
@@ -622,6 +634,10 @@ mod tests {
         assert_eq!(client.captains().unwrap()[0].id, "cap_1");
         assert_eq!(client.approvals().unwrap()[0].id, "apr_1");
         assert_eq!(client.digest("cap_1").unwrap().captain_id, "cap_1");
+        assert_eq!(
+            client.create_captain("Captain 2", "Coordinate crew work").unwrap().id,
+            "cap_new"
+        );
         let events = client.thread_messages("thr_1").unwrap();
         assert_eq!(events[0].seq, 1);
         assert_eq!(
