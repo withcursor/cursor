@@ -121,7 +121,14 @@ pub fn needs_you(state: &AppState) -> Vec<Need> {
             target_id: thread_id.clone(),
             title: "Computer needs input".into(),
             detail: "The Captain stopped at a screen only you can use".into(),
-            meta: thread_id.clone(),
+            meta: format!(
+                "computer · {}",
+                state
+                    .threads
+                    .get(thread_id)
+                    .map(|thread| thread.title.as_str())
+                    .unwrap_or(thread_id.as_str())
+            ),
             actions: vec!["Take over".into()],
             option_ids: vec![],
             primary_option_id: None,
@@ -135,7 +142,7 @@ pub fn needs_you(state: &AppState) -> Vec<Need> {
                 target_id: thread.id.clone(),
                 title: format!("Budget cap reached: {}", thread.title),
                 detail: "Spending stopped at the configured cap".into(),
-                meta: thread.id.clone(),
+                meta: format!("budget · {}", thread.title),
                 actions: vec!["Raise cap…".into(), "Stop thread".into()],
                 option_ids: vec![],
                 primary_option_id: None,
@@ -231,6 +238,7 @@ mod tests {
             ]
         );
         assert_eq!(needs[0].meta, "decision · a");
+        assert_eq!(needs[1].meta, "computer · a");
     }
 
     #[test]
