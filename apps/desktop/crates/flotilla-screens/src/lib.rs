@@ -290,7 +290,9 @@ fn sidebar(
                         .cursor_pointer()
                         .child(faint("+"))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.create_captain(cx);
+                            this.composer_target_captain = true;
+                            this.model.route = Route::NewThread;
+                            cx.notify();
                         })),
                 ),
         );
@@ -1420,6 +1422,7 @@ pub struct ShellView {
     composer_model: usize,
     composer_project: usize,
     composer_machine: usize,
+    composer_target_captain: bool,
     composer_images: usize,
     composer_error: Option<String>,
     palette_focus: FocusHandle,
@@ -1468,6 +1471,7 @@ impl ShellView {
             composer_model: 0,
             composer_project: 0,
             composer_machine: 0,
+            composer_target_captain: std::env::var("FLOTILLA_COMPOSER_TARGET").ok().as_deref() == Some("captain"),
             composer_images: 0,
             composer_error: None,
             palette_focus: cx.focus_handle(),
@@ -1510,36 +1514,6 @@ impl ShellView {
             NeedKind::Takeover => Route::Computer,
             NeedKind::Budget => Route::Budget,
         };
-    }
-
-    fn create_captain(&mut self, cx: &mut Context<Self>) {
-        let Some(mut client) = self.client.clone() else {
-            return;
-        };
-        let number = self.state.captains.len() + 1;
-        let title = format!("Captain {number}");
-        let purpose = format!("Coordinate crew work for {title}");
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move { client.create_captain(&title, &purpose) })
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                match result {
-                    Ok(captain) => {
-                        this.model.selected_captain_id = Some(captain.id.clone());
-                        this.model.selected_thread_id = Some(captain.id.clone());
-                        this.state.captains.insert(captain.id.clone(), captain);
-                        this.model.route = Route::Captain;
-                    }
-                    Err(error) => {
-                        this.composer_error = Some(format!("captain was not created: {error}"));
-                    }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
     }
 
     fn answer_need(&mut self, need: &Need, option_id: String, cx: &mut Context<Self>) {
@@ -2007,7 +1981,11 @@ impl ShellView {
                 tokens::TEXT_1
             }))
             .child(if self.composer_input.is_empty() {
-                SharedString::from("Message or describe the outcome…")
+                SharedString::from(if self.composer_target_captain && self.model.route == Route::NewThread {
+                    "Describe this captain's purpose…"
+                } else {
+                    "Message or describe the outcome…"
+                })
             } else {
                 SharedString::from(self.composer_input.clone())
             });
@@ -2049,6 +2027,23 @@ impl ShellView {
                                 },
                             )),
                     )
+                    .when(self.model.route == Route::NewThread, |x| {
+                        x.child(
+                            div()
+                                .id("composer-target")
+                                .role(gpui::accesskit::Role::Button)
+                                .aria_label("Choose thread or captain")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.composer_target_captain = !this.composer_target_captain;
+                                    cx.notify();
+                                }))
+                                .child(muted(if self.composer_target_captain {
+                                    "captain ▾"
+                                } else {
+                                    "thread ▾"
+                                })),
+                        )
+                    })
                     .when(self.model.route == Route::NewThread, |x| {
                         let project_label = self
                             .selected_project()
@@ -2207,6 +2202,7 @@ impl ShellView {
         } else {
             None
         };
+        let captain_mode = self.composer_target_captain && self.model.route == Route::NewThread;
         if let Some(mut client) = self.client.clone() {
             let route = self.model.route;
             let selected = if route == Route::Captain {
@@ -2220,7 +2216,18 @@ impl ShellView {
                 let result = cx
                     .background_executor()
                     .spawn(async move {
-                        if route == Route::NewThread || selected.is_none() {
+                        if captain_mode {
+                            let title = prompt
+                                .lines()
+                                .next()
+                                .unwrap_or("New captain")
+                                .chars()
+                                .take(48)
+                                .collect::<String>();
+                            client
+                                .create_captain(&title, &input)
+                                .map(|captain| (None, Some(captain)))
+                        } else if route == Route::NewThread || selected.is_none() {
                             client
                                 .create_thread(
                                     &prompt,
@@ -2238,7 +2245,7 @@ impl ShellView {
                                     project_id.as_deref(),
                                     device_id.as_deref(),
                                 )
-                                .map(Some)
+                                .map(|thread| (Some(thread), None))
                         } else {
                             if let Some(thread_id) = selected {
                                 client.message_thread(
@@ -2251,18 +2258,26 @@ impl ShellView {
                                     },
                                 )?;
                             }
-                            Ok(None)
+                            Ok((None, None))
                         }
                     })
                     .await;
                 let _ = this.update(cx, |this, cx| {
                     match result {
-                        Ok(Some(thread)) => {
+                        Ok((Some(thread), None)) => {
                             this.model.selected_thread_id = Some(thread.id.clone());
                             this.state.threads.insert(thread.id.clone(), thread);
                             this.model.route = Route::Thread;
                         }
-                        Ok(None) => {
+                        Ok((None, Some(captain))) => {
+                            this.composer_target_captain = false;
+                            this.model.selected_captain_id = Some(captain.id.clone());
+                            this.model.selected_thread_id = Some(captain.id.clone());
+                            this.state.captains.insert(captain.id.clone(), captain);
+                            this.model.route = Route::Captain;
+                        }
+                        Ok((Some(_), Some(_))) => unreachable!("submit returns one object kind"),
+                        Ok((None, None)) => {
                             if let Some(thread_id) = &refresh_thread_id {
                                 this.state.events.remove(thread_id);
                                 this.events_failed.remove(thread_id);
