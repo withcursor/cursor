@@ -157,6 +157,14 @@ impl FakeServer {
                                 r#"{"captainId":"cap_1","digestMd":"digest"}"#,
                                 "",
                             );
+                        } else if path.starts_with("/api/v1/threads/thr_1/messages") {
+                            response(
+                                &mut stream,
+                                "200 OK",
+                                "application/json",
+                                r#"[{"id":"evt_1","threadId":"thr_1","seq":1,"runId":null,"kind":"user.message","at":"2025-12-02T00:00:00Z","source":"user","trust":"user","payload":{"text":"hello from payload"},"requestId":null}]"#,
+                                "",
+                            );
                         } else if first.starts_with("POST /api/v1/approvals/")
                             && path.ends_with("/answer")
                         {

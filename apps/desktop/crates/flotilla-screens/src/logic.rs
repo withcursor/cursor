@@ -158,6 +158,16 @@ pub enum PaletteCommand {
     TakeComputer,
 }
 
+pub fn palette_label(command: &PaletteCommand) -> &'static str {
+    match command {
+        PaletteCommand::NewThread => "New thread",
+        PaletteCommand::OpenInbox => "Open inbox",
+        PaletteCommand::ToggleContextPane => "Toggle context pane",
+        PaletteCommand::OpenSettings => "Open settings",
+        PaletteCommand::TakeComputer => "Take computer",
+    }
+}
+
 pub fn palette_match(query: &str) -> Vec<PaletteCommand> {
     let all = [
         ("new", PaletteCommand::NewThread),
@@ -166,8 +176,13 @@ pub fn palette_match(query: &str) -> Vec<PaletteCommand> {
         ("settings", PaletteCommand::OpenSettings),
         ("computer", PaletteCommand::TakeComputer),
     ];
+    let query = query.trim().to_ascii_lowercase();
     all.into_iter()
-        .filter(|(name, _)| query.is_empty() || name.contains(&query.to_ascii_lowercase()))
+        .filter(|(alias, command)| {
+            query.is_empty()
+                || palette_label(command).to_ascii_lowercase().contains(&query)
+                || alias.contains(&query)
+        })
         .map(|(_, x)| x)
         .collect()
 }
@@ -472,15 +487,47 @@ pub fn computer_input_for_key(key: &str) -> Input {
     }
 }
 
+pub fn command_palette_shortcut() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "⌘K"
+    } else {
+        "Ctrl+K"
+    }
+}
+
+pub fn new_thread_shortcut() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "⌘N"
+    } else {
+        "Ctrl+N"
+    }
+}
+
+pub fn switch_model_shortcut() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "⌘M"
+    } else {
+        "Ctrl+M"
+    }
+}
+
+pub fn context_pane_shortcut() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "⌘⌥B"
+    } else {
+        "Ctrl+Alt+B"
+    }
+}
+
 pub fn keyboard_shortcuts() -> BTreeMap<&'static str, &'static str> {
     BTreeMap::from([
         ("j/k", "move"),
         ("enter", "open"),
         ("a", "primary action"),
         ("x", "dismiss"),
-        ("⌘K", "command palette"),
-        ("⌘N", "new thread"),
-        ("⌘⌥B", "context pane"),
+        (command_palette_shortcut(), "command palette"),
+        (new_thread_shortcut(), "new thread"),
+        (context_pane_shortcut(), "context pane"),
     ])
 }
 
@@ -594,7 +641,15 @@ mod tests {
         }
         let _ = fs::remove_file(path);
         assert!(palette_match("comp").contains(&PaletteCommand::TakeComputer));
-        assert!(keyboard_shortcuts().contains_key("⌘K"));
+        assert!(palette_match("toggle").contains(&PaletteCommand::ToggleContextPane));
+        assert!(palette_match("open settings").contains(&PaletteCommand::OpenSettings));
+        assert!(keyboard_shortcuts().contains_key(command_palette_shortcut()));
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert_eq!(command_palette_shortcut(), "Ctrl+K");
+            assert_eq!(new_thread_shortcut(), "Ctrl+N");
+            assert_eq!(context_pane_shortcut(), "Ctrl+Alt+B");
+        }
     }
     #[test]
     fn markdown_and_workedfor_contracts() {

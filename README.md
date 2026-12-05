@@ -2,7 +2,7 @@
 
 Cursor is an open-source, self-hostable rebuild of [Capy](https://capy.ai): threads where coding agents work on isolated machines (Docker containers), with projects, pull requests, reviews, Captains and automations, all on your own host.
 
-Status: pre-release on branch `flotilla/p1`. Row-by-row parity is tracked in `docs/plan/PARITY.md`.
+Status: pre-release. Row-by-row parity is tracked in `docs/plan/PARITY.md`; live vendor, device, and production behavior is still explicitly unverified.
 
 ## Requirements
 
@@ -13,14 +13,14 @@ Status: pre-release on branch `flotilla/p1`. Row-by-row parity is tracked in `do
 ## Quickstart
 
 ```sh
-git clone -b flotilla/p1 https://github.com/flotilla-ai/flotilla.git
-cd flotilla
+git clone https://github.com/withcursor/cursor.git
+cd cursor
 ./cursor up
 ```
 
 `up` downloads the images it can, builds anything missing, starts Cursor and opens <http://localhost:8080> already signed in. The sign-in proof is a random local token written once to `.env` (mode 600, git-ignored); it is never printed. Later, `./cursor open` opens a fresh sign-in link, `./cursor logs` shows logs, and `./cursor down` stops the services.
 
-The code is on branch `flotilla/p1` until it is merged into `main` (`main` has no compose file yet). The first start is about a minute once images are published; a source build is slower.
+The canonical `main` branch contains the current pre-release tree and compose file. Published images are not verified yet, so the first start may build locally and take longer.
 
 ### Public server
 

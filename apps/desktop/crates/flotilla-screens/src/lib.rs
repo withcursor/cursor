@@ -15,11 +15,13 @@ use gpui::{
 };
 
 use logic::{
-    Notifier, PaletteCommand, approval_actions, default_session_file, insecure_remote_http,
-    docker_problem, load_connection_credentials, local_install_file, palette_match,
-    parse_composer, read_local_install, save_connection_credentials, spawn_local_stack,
-    startup_log_file, window_title,
+    Notifier, PaletteCommand, approval_actions, command_palette_shortcut, context_pane_shortcut,
+    default_session_file, docker_problem, insecure_remote_http, load_connection_credentials,
+    local_install_file, new_thread_shortcut, palette_label, palette_match, parse_composer,
+    read_local_install, save_connection_credentials, spawn_local_stack, startup_log_file,
+    switch_model_shortcut, window_title,
 };
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
@@ -237,7 +239,7 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
         .child(nav_row(
             "nav-new-thread",
             "New thread",
-            Some(faint("⌘N")),
+            Some(faint(new_thread_shortcut())),
             route == Route::NewThread,
             Route::NewThread,
             cx,
@@ -527,11 +529,14 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<D
     ))
 }
 
-pub fn transcript_screen(state: &AppState, selected_thread_id: Option<&str>) -> Div {
+pub fn transcript_screen(
+    state: &AppState,
+    selected_thread_id: Option<&str>,
+    transcript_loading: bool,
+    transcript_failed: bool,
+) -> Div {
     let mut body = div().flex().flex_col().flex_1().gap_3().px_6().py_5();
-    let events = selected_thread_id
-        .and_then(|id| state.events.get(id))
-        .or_else(|| state.events.values().next());
+    let events = selected_thread_id.and_then(|id| state.events.get(id));
     if let Some(events) = events {
         let tools = events
             .iter()
@@ -542,6 +547,7 @@ pub fn transcript_screen(state: &AppState, selected_thread_id: Option<&str>) -> 
             let body_text = event
                 .data
                 .get("text")
+                .or_else(|| event.data.get("delta"))
                 .and_then(|x| x.as_str())
                 .unwrap_or("")
                 .to_string();
@@ -556,6 +562,15 @@ pub fn transcript_screen(state: &AppState, selected_thread_id: Option<&str>) -> 
                     }),
             );
         }
+    } else if selected_thread_id.is_some() {
+        let message = if transcript_loading {
+            "Loading transcript…"
+        } else if transcript_failed {
+            "Transcript could not be loaded"
+        } else {
+            "No transcript events yet"
+        };
+        body = body.child(card().flex().justify_center().py_10().child(muted(message)));
     } else {
         for row in thread_rows(state).iter().take(20) {
             body = body.child(thread_row(
@@ -563,7 +578,7 @@ pub fn transcript_screen(state: &AppState, selected_thread_id: Option<&str>) -> 
                 format!("{} · {}", row.status, row.id),
                 row.status == "running",
                 false,
-            ).child(faint(format!("{} · {}", row.status, row.id))));
+            ));
         }
     }
     if state.threads.is_empty() && state.events.is_empty() {
@@ -818,9 +833,10 @@ pub fn docker_missing_screen(cx: &mut Context<ShellView>) -> Div {
 
 pub fn settings_screen(state: &AppState, cx: &mut Context<ShellView>) -> Div {
     let shortcuts = [
-        ("New thread", "⌘N"),
-        ("Command palette", "⌘K"),
-        ("Switch model", "⌘M"),
+        ("New thread", new_thread_shortcut()),
+        ("Command palette", command_palette_shortcut()),
+        ("Switch model", switch_model_shortcut()),
+        ("Context pane", context_pane_shortcut()),
         ("Move selection", "j / k"),
         ("Open", "Enter"),
         ("Act on item", "a"),
@@ -1139,6 +1155,9 @@ pub struct ShellView {
     composer_error: Option<String>,
     palette_focus: FocusHandle,
     palette_input: String,
+    palette_return_route: Option<Route>,
+    events_loading: BTreeSet<String>,
+    events_failed: BTreeSet<String>,
     context_visible: bool,
     last_needs_count: usize,
     notifier: Notifier,
@@ -1182,6 +1201,9 @@ impl ShellView {
             composer_error: None,
             palette_focus: cx.focus_handle(),
             palette_input: String::new(),
+            palette_return_route: None,
+            events_loading: BTreeSet::new(),
+            events_failed: BTreeSet::new(),
             context_visible: true,
             last_needs_count: 0,
             notifier: Notifier::default(),
@@ -1425,18 +1447,84 @@ impl ShellView {
         }
     }
 
+    fn open_palette(&mut self, cx: &mut Context<Self>) {
+        if self.model.route != Route::Palette {
+            self.palette_return_route = Some(self.model.route);
+            self.model.route = Route::Palette;
+        }
+        cx.notify();
+    }
+
+    fn close_palette(&mut self, cx: &mut Context<Self>) {
+        self.model.route = self.palette_return_route.take().unwrap_or(Route::Inbox);
+        self.palette_input.clear();
+        cx.notify();
+    }
+
     fn run_palette_command(&mut self, command: PaletteCommand, cx: &mut Context<Self>) {
+        let return_route = self.palette_return_route.take().unwrap_or(Route::Inbox);
+        self.palette_input.clear();
         match command {
             PaletteCommand::NewThread => self.model.route = Route::NewThread,
             PaletteCommand::OpenInbox => self.model.route = Route::Inbox,
-            PaletteCommand::ToggleContextPane => self.context_visible = !self.context_visible,
+            PaletteCommand::ToggleContextPane => {
+                self.context_visible = !self.context_visible;
+                self.model.route = return_route;
+            }
             PaletteCommand::OpenSettings => self.model.route = Route::Settings,
             PaletteCommand::TakeComputer => self.model.route = Route::Computer,
         }
-        if command != PaletteCommand::ToggleContextPane {
-            self.palette_input.clear();
-        }
         cx.notify();
+    }
+
+    fn workspace_thread_id(&self) -> Option<String> {
+        if self.model.route == Route::Captain {
+            return self.model.selected_captain_id.clone();
+        }
+        self.model
+            .selected_thread_id
+            .clone()
+            .or_else(|| self.state.threads.keys().next().cloned())
+    }
+
+    fn load_selected_thread_events(&mut self, cx: &mut Context<Self>) {
+        if !matches!(self.model.route, Route::Thread | Route::Captain) {
+            return;
+        }
+        let Some(thread_id) = self.workspace_thread_id() else {
+            return;
+        };
+        if self.state.events.contains_key(&thread_id)
+            || self.events_loading.contains(&thread_id)
+            || self.events_failed.contains(&thread_id)
+        {
+            return;
+        }
+        let Some(mut client) = self.client.clone() else {
+            return;
+        };
+        self.events_loading.insert(thread_id.clone());
+        cx.spawn(async move |this, cx| {
+            let fetch_thread_id = thread_id.clone();
+            let result = cx
+                .background_executor()
+                .spawn(async move { client.thread_messages(&fetch_thread_id) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.events_loading.remove(&thread_id);
+                match result {
+                    Ok(events) => {
+                        this.events_failed.remove(&thread_id);
+                        this.state.events.insert(thread_id.clone(), events);
+                    }
+                    Err(_) => {
+                        this.events_failed.insert(thread_id.clone());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn palette_view(&self, cx: &mut Context<Self>) -> Div {
@@ -1462,6 +1550,10 @@ impl ShellView {
             .on_key_down(
                 cx.listener(|this, event: &gpui::KeyDownEvent, _window, cx| {
                     let key = event.keystroke.key.as_str();
+                    if key == "escape" {
+                        this.close_palette(cx);
+                        return;
+                    }
                     if key == "backspace" {
                         this.palette_input.pop();
                     } else if key == "enter" {
@@ -1489,13 +1581,7 @@ impl ShellView {
             });
         let mut rows = div().flex().flex_col().gap_1();
         for (index, command) in commands.iter().enumerate() {
-            let label = match command {
-                PaletteCommand::NewThread => "New thread",
-                PaletteCommand::OpenInbox => "Open inbox",
-                PaletteCommand::ToggleContextPane => "Toggle context pane",
-                PaletteCommand::OpenSettings => "Open settings",
-                PaletteCommand::TakeComputer => "Take computer",
-            };
+            let label = palette_label(command);
             let command = command.clone();
             rows = rows.child(
                 div()
@@ -1758,6 +1844,7 @@ impl ShellView {
                 self.model.selected_thread_id.clone()
             }
             .or_else(|| self.state.threads.keys().next().cloned());
+            let refresh_thread_id = selected.clone();
             cx.spawn(async move |this, cx| {
                 let result = cx
                     .background_executor()
@@ -1803,7 +1890,12 @@ impl ShellView {
                             this.state.threads.insert(thread.id.clone(), thread);
                             this.model.route = Route::Thread;
                         }
-                        Ok(None) => {}
+                        Ok(None) => {
+                            if let Some(thread_id) = &refresh_thread_id {
+                                this.state.events.remove(thread_id);
+                                this.events_failed.remove(thread_id);
+                            }
+                        }
                         Err(error) => {
                             this.composer_error = Some(error.to_string());
                             this.composer_input = raw_input.clone();
@@ -1842,15 +1934,18 @@ impl ShellView {
                 .or_else(|| self.state.captains.values().next())
                 .map(|x| x.title.clone().into());
         }
-        self.model
-            .selected_thread_id
-            .as_ref()
-            .or_else(|| self.state.events.keys().next())
-            .and_then(|id| self.state.threads.get(id))
-            .map(|x| x.title.clone().into())
+        self.workspace_thread_id()
+            .and_then(|id| self.state.threads.get(&id).map(|x| x.title.clone().into()))
     }
 
     fn thread_workspace_view(&self, cx: &mut Context<Self>) -> Div {
+        let workspace_thread_id = self.workspace_thread_id();
+        let transcript_loading = workspace_thread_id
+            .as_ref()
+            .is_some_and(|id| self.events_loading.contains(id));
+        let transcript_failed = workspace_thread_id
+            .as_ref()
+            .is_some_and(|id| self.events_failed.contains(id));
         div()
             .flex()
             .flex_1()
@@ -1872,7 +1967,9 @@ impl ShellView {
                     })
                     .child(transcript_screen(
                         &self.state,
-                        self.model.selected_thread_id.as_deref(),
+                        workspace_thread_id.as_deref(),
+                        transcript_loading,
+                        transcript_failed,
                     ))
                     .child(div().px_6().pb_5().child(self.interactive_composer(cx))),
             )
@@ -2174,6 +2271,7 @@ pub fn load_snapshot(client: &mut FlotillaClient) -> Result<AppState, ClientErro
 impl Render for ShellView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.load_startup_snapshot(cx);
+        self.load_selected_thread_events(cx);
         let needs_count = needs_you(&self.state).len();
         window.set_window_title(&window_title(needs_count));
         if needs_count > self.last_needs_count {
@@ -2281,6 +2379,25 @@ impl Render for ShellView {
                     return;
                 }
                 let key = event.keystroke.key.as_str();
+                let command_key =
+                    event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
+                if this.model.route == Route::Palette && key == "escape" {
+                    this.close_palette(cx);
+                    return;
+                }
+                if command_key && key == "k" {
+                    if this.model.route == Route::Palette {
+                        this.close_palette(cx);
+                    } else {
+                        this.open_palette(cx);
+                    }
+                    return;
+                }
+                if command_key && event.keystroke.modifiers.alt && key == "b" {
+                    this.context_visible = !this.context_visible;
+                    cx.notify();
+                    return;
+                }
                 if this.model.route == Route::Approval
                     && let Ok(index) = key.parse::<usize>()
                     && index > 0
@@ -2303,8 +2420,6 @@ impl Render for ShellView {
                     }
                     return;
                 }
-                let command_key =
-                    event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
                 let command = match (command_key, key) {
                     (true, "n") => "cmd+n",
                     (true, "k") => "cmd+k",
@@ -2358,7 +2473,13 @@ impl Render for ShellView {
                             .border_color(rgb(tokens::LINE))
                             .rounded(px(tokens::RADIUS_WINDOW))
                             .overflow_hidden()
-                            .child(header("Cursor", used, cap, "⌘K", true))
+                            .child(header(
+                                "Cursor",
+                                used,
+                                cap,
+                                command_palette_shortcut(),
+                                true,
+                            ))
                     })
                     .child(content),
             )

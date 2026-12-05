@@ -108,6 +108,22 @@ fn redact_secret(input: &str) -> String {
     out.replace("csrfToken", "csrf_token")
 }
 
+fn normalize_event_value(mut value: serde_json::Value) -> Option<serde_json::Value> {
+    let object = value.as_object_mut()?;
+    if let Some(payload) = object
+        .get("payload")
+        .and_then(serde_json::Value::as_object)
+        .cloned()
+    {
+        for (key, payload_value) in payload {
+            if !object.contains_key(&key) {
+                object.insert(key, payload_value);
+            }
+        }
+    }
+    Some(value)
+}
+
 impl FlotillaClient {
     pub fn new(base_url: impl Into<String>) -> Self {
         Self {
@@ -298,6 +314,35 @@ impl FlotillaClient {
             .map_err(|e| ClientError::Json(e.to_string()))
     }
 
+    pub fn thread_messages(&mut self, thread_id: &str) -> Result<Vec<Event>, ClientError> {
+        let mut events = Vec::new();
+        let mut after = 0;
+        loop {
+            let value = self.get_json(&format!(
+                "/api/v1/threads/{thread_id}/messages?after={after}&limit=500"
+            ))?;
+            let rows = value
+                .as_array()
+                .ok_or_else(|| ClientError::Json("messages response was not an array".into()))?;
+            let count = rows.len();
+            if count == 0 {
+                break;
+            }
+            for row in rows {
+                let normalized = normalize_event_value(row.clone())
+                    .ok_or_else(|| ClientError::Json("message row was not an object".into()))?;
+                let event: Event = serde_json::from_value(normalized)
+                    .map_err(|e| ClientError::Json(e.to_string()))?;
+                after = after.max(event.seq);
+                events.push(event);
+            }
+            if count < 500 {
+                break;
+            }
+        }
+        Ok(events)
+    }
+
     pub fn create_thread(
         &mut self,
         title: &str,
@@ -413,7 +458,7 @@ impl SseCursor {
         self.last_seq = self.last_seq.max(seq);
         let mut value: serde_json::Value = serde_json::from_str(&frame.data).ok()?;
         value.as_object_mut()?.insert("seq".into(), seq.into());
-        serde_json::from_value(value).ok()
+        serde_json::from_value(normalize_event_value(value)?).ok()
     }
 
     pub fn reconnect_path(&self, thread_id: &str) -> String {
@@ -508,6 +553,19 @@ mod tests {
     }
 
     #[test]
+    fn nested_event_payload_is_flattened_for_native_consumers() {
+        let mut cursor = SseCursor::default();
+        let input = "id: 4\nevent: agent.message\ndata: {\"kind\":\"agent.message\",\"payload\":{\"text\":\"nested\"}}\n\n";
+        let (frames, rest) = parse_sse_chunk(input);
+        assert_eq!(rest, "");
+        let event = cursor.accept(&frames[0]).unwrap();
+        assert_eq!(
+            event.data.get("text").and_then(|x| x.as_str()),
+            Some("nested")
+        );
+    }
+
+    #[test]
     fn partial_sse_frame_is_buffered() {
         let (frames, rest) = parse_sse_chunk("id: 2\nevent: message\nda");
         assert!(frames.is_empty());
@@ -557,6 +615,12 @@ mod tests {
         assert_eq!(client.captains().unwrap()[0].id, "cap_1");
         assert_eq!(client.approvals().unwrap()[0].id, "apr_1");
         assert_eq!(client.digest("cap_1").unwrap().captain_id, "cap_1");
+        let events = client.thread_messages("thr_1").unwrap();
+        assert_eq!(events[0].seq, 1);
+        assert_eq!(
+            events[0].data.get("text").and_then(|x| x.as_str()),
+            Some("hello from payload")
+        );
     }
     #[test]
     fn expired_session_reconnects_local_and_retries_request() {
