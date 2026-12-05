@@ -296,8 +296,26 @@ fn sidebar(
             .collect::<String>()
             .to_uppercase();
         side = side.child(
-            row(captain.title.clone(), captain_active)
-                .child(div().flex().items_center().gap_2().child(monogram(if initials.is_empty() { "C".to_string() } else { initials })).child(faint(crew.len().to_string())))
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .h(px(tokens::ROW_HEIGHT))
+                .px(px(8.0))
+                .rounded(px(tokens::RADIUS_CONTROL))
+                .bg(rgb(if captain_active { tokens::BG_ACTIVE } else { tokens::BG_SIDE }))
+                .hover(|s| {
+                    s.bg(rgb(if captain_active { tokens::BG_ACTIVE } else { tokens::BG_HOVER }))
+                })
+                .child(monogram(if initials.is_empty() { "C".to_string() } else { initials }))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(rgb(tokens::TEXT_1))
+                        .child(captain.title.clone()),
+                )
+                .child(faint(crew.len().to_string()))
                 .id(format!("nav-captain-{captain_id}"))
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -536,15 +554,38 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<D
                 .flex()
                 .justify_between()
                 .child(text("Pull requests", tokens::TEXT_1))
-                .child(muted("0")),
+                .child(faint("unavailable natively")),
         );
-    for thread in crew.iter().take(5) {
+    let fleet_used = state
+        .threads
+        .values()
+        .filter_map(|thread| thread.spent.as_ref().map(|spent| micro_usd_to_usd(spent.usd)))
+        .sum::<f64>();
+    let fleet_cap = state
+        .threads
+        .values()
+        .filter_map(|thread| thread.budget.as_ref()?.max_usd)
+        .map(micro_usd_to_usd)
+        .sum::<f64>();
+    body = body.child(cost_instrument(fleet_used, fleet_cap));
+    let running = crew.iter().filter(|thread| thread.status == "running").collect::<Vec<_>>();
+    if running.is_empty() {
+        body = body.child(faint("No running threads"));
+    }
+    for thread in running.iter().take(5) {
         body = body.child(
             div()
                 .flex()
+                .items_center()
                 .justify_between()
-                .child(text(thread.title.clone(), tokens::TEXT_1))
-                .child(muted(thread.status.clone())),
+                .gap_2()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(text(thread.title.clone(), tokens::TEXT_1)),
+                )
+                .child(live_bars()),
         );
     }
     if let Some(captain) = captain
@@ -1812,8 +1853,8 @@ impl ShellView {
             .flex()
             .flex_col()
             .gap_1()
-            .rounded(px(tokens::RADIUS_CARD))
-            .bg(rgb(tokens::BG_PANEL))
+            .rounded(px(tokens::RADIUS_COMPOSER))
+            .bg(rgb(tokens::BG_FLOAT))
             .border_1()
             .border_color(rgb(tokens::LINE_STRONG))
             .p_2()
@@ -1976,7 +2017,7 @@ impl ShellView {
             .and_then(|id| self.state.threads.get(&id).map(|x| x.title.clone().into()))
     }
 
-    fn thread_workspace_view(&self, cx: &mut Context<Self>) -> Div {
+    fn thread_workspace_view(&self, compact: bool, show_overview: bool, cx: &mut Context<Self>) -> Div {
         let workspace_thread_id = self.workspace_thread_id();
         let transcript_loading = workspace_thread_id
             .as_ref()
@@ -2033,17 +2074,19 @@ impl ShellView {
                                         )
                                         .child(cost_instrument(spent, cap)),
                                 )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .gap_2()
-                                        .child(context_chip("project", project))
-                                        .child(context_chip("captain", captain))
-                                        .child(context_chip(
-                                            "status",
-                                            thread.map(|thread| thread.status.clone()).unwrap_or_else(|| "idle".into()),
-                                        )),
-                                ),
+                                .when(!compact, |x| {
+                                    x.child(
+                                        div()
+                                            .flex()
+                                            .gap_2()
+                                            .child(context_chip("project", project))
+                                            .child(context_chip("captain", captain))
+                                            .child(context_chip(
+                                                "status",
+                                                thread.map(|thread| thread.status.clone()).unwrap_or_else(|| "idle".into()),
+                                            )),
+                                    )
+                                }),
                         )
                     })
                     .child(transcript_screen(
@@ -2054,7 +2097,7 @@ impl ShellView {
                     ))
                     .child(div().px_6().pb_5().child(self.interactive_composer(cx))),
             )
-            .when(self.context_visible, |x| {
+            .when(self.context_visible && show_overview, |x| {
                 x.child(context_pane(
                     &self.state,
                     self.model.selected_captain_id.as_deref(),
@@ -2426,14 +2469,18 @@ impl Render for ShellView {
             .filter_map(|thread| thread.budget.as_ref()?.max_usd)
             .map(micro_usd_to_usd)
             .sum::<f64>();
+        let viewport_width = f32::from(window.viewport_size().width);
+        let compact_width = viewport_width < 980.0;
+        let show_sidebar = viewport_width >= 700.0 || !matches!(self.model.route, Route::Thread | Route::Captain);
+        let show_overview = viewport_width >= 1120.0;
         let content = match self.model.route {
             Route::Connect => self.connect_view(false, cx),
             Route::Starting => starting_screen(self.startup_frame, self.show_startup_logs, cx),
             Route::DockerMissing => docker_missing_screen(cx),
             Route::SessionExpired => self.connect_view(true, cx),
             Route::Inbox => inbox_screen(&self.state, self.model.focus, cx),
-            Route::Captain => self.thread_workspace_view(cx),
-            Route::Thread => self.thread_workspace_view(cx),
+            Route::Captain => self.thread_workspace_view(compact_width, show_overview, cx),
+            Route::Thread => self.thread_workspace_view(compact_width, show_overview, cx),
             Route::Computer => computer_screen(&self.state, false, cx),
             Route::Settings => settings_screen(&self.state, cx),
             Route::Palette => self.palette_view(cx),
@@ -2539,7 +2586,7 @@ impl Render for ShellView {
             .font_family(tokens::UI_FONT)
             .text_size(px(tokens::TEXT_UI))
             .text_color(rgb(tokens::TEXT_1))
-            .when(!inactive_route(self.model.route), |x| {
+            .when(!inactive_route(self.model.route) && show_sidebar, |x| {
                 x.child(sidebar(
                     &self.state,
                     self.model.route,

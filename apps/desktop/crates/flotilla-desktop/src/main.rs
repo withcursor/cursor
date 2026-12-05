@@ -5,7 +5,11 @@ use std::time::Instant;
 fn fake_state() -> AppState {
     let script = flotilla_fake::FakeScript::default();
     let mut state = AppState::default();
-    for thread in script.threads {
+    for mut thread in script.threads {
+        if thread.id == "thr_1" {
+            thread.budget = serde_json::from_value(serde_json::json!({"maxUsd":380000.0})).ok();
+            thread.spent = serde_json::from_value(serde_json::json!({"usd":20000.0})).ok();
+        }
         state.threads.insert(thread.id.clone(), thread);
     }
     for captain in script.captains {
