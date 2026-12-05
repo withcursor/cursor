@@ -90,9 +90,25 @@ pub fn needs_you(state: &AppState) -> Vec<Need> {
             detail: approval
                 .detail
                 .as_ref()
-                .and_then(|x| x.as_str().map(str::to_owned))
+                .and_then(|x| {
+                    x.as_str().map(str::to_owned).or_else(|| {
+                        x.get("command")
+                            .or_else(|| x.get("summary"))
+                            .or_else(|| x.get("description"))
+                            .and_then(|value| value.as_str())
+                            .map(str::to_owned)
+                    })
+                })
                 .unwrap_or_else(|| "The Captain is waiting for an answer".into()),
-            meta: approval.thread_id.clone(),
+            meta: format!(
+                "{} · {}",
+                approval.kind,
+                state
+                    .threads
+                    .get(&approval.thread_id)
+                    .map(|thread| thread.title.as_str())
+                    .unwrap_or(approval.thread_id.as_str())
+            ),
             actions: approval.options.iter().map(|x| x.label.clone()).collect(),
             option_ids: approval.options.iter().map(|x| x.id.clone()).collect(),
             primary_option_id: approval.options.first().map(|x| x.id.clone()),
@@ -214,6 +230,7 @@ mod tests {
                 &NeedKind::Budget
             ]
         );
+        assert_eq!(needs[0].meta, "decision · a");
     }
 
     #[test]

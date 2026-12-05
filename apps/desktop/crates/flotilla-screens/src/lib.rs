@@ -14,7 +14,8 @@ use gpui::{
 };
 
 use logic::{
-    Notifier, PaletteCommand, approval_actions, command_palette_shortcut, context_pane_shortcut,
+    Notifier, PaletteCommand, approval_actions, approval_detail_lines, approval_requester,
+    command_palette_shortcut, context_pane_shortcut,
     default_session_file, docker_problem, insecure_remote_http, load_connection_credentials,
     local_install_file, new_thread_shortcut, palette_label, palette_match, parse_composer,
     read_local_install, save_connection_credentials, spawn_local_stack, startup_log_file,
@@ -645,6 +646,7 @@ pub fn transcript_screen(
     selected_thread_id: Option<&str>,
     transcript_loading: bool,
     transcript_failed: bool,
+    cx: &mut Context<ShellView>,
 ) -> Div {
     let mut body = div().flex().flex_col().flex_1().gap_3().px_6().py_5();
     let events = selected_thread_id.and_then(|id| state.events.get(id));
@@ -658,6 +660,60 @@ pub fn transcript_screen(
             events.len(),
             tools
         )));
+        if let Some(thread_id) = selected_thread_id {
+            let mut approvals: Vec<_> = state
+                .approvals
+                .values()
+                .filter(|approval| approval.thread_id == thread_id)
+                .collect();
+            approvals.sort_by(|a, b| a.id.cmp(&b.id));
+            for approval in approvals {
+                let mut card_body = card()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .border_color(rgb(if approval.state == "open" {
+                        tokens::NEEDS
+                    } else {
+                        tokens::LINE
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(text(approval.question.clone(), tokens::TEXT_1))
+                            .child(faint(format!("{} · {}", approval.kind, approval.state))),
+                    );
+                for line in approval_detail_lines(approval).into_iter().take(2) {
+                    card_body = card_body.child(muted(line));
+                }
+                if approval.state == "open" {
+                    let mut actions = div().flex().gap_2().flex_wrap();
+                    for (position, option) in approval.options.iter().enumerate() {
+                        let approval_id = approval.id.clone();
+                        let option_id = option.id.clone();
+                        actions = actions.child(
+                            action_button(
+                                format!("transcript-approval-{}-{position}", approval.id),
+                                option.label.clone(),
+                            )
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.answer_approval_direct(
+                                    approval_id.clone(),
+                                    option_id.clone(),
+                                    cx,
+                                );
+                            })),
+                        );
+                    }
+                    card_body = card_body.child(actions);
+                } else {
+                    card_body = card_body.child(faint("answered; open the thread history for audit"));
+                }
+                body = body.child(card_body);
+            }
+        }
         for event in events.iter().rev().take(20).rev() {
             let body_text = event
                 .data
@@ -666,6 +722,23 @@ pub fn transcript_screen(
                 .and_then(|x| x.as_str())
                 .unwrap_or("")
                 .to_string();
+            let artifact_line = if event.kind.contains("tool") || event.kind.contains("verification") || event.kind.contains("work") {
+                ["name", "command", "status", "summary", "output", "path"]
+                    .iter()
+                    .filter_map(|key| {
+                        if key.contains("key") {
+                            return None;
+                        }
+                        event
+                            .data
+                            .get(*key)
+                            .and_then(|value| value.as_str())
+                            .map(|value| format!("{}: {}", key, value.chars().take(140).collect::<String>()))
+                    })
+                    .next()
+            } else {
+                None
+            };
             body = body.child(
                 div()
                     .flex()
@@ -674,7 +747,8 @@ pub fn transcript_screen(
                     .child(faint(format!("{} · {}", event.kind, event.seq)))
                     .when(!body_text.is_empty(), |x| {
                         x.child(text(body_text, tokens::TEXT_1).line_height(px(22.0)))
-                    }),
+                    })
+                    .when_some(artifact_line, |x, line| x.child(muted(line))),
             );
         }
     } else if selected_thread_id.is_some() {
@@ -683,7 +757,7 @@ pub fn transcript_screen(
         } else if transcript_failed {
             "Transcript could not be loaded"
         } else {
-            "No transcript events yet"
+            "No transcript events yet — send the first instruction below"
         };
         body = body.child(card().flex().justify_center().py_10().child(muted(message)));
     } else {
@@ -702,7 +776,7 @@ pub fn transcript_screen(
                 .flex()
                 .justify_center()
                 .py_10()
-                .child(muted("No transcript events yet")),
+                .child(muted("No transcript events yet — send the first instruction below")),
         );
     }
     body
@@ -1070,43 +1144,89 @@ pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<Sh
         .selected_approval_id
         .as_ref()
         .and_then(|id| state.approvals.get(id))
-        .or_else(|| state.approvals.values().next());
+        .or_else(|| state.approvals.values().find(|x| x.state == "open"));
     if let Some(approval) = approval {
+        let thread = state.threads.get(&approval.thread_id);
+        let thread_title = thread
+            .map(|thread| thread.title.clone())
+            .unwrap_or_else(|| approval.thread_id.clone());
+        let requester = approval_requester(approval)
+            .or_else(|| {
+                approval
+                    .captain_id
+                    .as_ref()
+                    .and_then(|id| state.captains.get(id))
+                    .map(|captain| captain.title.clone())
+            })
+            .unwrap_or_else(|| "agent".into());
+        let is_open = approval.state == "open";
         let mut options = div().flex().gap_2().flex_wrap();
-        let allowed = approval_actions(approval);
-        for (position, option) in approval.options.iter().enumerate() {
-            let lower = option.label.to_ascii_lowercase();
-            if lower.contains("always")
-                && !allowed.contains(&logic::ApprovalDecision::AlwaysProject)
-            {
-                continue;
+        if is_open {
+            let allowed = approval_actions(approval);
+            for (position, option) in approval.options.iter().enumerate() {
+                let lower = option.label.to_ascii_lowercase();
+                if lower.contains("always")
+                    && !allowed.contains(&logic::ApprovalDecision::AlwaysProject)
+                {
+                    continue;
+                }
+                let approval_id = approval.id.clone();
+                let option_id = option.id.clone();
+                options = options.child(
+                    action_button(
+                        format!("approval-option-{position}"),
+                        format!("{}  {}", position + 1, option.label),
+                    )
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label(option.label.clone())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
+                    })),
+                );
             }
-            let approval_id = approval.id.clone();
-            let option_id = option.id.clone();
-            options = options.child(
-                action_button(
-                    format!("approval-option-{position}"),
-                    format!("{}  {}", position + 1, option.label),
-                )
-                .role(gpui::accesskit::Role::Button)
-                .aria_label(option.label.clone())
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
-                })),
-            );
+        } else {
+            options = options.child(muted(format!(
+                "This request is {}; actions are unavailable because the server no longer considers it open.",
+                approval.state
+            )));
         }
-        page().child(title("Approval")).child(
-            card()
-                .flex()
-                .flex_col()
-                .gap_3()
-                .child(needs_bar(approval.question.clone()))
-                .child(faint(format!("in {} · kind {}", approval.thread_id, approval.kind)))
-                .child(options)
-                .child(faint("Keyboard: press the option number. Sensitive sign-in actions are never offered as saved rules.")),
-        )
+        let mut detail = card()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(needs_bar(approval.question.clone()))
+            .child(faint(format!(
+                "{} · kind {} · thread {}",
+                approval.state, approval.kind, thread_title
+            )))
+            .child(muted(format!(
+                "requested by {} · scope {}",
+                requester,
+                if approval.blocking.unwrap_or(false) {
+                    "blocking this thread"
+                } else {
+                    "bounded to this request"
+                }
+            )));
+        for line in approval_detail_lines(approval) {
+            detail = detail.child(muted(line));
+        }
+        let thread_id = approval.thread_id.clone();
+        detail = detail
+            .child(options)
+            .child(
+                action_button("approval-open-thread", "Open owning thread").on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        this.model.selected_thread_id = Some(thread_id.clone());
+                        this.model.route = Route::Thread;
+                        cx.notify();
+                    }),
+                ),
+            )
+            .child(faint("Keyboard: press an open option number. Sensitive sign-in actions are never offered as saved rules."));
+        page().child(title("Needs you")).child(detail)
     } else {
-        page().child(title("Approval")).child(
+        page().child(title("Needs you")).child(
             card()
                 .flex()
                 .flex_col()
@@ -2226,6 +2346,7 @@ impl ShellView {
                         workspace_thread_id.as_deref(),
                         transcript_loading,
                         transcript_failed,
+                        cx,
                     ))
                     .child(
                         div()

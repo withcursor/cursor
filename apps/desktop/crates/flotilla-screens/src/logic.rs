@@ -67,6 +67,58 @@ pub fn sensitive_rule_allowed(approval: &Approval) -> bool {
     !approval_actions(approval).is_empty() && !approval.question.contains("password")
 }
 
+fn sensitive_detail_key(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    ["secret", "password", "token", "credential", "cookie", "key"]
+        .iter()
+        .any(|needle| key.contains(needle))
+}
+
+pub fn approval_requester(approval: &Approval) -> Option<String> {
+    approval
+        .detail
+        .as_ref()
+        .and_then(|detail| {
+            detail
+                .get("requestedBy")
+                .or_else(|| detail.get("requester"))
+                .or_else(|| detail.get("agent"))
+        })
+        .and_then(|value| value.as_str())
+        .map(str::to_owned)
+}
+
+pub fn approval_detail_lines(approval: &Approval) -> Vec<String> {
+    let Some(detail) = approval.detail.as_ref() else {
+        return Vec::new();
+    };
+    if let Some(text) = detail.as_str() {
+        return vec![text.chars().take(180).collect()];
+    }
+    let mut out = Vec::new();
+    if let Some(object) = detail.as_object() {
+        for (key, value) in object.iter().take(8) {
+            if sensitive_detail_key(key) || matches!(key.as_str(), "requestedBy" | "requester" | "agent") {
+                continue;
+            }
+            let rendered = match value {
+                serde_json::Value::String(text) => text.clone(),
+                serde_json::Value::Number(number) => number.to_string(),
+                serde_json::Value::Bool(flag) => flag.to_string(),
+                _ => continue,
+            };
+            if rendered.trim().is_empty() {
+                continue;
+            }
+            out.push(format!("{key}: {}", rendered.chars().take(120).collect::<String>()));
+            if out.len() == 4 {
+                break;
+            }
+        }
+    }
+    out
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct DiffLine {
     pub old: Option<u32>,
@@ -607,6 +659,19 @@ mod tests {
         let a:Approval=serde_json::from_value(json!({"id":"a","threadId":"t","kind":"decision","question":"sign in with password","state":"open","options":[]})).unwrap();
         assert!(!approval_actions(&a).contains(&ApprovalDecision::AlwaysProject));
         assert!(!sensitive_rule_allowed(&a));
+    }
+
+    #[test]
+    fn approval_detail_is_bounded_and_redacts_sensitive_keys() {
+        let approval: Approval = serde_json::from_value(serde_json::json!({
+            "id":"a","threadId":"t","kind":"command","question":"Run tests?","state":"open",
+            "detail":{"requestedBy":"worker","command":"cargo test","password":"do-not-show","workspace":"/tmp/work"}
+        }))
+        .unwrap();
+        assert_eq!(approval_requester(&approval).as_deref(), Some("worker"));
+        let lines = approval_detail_lines(&approval);
+        assert!(lines.iter().any(|x| x.contains("cargo test")));
+        assert!(!lines.iter().any(|x| x.contains("do-not-show") || x.contains("password")));
     }
 
     #[test]
