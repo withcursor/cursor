@@ -1144,19 +1144,45 @@ pub fn settings_screen(state: &AppState, cx: &mut Context<ShellView>) -> Div {
         )
 }
 
-pub fn files_screen() -> Div {
-    page().child(title("Files")).child(
+pub fn files_screen(state: &AppState, thread_id: Option<&str>, error: Option<&str>) -> Div {
+    let files = thread_id.and_then(|id| state.workspace_files.get(id));
+    page().child(title("Files")).child(if let Some(files) = files {
+        let mut body = card().flex().flex_col().gap_1();
+        if files.is_empty() {
+            body = body.child(muted("workspace file list is empty"));
+        }
+        let total = files.len();
+        for file in files.iter().take(100) {
+            body = body.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .h(px(tokens::ROW_HEIGHT))
+                    .child(text(file.path.clone(), tokens::TEXT_1))
+                    .child(muted(format!("{} B", file.size))),
+            );
+        }
+        if total > 100 {
+            body = body.child(faint(format!("… {} more files not shown", total - 100)));
+        }
+        body
+    } else {
         card()
             .flex()
             .flex_col()
             .items_center()
             .gap_2()
             .py_10()
-            .child(text("No workspace files are attached yet", tokens::TEXT_1))
-            .child(muted(
-                "files open in the web workspace for now; no sample tree is invented here",
-            )),
-    )
+            .child(text(
+                if error.is_some() { "Workspace files could not be loaded" } else { "No workspace files are attached yet" },
+                tokens::TEXT_1,
+            ))
+            .child(muted(error.unwrap_or(
+                "select a thread with a readable machine workspace; no sample tree is invented here",
+            )))
+    })
 }
 
 pub fn prs_screen() -> Div {
@@ -1406,6 +1432,7 @@ fn context_pane(
                 .child(
                     tab("tab-files", "Files", false).on_click(cx.listener(|this, _, _, cx| {
                         this.model.route = Route::Files;
+                        this.load_files(cx);
                         cx.notify();
                     })),
                 )
@@ -1455,6 +1482,8 @@ pub struct ShellView {
     events_failed: BTreeSet<String>,
     diffs_loading: BTreeSet<String>,
     diffs_failed: BTreeMap<String, String>,
+    files_loading: BTreeSet<String>,
+    files_failed: BTreeMap<String, String>,
     context_visible: bool,
     last_needs_count: usize,
     notifier: Notifier,
@@ -1471,10 +1500,12 @@ impl ShellView {
         let file = default_session_file();
         let stored = load_connection_credentials(&file);
         let initial_needs_count = needs_you(&state).len();
+        let initial_thread_id = state.threads.keys().next().cloned();
         Self {
             state,
             model: ShellModel {
                 route,
+                selected_thread_id: initial_thread_id,
                 ..Default::default()
             },
             client: None,
@@ -1507,6 +1538,8 @@ impl ShellView {
             events_failed: BTreeSet::new(),
             diffs_loading: BTreeSet::new(),
             diffs_failed: BTreeMap::new(),
+            files_loading: BTreeSet::new(),
+            files_failed: BTreeMap::new(),
             context_visible: true,
             last_needs_count: initial_needs_count,
             notifier: Notifier::default(),
@@ -1574,6 +1607,45 @@ impl ShellView {
                         if let Some(thread_id) = this.model.selected_thread_id.clone() {
                             this.diffs_loading.remove(&thread_id);
                             this.diffs_failed.insert(thread_id, error.to_string());
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn load_files(&mut self, cx: &mut Context<Self>) {
+        let Some(thread_id) = self.model.selected_thread_id.clone() else {
+            return;
+        };
+        if self.state.workspace_files.contains_key(&thread_id) || self.files_loading.contains(&thread_id) {
+            return;
+        }
+        let Some(mut client) = self.client.clone() else {
+            return;
+        };
+        self.files_loading.insert(thread_id.clone());
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let files = client.thread_files(&thread_id)?;
+                    Ok::<_, flotilla_client::ClientError>((thread_id, files))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok((thread_id, files)) => {
+                        this.files_loading.remove(&thread_id);
+                        this.files_failed.remove(&thread_id);
+                        this.state.workspace_files.insert(thread_id, files);
+                    }
+                    Err(error) => {
+                        if let Some(thread_id) = this.model.selected_thread_id.clone() {
+                            this.files_loading.remove(&thread_id);
+                            this.files_failed.insert(thread_id, error.to_string());
                         }
                     }
                 }
@@ -2918,7 +2990,15 @@ impl Render for ShellView {
                     .and_then(|id| self.diffs_failed.get(id))
                     .map(String::as_str),
             ),
-            Route::Files => files_screen(),
+            Route::Files => files_screen(
+                &self.state,
+                self.model.selected_thread_id.as_deref(),
+                self.model
+                    .selected_thread_id
+                    .as_ref()
+                    .and_then(|id| self.files_failed.get(id))
+                    .map(String::as_str),
+            ),
             Route::Prs => prs_screen(),
             Route::Budget => budget_screen(&self.state, &self.model, cx),
             Route::Takeover => computer_screen(&self.state, true, cx),

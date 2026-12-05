@@ -298,6 +298,16 @@ impl FlotillaClient {
             .map_err(|e| ClientError::Json(e.to_string()))
     }
 
+    pub fn thread_files(
+        &mut self,
+        thread_id: &str,
+    ) -> Result<Vec<flotilla_protocol::WorkspaceFile>, ClientError> {
+        let path = format!("/api/v1/threads/{thread_id}/machine/files");
+        let value = self.get_json(&path)?;
+        serde_json::from_value(value.get("items").cloned().unwrap_or(value))
+            .map_err(|e| ClientError::Json(e.to_string()))
+    }
+
     pub fn thread_diff(
         &mut self,
         thread_id: &str,
@@ -656,6 +666,7 @@ mod tests {
             "cap_new"
         );
         assert_eq!(client.machine_picker().unwrap()[0].id, "cloud");
+        assert_eq!(client.thread_files("thr_1").unwrap()[0].path, "repo/package.json");
         let events = client.thread_messages("thr_1").unwrap();
         assert_eq!(events[0].seq, 1);
         assert_eq!(

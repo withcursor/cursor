@@ -181,6 +181,14 @@ impl FakeServer {
                                 r#"{"captainId":"cap_1","digestMd":"digest"}"#,
                                 "",
                             );
+                        } else if path == "/api/v1/threads/thr_1/machine/files" {
+                            response(
+                                &mut stream,
+                                "200 OK",
+                                "application/json",
+                                r#"{"items":[{"path":"repo/package.json","size":42},{"path":"repo/src/signup.ts","size":1204},{"path":"repo/tests/signup.test.ts","size":860}]}"#,
+                                "",
+                            );
                         } else if path == "/api/v1/threads/thr_1/diff" {
                             response(
                                 &mut stream,
