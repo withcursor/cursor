@@ -482,7 +482,7 @@ pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>)
     let mut body = page()
         .child(
             div()
-                .font_family(tokens::MONO_FONT)
+                .font_family(tokens::UI_FONT)
                 .text_size(px(tokens::TEXT_TITLE))
                 .text_color(rgb(tokens::TEXT_1))
                 .child(summary),
