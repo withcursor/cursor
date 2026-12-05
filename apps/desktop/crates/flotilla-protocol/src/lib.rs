@@ -55,6 +55,31 @@ pub struct Thread {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct ProjectRepo {
+    #[serde(default)]
+    pub provider: Option<String>,
+    pub full_name: String,
+    #[serde(default)]
+    pub base_branch: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
+    pub repo: Option<ProjectRepo>,
+    #[serde(default)]
+    pub repos: Vec<ProjectRepo>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Captain {
     pub id: String,
     pub title: String,
@@ -177,6 +202,15 @@ mod tests {
         let event: Event = serde_json::from_str(raw).unwrap();
         assert_eq!(event.kind, "future.kind");
         assert_eq!(serde_json::to_string(&event).unwrap(), raw);
+    }
+
+    #[test]
+    fn project_payload_preserves_repository_identity() {
+        let project: Project = serde_json::from_str(
+            r#"{"id":"prj_1","name":"Web","repo":{"provider":"github","fullName":"cursor/web","baseBranch":"main"},"repos":[]}"#,
+        )
+        .unwrap();
+        assert_eq!(project.repo.unwrap().full_name, "cursor/web");
     }
 
     #[test]

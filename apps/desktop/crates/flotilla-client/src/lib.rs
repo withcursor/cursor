@@ -270,6 +270,11 @@ impl FlotillaClient {
             .map_err(|e| ClientError::Json(e.to_string()))
     }
 
+    pub fn projects(&mut self) -> Result<Vec<flotilla_protocol::Project>, ClientError> {
+        serde_json::from_value(self.get_json("/api/v1/projects")?)
+            .map_err(|e| ClientError::Json(e.to_string()))
+    }
+
     pub fn approvals(&mut self) -> Result<Vec<flotilla_protocol::Approval>, ClientError> {
         serde_json::from_value(self.get_json("/api/v1/approvals")?)
             .map_err(|e| ClientError::Json(e.to_string()))
@@ -350,6 +355,7 @@ impl FlotillaClient {
         engine: Option<&flotilla_protocol::ModelPickerItem>,
         effort: Option<&str>,
         access: &str,
+        project_id: Option<&str>,
     ) -> Result<flotilla_protocol::Thread, ClientError> {
         let value = self.post_json(
             "/api/v1/threads",
@@ -362,7 +368,8 @@ impl FlotillaClient {
                     "effort":effort,
                     "connectionId":engine.map(|x|x.connection_id.as_str()).unwrap_or("free")
                 },
-                "access":access
+                "access":access,
+                "projectId":project_id
             }),
         )?;
         serde_json::from_value(value).map_err(|e| ClientError::Json(e.to_string()))

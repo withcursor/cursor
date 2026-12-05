@@ -138,6 +138,14 @@ impl FakeServer {
                                 &serde_json::to_string(&script.threads).unwrap(),
                                 "",
                             );
+                        } else if path == "/api/v1/projects" {
+                            response(
+                                &mut stream,
+                                "200 OK",
+                                "application/json",
+                                r#"[{"id":"prj_1","name":"Web","code":"web","repo":{"provider":"github","fullName":"cursor/web","baseBranch":"main"},"repos":[{"provider":"github","fullName":"cursor/web","baseBranch":"main"}]}]"#,
+                                "",
+                            );
                         } else if path == "/api/v1/captains" {
                             response(
                                 &mut stream,

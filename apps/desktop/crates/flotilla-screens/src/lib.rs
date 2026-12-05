@@ -10,8 +10,7 @@ use flotilla_ui_kit::{
 };
 use gpui::{
     Context, Div, FocusHandle, FontWeight, Render, SharedString, Stateful, Window, WindowBounds,
-    WindowOptions,
-    div, linear_color_stop, linear_gradient, prelude::*, px, rgb, size,
+    WindowOptions, div, linear_color_stop, linear_gradient, prelude::*, px, rgb, size,
 };
 
 use logic::{
@@ -287,7 +286,8 @@ fn sidebar(
         let crew = crew_for(state, &captain.id);
         let captain_id = captain.id.clone();
         let click_id = captain.id.clone();
-        let captain_active = route == Route::Captain && selected_captain_id == Some(captain.id.as_str());
+        let captain_active =
+            route == Route::Captain && selected_captain_id == Some(captain.id.as_str());
         let initials = captain
             .title
             .split_whitespace()
@@ -303,11 +303,23 @@ fn sidebar(
                 .h(px(tokens::ROW_HEIGHT))
                 .px(px(8.0))
                 .rounded(px(tokens::RADIUS_CONTROL))
-                .bg(rgb(if captain_active { tokens::BG_ACTIVE } else { tokens::BG_SIDE }))
+                .bg(rgb(if captain_active {
+                    tokens::BG_ACTIVE
+                } else {
+                    tokens::BG_SIDE
+                }))
                 .hover(|s| {
-                    s.bg(rgb(if captain_active { tokens::BG_ACTIVE } else { tokens::BG_HOVER }))
+                    s.bg(rgb(if captain_active {
+                        tokens::BG_ACTIVE
+                    } else {
+                        tokens::BG_HOVER
+                    }))
                 })
-                .child(monogram(if initials.is_empty() { "C".to_string() } else { initials }))
+                .child(monogram(if initials.is_empty() {
+                    "C".to_string()
+                } else {
+                    initials
+                }))
                 .child(
                     div()
                         .flex_1()
@@ -332,11 +344,19 @@ fn sidebar(
             let click_thread = thread.id.clone();
             let click_captain = captain.id.clone();
             let active = selected_thread_id == Some(thread.id.as_str());
-            let meta = if thread.status == "running" { "live".to_string() } else { thread.status.clone() };
+            let meta = if thread.status == "running" {
+                "live".to_string()
+            } else {
+                thread.status.clone()
+            };
             side = side.child(
                 div().pl_5().child(
                     row(thread.title.clone(), active)
-                        .child(if thread.status == "running" { live_bars() } else { faint(meta) })
+                        .child(if thread.status == "running" {
+                            live_bars()
+                        } else {
+                            faint(meta)
+                        })
                         .id(format!("nav-thread-{thread_id}"))
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -434,7 +454,11 @@ fn need_card(need: &Need, index: usize, cx: &mut Context<ShellView>) -> Div {
 
 pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>) -> Div {
     let needs = needs_you(state);
-    let running = state.threads.values().filter(|x| x.status == "running").count();
+    let running = state
+        .threads
+        .values()
+        .filter(|x| x.status == "running")
+        .count();
     let errors = state
         .threads
         .values()
@@ -559,7 +583,12 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<D
     let fleet_used = state
         .threads
         .values()
-        .filter_map(|thread| thread.spent.as_ref().map(|spent| micro_usd_to_usd(spent.usd)))
+        .filter_map(|thread| {
+            thread
+                .spent
+                .as_ref()
+                .map(|spent| micro_usd_to_usd(spent.usd))
+        })
         .sum::<f64>();
     let fleet_cap = state
         .threads
@@ -568,7 +597,10 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<D
         .map(micro_usd_to_usd)
         .sum::<f64>();
     body = body.child(cost_instrument(fleet_used, fleet_cap));
-    let running = crew.iter().filter(|thread| thread.status == "running").collect::<Vec<_>>();
+    let running = crew
+        .iter()
+        .filter(|thread| thread.status == "running")
+        .collect::<Vec<_>>();
     if running.is_empty() {
         body = body.child(faint("No running threads"));
     }
@@ -621,7 +653,11 @@ pub fn transcript_screen(
             .iter()
             .filter(|event| event.kind.contains("tool"))
             .count();
-        body = body.child(faint(format!("▸ {} events · {} tool calls", events.len(), tools)));
+        body = body.child(faint(format!(
+            "▸ {} events · {} tool calls",
+            events.len(),
+            tools
+        )));
         for event in events.iter().rev().take(20).rev() {
             let body_text = event
                 .data
@@ -723,7 +759,10 @@ pub fn diffs_screen() -> Div {
             .items_center()
             .gap_2()
             .py_10()
-            .child(text("No diff is attached to this thread yet", tokens::TEXT_1))
+            .child(text(
+                "No diff is attached to this thread yet",
+                tokens::TEXT_1,
+            ))
             .child(muted(
                 "diffs open in the review pane on web for now; no preview rows are invented here",
             )),
@@ -784,7 +823,10 @@ fn startup_log_tail() -> String {
         .rev()
         .collect::<Vec<_>>()
         .join("\n")
-        .replace("FLOTILLA_LOCAL_TOKEN=", "FLOTILLA_LOCAL_TOKEN=<redacted-was->");
+        .replace(
+            "FLOTILLA_LOCAL_TOKEN=",
+            "FLOTILLA_LOCAL_TOKEN=<redacted-was->",
+        );
     if text.trim().is_empty() {
         "no startup log yet".into()
     } else {
@@ -806,7 +848,9 @@ pub fn starting_screen(frame: u32, show_logs: bool, cx: &mut Context<ShellView>)
         .child(div().h(px(28.0)))
         .child(hero("starting cursor…"))
         .child(div().h(px(48.0)))
-        .child(faint("the app will open your inbox when the server answers."))
+        .child(faint(
+            "the app will open your inbox when the server answers.",
+        ))
         .child(div().h(px(10.0)))
         .child(
             div()
@@ -954,30 +998,41 @@ pub fn settings_screen(state: &AppState, cx: &mut Context<ShellView>) -> Div {
                 agents = agents.child(kv("No agent connected", "connect one to start work"));
             }
             agents.child(
-                div()
-                    .pt_2()
-                    .px_3()
-                    .child(
-                        button("connect an agent on web")
-                            .id("settings-connect-agent")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                let base = this
-                                    .client
-                                    .as_ref()
-                                    .map(|client| client.base_url.clone())
-                                    .unwrap_or_else(|| this.connect_server.clone());
-                                cx.open_url(&format!("{}/#/connections", base.trim_end_matches('/')));
-                            })),
-                    ),
+                div().pt_2().px_3().child(
+                    button("connect an agent on web")
+                        .id("settings-connect-agent")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let base = this
+                                .client
+                                .as_ref()
+                                .map(|client| client.base_url.clone())
+                                .unwrap_or_else(|| this.connect_server.clone());
+                            cx.open_url(&format!("{}/#/connections", base.trim_end_matches('/')));
+                        })),
+                ),
             )
         })
         .child(section_label("Keyboard shortcuts"))
         .child(keys)
         .child(faint("Shortcut remapping is edited on web for now."))
         .child(section_label("Connection"))
-        .child(card().flex().flex_col().py_2().child(kv("Server", "local fleet")).child(kv("Session", "signed in locally")))
+        .child(
+            card()
+                .flex()
+                .flex_col()
+                .py_2()
+                .child(kv("Server", "local fleet"))
+                .child(kv("Session", "signed in locally")),
+        )
         .child(section_label("About"))
-        .child(card().flex().flex_col().py_2().child(kv("Version", "dev")).child(kv("Logs", "~/.config/flotilla/startup.log")))
+        .child(
+            card()
+                .flex()
+                .flex_col()
+                .py_2()
+                .child(kv("Version", "dev"))
+                .child(kv("Logs", "~/.config/flotilla/startup.log")),
+        )
 }
 
 pub fn files_screen() -> Div {
@@ -1059,7 +1114,9 @@ pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<Sh
                 .gap_2()
                 .py_10()
                 .child(text("No open approval", tokens::TEXT_1))
-                .child(muted("decisions from running threads appear here when they need you")),
+                .child(muted(
+                    "decisions from running threads appear here when they need you",
+                )),
         )
     }
 }
@@ -1230,6 +1287,7 @@ pub struct ShellView {
     composer_access: usize,
     composer_effort: usize,
     composer_model: usize,
+    composer_project: usize,
     composer_images: usize,
     composer_error: Option<String>,
     palette_focus: FocusHandle,
@@ -1276,6 +1334,7 @@ impl ShellView {
             composer_access: 0,
             composer_effort: 1,
             composer_model: 0,
+            composer_project: 0,
             composer_images: 0,
             composer_error: None,
             palette_focus: cx.focus_handle(),
@@ -1696,7 +1755,17 @@ impl ShellView {
         )
     }
 
-    fn interactive_composer(&self, cx: &mut Context<Self>) -> Div {
+    fn selected_project(&self) -> Option<&flotilla_protocol::Project> {
+        if self.composer_project == 0 || self.state.projects.is_empty() {
+            return None;
+        }
+        self.state
+            .projects
+            .values()
+            .nth((self.composer_project - 1) % self.state.projects.len())
+    }
+
+    fn interactive_composer(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let draft = parse_composer(&self.composer_input);
         let access = ["cloud", "local", "isolated"][self.composer_access];
         let effort = ["low", "medium", "high"][self.composer_effort];
@@ -1780,7 +1849,7 @@ impl ShellView {
             .px_2()
             .text_size(px(tokens::TEXT_SMALL))
             .child(faint(format!(
-                "@{} files{}  access {access}",
+                "@{} files{}",
                 draft.files.len(),
                 if self.composer_images > 0 {
                     format!(" · {} image", self.composer_images)
@@ -1791,6 +1860,7 @@ impl ShellView {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .gap_2()
                     .child(
                         div()
@@ -1810,6 +1880,37 @@ impl ShellView {
                                 },
                             )),
                     )
+                    .when(self.model.route == Route::NewThread, |x| {
+                        let project_label = self
+                            .selected_project()
+                            .map(|project| {
+                                let repo = project
+                                    .repo
+                                    .as_ref()
+                                    .map(|repo| repo.full_name.as_str())
+                                    .unwrap_or("repoless");
+                                if compact {
+                                    project.name.clone() + " ▾"
+                                } else {
+                                    format!("{} · {repo} ▾", project.name)
+                                }
+                            })
+                            .unwrap_or_else(|| "no project ▾".into());
+                        x.child(
+                            div()
+                                .id("composer-project")
+                                .role(gpui::accesskit::Role::Button)
+                                .aria_label("Choose project")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if !this.state.projects.is_empty() {
+                                        this.composer_project = (this.composer_project + 1)
+                                            % (this.state.projects.len() + 1);
+                                    }
+                                    cx.notify();
+                                }))
+                                .child(muted(project_label)),
+                        )
+                    })
                     .child(
                         div()
                             .id("composer-access")
@@ -1915,6 +2016,11 @@ impl ShellView {
             cx.notify();
             return;
         }
+        let project_id = if self.model.route == Route::NewThread {
+            self.selected_project().map(|project| project.id.clone())
+        } else {
+            None
+        };
         if let Some(mut client) = self.client.clone() {
             let route = self.model.route;
             let selected = if route == Route::Captain {
@@ -1944,6 +2050,7 @@ impl ShellView {
                                         }
                                     }),
                                     &draft.access,
+                                    project_id.as_deref(),
                                 )
                                 .map(Some)
                         } else {
@@ -1985,22 +2092,40 @@ impl ShellView {
             })
             .detach();
         } else if self.model.route == Route::NewThread {
-            self.composer_error = Some("not connected to a fleet; the thread was not created".into());
+            self.composer_error =
+                Some("not connected to a fleet; the thread was not created".into());
             self.composer_input = raw_input;
         }
     }
 
-    fn start_view(&self, cx: &mut Context<Self>) -> Div {
-        div()
+    fn start_view(&self, compact: bool, cx: &mut Context<Self>) -> Div {
+        let mut out = div()
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
-            .gap_6()
+            .gap(if compact { px(12.0) } else { px(24.0) })
             .size_full()
-            .p_8()
-            .child(hero("what should the fleet do?"))
-            .child(div().w_full().max_w(px(720.0)).child(self.interactive_composer(cx)))
+            .p(if compact { px(16.0) } else { px(32.0) });
+        out = if compact {
+            out.child(title("new thread"))
+        } else {
+            out.child(hero("what should the fleet do?"))
+        };
+        out.child(
+            div()
+                .w_full()
+                .max_w(px(720.0))
+                .flex()
+                .flex_col()
+                .gap_2()
+                .when(!compact, |x| {
+                    x.child(div().flex().justify_end().child(faint(
+                        "Ctrl+Enter launches · click project/model/access to change",
+                    )))
+                })
+                .child(self.interactive_composer(compact, cx)),
+        )
     }
 
     fn workspace_heading(&self) -> Option<SharedString> {
@@ -2017,7 +2142,12 @@ impl ShellView {
             .and_then(|id| self.state.threads.get(&id).map(|x| x.title.clone().into()))
     }
 
-    fn thread_workspace_view(&self, compact: bool, show_overview: bool, cx: &mut Context<Self>) -> Div {
+    fn thread_workspace_view(
+        &self,
+        compact: bool,
+        show_overview: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let workspace_thread_id = self.workspace_thread_id();
         let transcript_loading = workspace_thread_id
             .as_ref()
@@ -2083,7 +2213,9 @@ impl ShellView {
                                             .child(context_chip("captain", captain))
                                             .child(context_chip(
                                                 "status",
-                                                thread.map(|thread| thread.status.clone()).unwrap_or_else(|| "idle".into()),
+                                                thread
+                                                    .map(|thread| thread.status.clone())
+                                                    .unwrap_or_else(|| "idle".into()),
                                             )),
                                     )
                                 }),
@@ -2095,7 +2227,12 @@ impl ShellView {
                         transcript_loading,
                         transcript_failed,
                     ))
-                    .child(div().px_6().pb_5().child(self.interactive_composer(cx))),
+                    .child(
+                        div()
+                            .px_6()
+                            .pb_5()
+                            .child(self.interactive_composer(compact, cx)),
+                    ),
             )
             .when(self.context_visible && show_overview, |x| {
                 x.child(context_pane(
@@ -2386,6 +2523,11 @@ pub fn load_snapshot(client: &mut FlotillaClient) -> Result<AppState, ClientErro
     if let Ok(models) = client.model_picker() {
         state.model_options = models;
     }
+    if let Ok(projects) = client.projects() {
+        for project in projects {
+            state.projects.insert(project.id.clone(), project);
+        }
+    }
     for approval in client.approvals()? {
         state.approvals.insert(approval.id.clone(), approval);
     }
@@ -2460,7 +2602,12 @@ impl Render for ShellView {
             .state
             .threads
             .values()
-            .filter_map(|thread| thread.spent.as_ref().map(|spent| micro_usd_to_usd(spent.usd)))
+            .filter_map(|thread| {
+                thread
+                    .spent
+                    .as_ref()
+                    .map(|spent| micro_usd_to_usd(spent.usd))
+            })
             .sum::<f64>();
         let cap = self
             .state
@@ -2471,7 +2618,8 @@ impl Render for ShellView {
             .sum::<f64>();
         let viewport_width = f32::from(window.viewport_size().width);
         let compact_width = viewport_width < 980.0;
-        let show_sidebar = viewport_width >= 700.0 || !matches!(self.model.route, Route::Thread | Route::Captain);
+        let show_sidebar =
+            viewport_width >= 700.0 || !matches!(self.model.route, Route::Thread | Route::Captain);
         let show_overview = viewport_width >= 1120.0;
         let content = match self.model.route {
             Route::Connect => self.connect_view(false, cx),
@@ -2484,7 +2632,7 @@ impl Render for ShellView {
             Route::Computer => computer_screen(&self.state, false, cx),
             Route::Settings => settings_screen(&self.state, cx),
             Route::Palette => self.palette_view(cx),
-            Route::NewThread => self.start_view(cx),
+            Route::NewThread => self.start_view(compact_width, cx),
             Route::Approval => approval_screen(&self.state, &self.model, cx),
             Route::Diffs => diffs_screen(),
             Route::Files => files_screen(),
@@ -2626,7 +2774,11 @@ fn window_options(cx: &gpui::App) -> WindowOptions {
         titlebar.title = Some(SharedString::from("Cursor"));
     }
     options.app_id = Some("cursor".into());
-    options.window_bounds = Some(WindowBounds::centered(None, size(px(1440.0), px(900.0)), cx));
+    options.window_bounds = Some(WindowBounds::centered(
+        None,
+        size(px(1440.0), px(900.0)),
+        cx,
+    ));
     options.window_min_size = Some(size(px(960.0), px(640.0)));
     if let Ok(icon) = image::load_from_memory(tokens::CURSOR_ICON_PNG) {
         options.icon = Some(std::sync::Arc::new(icon.to_rgba8()));

@@ -5,6 +5,11 @@ use std::time::Instant;
 fn fake_state() -> AppState {
     let script = flotilla_fake::FakeScript::default();
     let mut state = AppState::default();
+    if let Ok(project) = serde_json::from_str::<flotilla_protocol::Project>(
+        r#"{"id":"prj_1","name":"Web","code":"web","repo":{"provider":"github","fullName":"cursor/web","baseBranch":"main"},"repos":[]}"#,
+    ) {
+        state.projects.insert(project.id.clone(), project);
+    }
     for mut thread in script.threads {
         if thread.id == "thr_1" {
             thread.budget = serde_json::from_value(serde_json::json!({"maxUsd":380000.0})).ok();
@@ -230,8 +235,8 @@ mod tests {
     use super::*;
     use flotilla_screens::logic::SessionFile;
     use std::io::{Read, Write};
-    use std::path::PathBuf;
     use std::net::TcpListener;
+    use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
 
     static DOCKER_ENV_LOCK: Mutex<()> = Mutex::new(());
@@ -419,9 +424,13 @@ mod tests {
         let temp = TempDir::new();
         let (session_file, local_file) = files(&temp);
         let script = temp.0.join("cursor");
-        std::fs::write(&script, "#!/bin/sh
+        std::fs::write(
+            &script,
+            "#!/bin/sh
 exit 0
-").unwrap();
+",
+        )
+        .unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
