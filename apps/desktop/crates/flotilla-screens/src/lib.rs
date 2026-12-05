@@ -1470,6 +1470,7 @@ impl ShellView {
     fn new(state: AppState, route: Route, cx: &mut Context<Self>) -> Self {
         let file = default_session_file();
         let stored = load_connection_credentials(&file);
+        let initial_needs_count = needs_you(&state).len();
         Self {
             state,
             model: ShellModel {
@@ -1507,7 +1508,7 @@ impl ShellView {
             diffs_loading: BTreeSet::new(),
             diffs_failed: BTreeMap::new(),
             context_visible: true,
-            last_needs_count: 0,
+            last_needs_count: initial_needs_count,
             notifier: Notifier::default(),
             startup_frame: 0,
             startup_animation_started: false,
