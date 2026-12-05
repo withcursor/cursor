@@ -5,8 +5,8 @@ use flotilla_store::{
     AppState, Need, NeedKind, crew_for, micro_usd_to_usd, needs_you, thread_rows,
 };
 use flotilla_ui_kit::{
-    brand_mark, button, cost_instrument, divider, meter, needs_bar, needs_count,
-    primary_button, register_fonts, thread_row, tokens,
+    brand_mark, button, context_chip, cost_instrument, divider, live_bars, meter, monogram,
+    needs_bar, needs_count, primary_button, register_fonts, thread_row, tokens,
 };
 use gpui::{
     Context, Div, FocusHandle, FontWeight, Render, SharedString, Stateful, Window, WindowBounds,
@@ -204,7 +204,13 @@ fn nav_row(
         }))
 }
 
-fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
+fn sidebar(
+    state: &AppState,
+    route: Route,
+    selected_thread_id: Option<&str>,
+    selected_captain_id: Option<&str>,
+    cx: &mut Context<ShellView>,
+) -> Div {
     let needs = needs_you(state).len();
     let mut side = div()
         .flex()
@@ -278,12 +284,20 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
                 .child(section_label("Captains")),
         );
     for captain in state.captains.values() {
-        let count = crew_for(state, &captain.id).len();
+        let crew = crew_for(state, &captain.id);
         let captain_id = captain.id.clone();
         let click_id = captain.id.clone();
+        let captain_active = route == Route::Captain && selected_captain_id == Some(captain.id.as_str());
+        let initials = captain
+            .title
+            .split_whitespace()
+            .filter_map(|part| part.chars().next())
+            .take(2)
+            .collect::<String>()
+            .to_uppercase();
         side = side.child(
-            row(captain.title.clone(), route == Route::Captain)
-                .child(faint(count.to_string()))
+            row(captain.title.clone(), captain_active)
+                .child(div().flex().items_center().gap_2().child(monogram(if initials.is_empty() { "C".to_string() } else { initials })).child(faint(crew.len().to_string())))
                 .id(format!("nav-captain-{captain_id}"))
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -295,6 +309,30 @@ fn sidebar(state: &AppState, route: Route, cx: &mut Context<ShellView>) -> Div {
                     cx.notify();
                 })),
         );
+        for thread in crew.iter().take(5) {
+            let thread_id = thread.id.clone();
+            let click_thread = thread.id.clone();
+            let click_captain = captain.id.clone();
+            let active = selected_thread_id == Some(thread.id.as_str());
+            let meta = if thread.status == "running" { "live".to_string() } else { thread.status.clone() };
+            side = side.child(
+                div().pl_5().child(
+                    row(thread.title.clone(), active)
+                        .child(if thread.status == "running" { live_bars() } else { faint(meta) })
+                        .id(format!("nav-thread-{thread_id}"))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if inactive_route(this.model.route) {
+                                return;
+                            }
+                            this.model.selected_captain_id = Some(click_captain.clone());
+                            this.model.selected_thread_id = Some(click_thread.clone());
+                            this.model.route = Route::Thread;
+                            cx.notify();
+                        })),
+                ),
+            );
+        }
     }
     side.child(div().flex_1())
         .child(divider())
@@ -1955,14 +1993,57 @@ impl ShellView {
                     .flex_col()
                     .flex_1()
                     .when_some(self.workspace_heading(), |x, heading| {
+                        let thread = workspace_thread_id
+                            .as_ref()
+                            .and_then(|id| self.state.threads.get(id));
+                        let spent = thread
+                            .and_then(|thread| thread.spent.as_ref())
+                            .map(|spent| micro_usd_to_usd(spent.usd))
+                            .unwrap_or(0.0);
+                        let cap = thread
+                            .and_then(|thread| thread.budget.as_ref())
+                            .and_then(|budget| budget.max_usd)
+                            .map(micro_usd_to_usd)
+                            .unwrap_or(0.0);
+                        let project = thread
+                            .and_then(|thread| thread.project_id.clone())
+                            .unwrap_or_else(|| "unassigned".into());
+                        let captain = thread
+                            .and_then(|thread| thread.captain_id.clone().or(thread.crew_of.clone()))
+                            .and_then(|id| self.state.captains.get(&id).map(|x| x.title.clone()))
+                            .unwrap_or_else(|| "direct".into());
                         x.child(
                             div()
+                                .flex()
+                                .flex_col()
+                                .gap_2()
                                 .px_6()
                                 .pt_5()
-                                .text_size(px(16.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(tokens::TEXT_1))
-                                .child(heading),
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(
+                                            div()
+                                                .text_size(px(tokens::TEXT_TITLE))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(rgb(tokens::TEXT_1))
+                                                .child(heading),
+                                        )
+                                        .child(cost_instrument(spent, cap)),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .gap_2()
+                                        .child(context_chip("project", project))
+                                        .child(context_chip("captain", captain))
+                                        .child(context_chip(
+                                            "status",
+                                            thread.map(|thread| thread.status.clone()).unwrap_or_else(|| "idle".into()),
+                                        )),
+                                ),
                         )
                     })
                     .child(transcript_screen(
@@ -2459,7 +2540,13 @@ impl Render for ShellView {
             .text_size(px(tokens::TEXT_UI))
             .text_color(rgb(tokens::TEXT_1))
             .when(!inactive_route(self.model.route), |x| {
-                x.child(sidebar(&self.state, self.model.route, cx))
+                x.child(sidebar(
+                    &self.state,
+                    self.model.route,
+                    self.model.selected_thread_id.as_deref(),
+                    self.model.selected_captain_id.as_deref(),
+                    cx,
+                ))
             })
             .child(
                 div()
