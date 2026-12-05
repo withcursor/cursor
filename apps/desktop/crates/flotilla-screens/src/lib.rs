@@ -1844,8 +1844,8 @@ impl ShellView {
             });
         let strip = div()
             .flex()
-            .items_center()
-            .justify_between()
+            .when(compact, |x| x.flex_col().items_start().gap_1())
+            .when(!compact, |x| x.items_center().justify_between())
             .px_2()
             .text_size(px(tokens::TEXT_SMALL))
             .child(faint(format!(
