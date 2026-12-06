@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {api,money} from './lib/api.js';
-import {LiveBars,Monogram,OverviewRow} from './fleet.js';
+import {LiveBars,OverviewRow} from './fleet.js';
 import {CaptainFace,faceState} from './face.js';
 
 export type NavFeature={path:string;nav?:string|null};

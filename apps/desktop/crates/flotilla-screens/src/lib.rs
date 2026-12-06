@@ -3623,6 +3623,49 @@ impl ShellView {
         )
     }
 
+    /// Compact textual presence from real data only: needs-you, running, waiting counts.
+    fn workspace_presence_line(&self) -> Option<String> {
+        let captain = if self.model.route == Route::Captain {
+            self.model
+                .selected_captain_id
+                .as_ref()
+                .and_then(|id| self.state.captains.get(id))
+                .or_else(|| self.state.captains.values().next())
+        } else {
+            self.workspace_thread_id().and_then(|tid| {
+                self.state.threads.get(&tid).and_then(|thread| {
+                    self.state.captains.get(&tid).or_else(|| {
+                        thread
+                            .crew_of
+                            .as_ref()
+                            .and_then(|cid| self.state.captains.get(cid))
+                    })
+                })
+            })
+        }?;
+        let crew = crew_for(&self.state, &captain.id);
+        let needs = needs_you(&self.state)
+            .iter()
+            .filter(|n| n.thread_id == captain.id || crew.iter().any(|t| t.id == n.thread_id))
+            .count();
+        let running = crew.iter().filter(|t| matches!(t.status.as_str(), "running" | "working" | "active")).count();
+        let waiting = crew.iter().filter(|t| matches!(t.status.as_str(), "waiting" | "needs" | "blocked" | "queued" | "pending")).count();
+        let mut parts = Vec::new();
+        if running > 0 {
+            parts.push(format!("{running} running"));
+        }
+        if waiting > 0 {
+            parts.push(format!("{waiting} waiting"));
+        }
+        if needs > 0 {
+            parts.push(format!("{needs} need{}", if needs == 1 { "s" } else { "" }));
+        }
+        if parts.is_empty() {
+            return None;
+        }
+        Some(parts.join(" · "))
+    }
+
     fn workspace_face(&self) -> Option<(String, logic::FaceState)> {
         let captain = if self.model.route == Route::Captain {
             self.model
@@ -3728,7 +3771,11 @@ impl ShellView {
                                                     &seed,
                                                     state,
                                                     20.0,
-                                                    self.anim_frame,
+                                                    if cx.reduce_motion() {
+                                                        0
+                                                    } else {
+                                                        self.anim_frame
+                                                    },
                                                 ))
                                             })
                                             .child(
@@ -3739,7 +3786,24 @@ impl ShellView {
                                                     .child(heading),
                                             ),
                                     )
-                                    .child(cost_instrument(spent, cap)),
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_3()
+                                            .when_some(
+                                                self.workspace_presence_line(),
+                                                |x, line| {
+                                                    x.child(
+                                                        div()
+                                                            .text_size(px(tokens::TEXT_SMALL))
+                                                            .text_color(rgb(tokens::TEXT_3))
+                                                            .child(line),
+                                                    )
+                                                },
+                                            )
+                                            .child(cost_instrument(spent, cap)),
+                                    ),
                             ),
                         )
                     })
@@ -4306,7 +4370,7 @@ impl Render for ShellView {
                     self.model.route,
                     self.model.selected_thread_id.as_deref(),
                     self.model.selected_captain_id.as_deref(),
-                    self.anim_frame,
+                    if cx.reduce_motion() { 0 } else { self.anim_frame },
                     cx,
                 ))
             })
