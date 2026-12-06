@@ -9,9 +9,9 @@ use flotilla_ui_kit::{
     primary_button, register_fonts, thread_row, tokens,
 };
 use gpui::{
-    Context, Div, FocusHandle, FontWeight, ObjectFit, Render, ScrollHandle, SharedString, Stateful,
-    Window, WindowBounds, WindowOptions, div, img, linear_color_stop, linear_gradient, prelude::*,
-    px, rgb, rgba, size,
+    Context, Div, FocusHandle, FontWeight, Render, ScrollHandle, SharedString, Stateful, Window,
+    WindowBounds, WindowOptions, div, linear_color_stop, linear_gradient, prelude::*, px, rgb,
+    rgba, size,
 };
 
 use logic::{
@@ -330,7 +330,7 @@ fn sidebar(
         )
         .w(px(tokens::SIDEBAR_WIDTH))
         .h_full()
-        .bg(rgba(0x121117f2))
+        .bg(rgba(0x111213f2))
         .border_r_1()
         .border_color(rgba(0xffffff08))
         .rounded(px(tokens::RADIUS_WINDOW))
@@ -652,9 +652,9 @@ fn header(name: &'static str, used: f64, cap: f64, right: &'static str, show_spe
         .flex_none()
         .items_center()
         .justify_between()
-        .h(px(44.0))
+        .h(px(40.0))
         .px_5()
-        .bg(rgba(0x17161ca6))
+        .bg(rgba(0x181a1ccc))
         .border_b_1()
         .border_color(rgba(0xffffff08))
         .child(
@@ -3390,7 +3390,7 @@ impl ShellView {
             .w_full()
             .max_w(px(760.0))
             .rounded(px(tokens::RADIUS_COMPOSER))
-            .bg(rgba(0x24232cd9))
+            .bg(rgba(0x26292de6))
             .border_1()
             .border_color(rgba(0xffffff10))
             .p_3()
@@ -4212,17 +4212,6 @@ impl Render for ShellView {
             .font_family(tokens::UI_FONT)
             .text_size(px(tokens::TEXT_UI))
             .text_color(rgb(tokens::TEXT_1))
-            .child(
-                img(std::sync::Arc::new(gpui::Image::from_bytes(
-                    gpui::ImageFormat::Jpeg,
-                    tokens::BACKDROP_DUSK_JPG.to_vec(),
-                )))
-                .absolute()
-                .inset_0()
-                .size_full()
-                .object_fit(ObjectFit::Cover),
-            )
-            .child(div().absolute().inset_0().bg(rgba(0x09091355)))
             .when(!inactive_route(self.model.route) && show_sidebar, |x| {
                 x.child(sidebar(
                     &self.state,
@@ -4239,7 +4228,7 @@ impl Render for ShellView {
                     .flex_1()
                     .min_w_0()
                     .when(!inactive_route(self.model.route), |x| {
-                        x.bg(rgba(0x131218b8))
+                        x.bg(rgb(tokens::GLASS_SOLID))
                             .border_1()
                             .border_color(rgba(0xffffff0c))
                             .rounded(px(tokens::RADIUS_WINDOW))
