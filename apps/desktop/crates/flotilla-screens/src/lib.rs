@@ -5,21 +5,21 @@ use flotilla_store::{
     AppState, Need, NeedKind, crew_for, micro_usd_to_usd, needs_you, thread_rows,
 };
 use flotilla_ui_kit::{
-    brand_mark, button, context_chip, cost_instrument, divider, live_bars, meter, monogram,
-    needs_bar, needs_count, primary_button, register_fonts, thread_row, tokens,
+    brand_mark, button, cost_instrument, divider, live_bars, meter, needs_bar, needs_count,
+    primary_button, register_fonts, thread_row, tokens,
 };
 use gpui::{
-    Context, Div, FocusHandle, FontWeight, Render, SharedString, Stateful, Window, WindowBounds,
-    WindowOptions, div, linear_color_stop, linear_gradient, prelude::*, px, rgb, size,
+    Context, Div, FocusHandle, FontWeight, ObjectFit, Render, ScrollHandle, SharedString, Stateful,
+    Window, WindowBounds, WindowOptions, div, img, linear_color_stop, linear_gradient, prelude::*,
+    px, rgb, rgba, size,
 };
 
 use logic::{
-    Notifier, PaletteCommand, approval_actions, approval_detail_lines, approval_requester,
-    command_palette_shortcut, context_pane_shortcut,
-    default_session_file, docker_problem, insecure_remote_http, load_connection_credentials,
-    local_install_file, new_thread_shortcut, palette_label, palette_match, parse_composer,
-    read_local_install, save_connection_credentials, spawn_local_stack, startup_log_file,
-    switch_model_shortcut, window_title,
+    Notifier, PaletteCommand, approval_actions, approval_detail_lines, command_palette_shortcut,
+    context_pane_shortcut, default_session_file, docker_problem, insecure_remote_http,
+    load_connection_credentials, local_install_file, new_thread_shortcut, palette_label,
+    palette_match, parse_composer, read_local_install, save_connection_credentials,
+    spawn_local_stack, startup_log_file, switch_model_shortcut, window_title,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -110,8 +110,7 @@ fn title(value: &'static str) -> Div {
     div()
         .text_size(px(tokens::TEXT_TITLE))
         .font_weight(FontWeight::SEMIBOLD)
-        .line_height(px(tokens::TEXT_HERO + 4.0))
-        .text_center()
+        .line_height(px(26.0))
         .text_color(rgb(tokens::TEXT_1))
         .child(value)
 }
@@ -150,11 +149,97 @@ fn row(label: impl Into<SharedString>, active: bool) -> Div {
         }))
         .child(label.into())
 }
+fn status_color(status: &str) -> u32 {
+    match status {
+        "running" | "working" => tokens::STATUS_RUNNING,
+        "waiting" | "needs" | "blocked" => tokens::NEEDS,
+        "active" | "open" => tokens::STATUS_ACTIVE,
+        "queued" | "pending" => tokens::STATUS_INFO,
+        _ => tokens::TEXT_4,
+    }
+}
+
+fn status_dot(color: u32) -> Div {
+    div()
+        .flex_none()
+        .w(px(7.0))
+        .h(px(7.0))
+        .rounded_full()
+        .bg(rgb(color))
+}
+
+fn composer_pill(label: impl Into<SharedString>, glyph: Option<String>, active: bool) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(5.0))
+        .h(px(24.0))
+        .px(px(8.0))
+        .rounded_full()
+        .bg(rgb(if active {
+            tokens::ACCENT_DIM
+        } else {
+            tokens::BG_SURFACE_1
+        }))
+        .border_1()
+        .border_color(rgb(if active {
+            tokens::ACCENT
+        } else {
+            tokens::LINE_FAINT
+        }))
+        .text_size(px(tokens::TEXT_SMALL))
+        .text_color(rgb(if active {
+            tokens::TEXT_HI
+        } else {
+            tokens::TEXT_2
+        }))
+        .when_some(glyph, |x, glyph| {
+            x.child(
+                div()
+                    .flex_none()
+                    .w(px(13.0))
+                    .h(px(13.0))
+                    .rounded_full()
+                    .bg(rgb(tokens::ACCENT))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(8.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(tokens::PRIMARY_TEXT))
+                    .child(glyph),
+            )
+        })
+        .child(label.into())
+}
+
+fn model_vendor_glyph(adapter: &str) -> String {
+    let lower = adapter.to_lowercase();
+    if lower.contains("claude") || lower.contains("anthropic") {
+        "A".into()
+    } else if lower.contains("codex") || lower.contains("openai") || lower.contains("gpt") {
+        "O".into()
+    } else if lower.contains("gemini") || lower.contains("google") {
+        "G".into()
+    } else {
+        lower
+            .chars()
+            .next()
+            .map(|x| x.to_ascii_uppercase().to_string())
+            .unwrap_or_else(|| "M".into())
+    }
+}
+
+fn captain_swatches(id: &str) -> u32 {
+    const COLORS: [u32; 6] = [0x7562ec, 0x159c88, 0xef8b22, 0x3859e8, 0xc76f9d, 0x6d8f3f];
+    let hash = id.bytes().fold(0usize, |acc, byte| acc + byte as usize);
+    COLORS[hash % COLORS.len()]
+}
 fn card() -> Div {
     div()
-        .bg(rgb(tokens::BG_PANEL))
+        .bg(rgb(tokens::BG_SURFACE_1))
         .border_1()
-        .border_color(rgb(tokens::LINE))
+        .border_color(rgb(tokens::LINE_FAINT))
         .rounded(px(tokens::RADIUS_CARD))
         .p_4()
 }
@@ -168,6 +253,16 @@ fn page() -> Div {
         .w_full()
         .max_w(px(880.0))
 }
+fn human_file_size(size: u64) -> String {
+    if size >= 1_000_000 {
+        format!("{:.1} MB", size as f64 / 1_000_000.0)
+    } else if size >= 1_000 {
+        format!("{:.1} KB", size as f64 / 1_000.0)
+    } else {
+        format!("{size} B")
+    }
+}
+
 fn kv(label: impl Into<SharedString>, value: impl Into<SharedString>) -> Div {
     div()
         .flex()
@@ -235,9 +330,9 @@ fn sidebar(
         )
         .w(px(tokens::SIDEBAR_WIDTH))
         .h_full()
-        .bg(rgb(tokens::BG_SIDE))
-        .border_1()
-        .border_color(rgb(tokens::LINE))
+        .bg(rgba(0x121117f2))
+        .border_r_1()
+        .border_color(rgba(0xffffff08))
         .rounded(px(tokens::RADIUS_WINDOW))
         .overflow_hidden()
         .px(px(10.0))
@@ -262,7 +357,7 @@ fn sidebar(
             "nav-threads",
             "Threads",
             None,
-            route == Route::Thread,
+            route == Route::Thread && selected_thread_id.is_none(),
             Route::Thread,
             cx,
         ))
@@ -329,15 +424,31 @@ fn sidebar(
                         tokens::BG_HOVER
                     }))
                 })
-                .child(monogram(if initials.is_empty() {
-                    "C".to_string()
-                } else {
-                    initials
-                }))
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(tokens::MONOGRAM_SIZE))
+                        .h(px(tokens::MONOGRAM_SIZE))
+                        .rounded(px(7.0))
+                        .bg(rgb(captain_swatches(&captain.id)))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(10.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(tokens::TEXT_HI))
+                        .child(if initials.is_empty() {
+                            "C".to_string()
+                        } else {
+                            initials
+                        }),
+                )
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
                         .text_color(rgb(tokens::TEXT_1))
                         .child(captain.title.clone()),
                 )
@@ -358,18 +469,98 @@ fn sidebar(
             let click_thread = thread.id.clone();
             let click_captain = captain.id.clone();
             let active = selected_thread_id == Some(thread.id.as_str());
-            let meta = if thread.status == "running" {
-                "live".to_string()
-            } else {
-                thread.status.clone()
-            };
+            let activity_label = ["activityLabel", "updatedAgo", "lastActivityAgo"]
+                .iter()
+                .find_map(|key| thread.extra.get(*key).and_then(|value| value.as_str()))
+                .map(str::to_string);
+            let meta = activity_label.or_else(|| {
+                matches!(
+                    thread.status.as_str(),
+                    "waiting" | "blocked" | "failed" | "error"
+                )
+                .then(|| thread.status.clone())
+            });
+            let project_meta = thread
+                .project_id
+                .as_ref()
+                .and_then(|id| state.projects.get(id))
+                .and_then(|project| project.code.clone().or_else(|| Some(project.name.clone())))
+                .unwrap_or_default();
+            let linked_prs = state
+                .pull_requests
+                .iter()
+                .filter(|pull| {
+                    pull.extra
+                        .get("threadId")
+                        .or_else(|| pull.extra.get("thread_id"))
+                        .and_then(|value| value.as_str())
+                        == Some(thread.id.as_str())
+                })
+                .count();
+            let mut subline_parts = Vec::new();
+            if let Some(code) = &thread.code {
+                subline_parts.push(code.clone());
+            }
+            if !project_meta.is_empty() {
+                subline_parts.push(project_meta.clone());
+            }
+            if linked_prs > 0 {
+                subline_parts.push(format!("{linked_prs} PR"));
+            }
+            let subline = subline_parts.join(" · ");
             side = side.child(
                 div().pl_5().child(
-                    row(thread.title.clone(), active)
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .min_h(px(40.0))
+                        .px(px(8.0))
+                        .py(px(3.0))
+                        .rounded(px(tokens::RADIUS_CONTROL))
+                        .bg(rgb(if active {
+                            tokens::BG_ACTIVE
+                        } else {
+                            tokens::BG_SIDE
+                        }))
+                        .hover(|s| {
+                            s.bg(rgb(if active {
+                                tokens::BG_ACTIVE
+                            } else {
+                                tokens::BG_HOVER
+                            }))
+                        })
+                        .child(status_dot(status_color(&thread.status)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .whitespace_nowrap()
+                                        .text_ellipsis()
+                                        .text_color(rgb(if active {
+                                            tokens::TEXT_1
+                                        } else {
+                                            tokens::TEXT_2
+                                        }))
+                                        .child(thread.title.clone()),
+                                )
+                                .when(!subline.is_empty(), |x| {
+                                    x.child(
+                                        div()
+                                            .text_size(px(tokens::TEXT_MICRO))
+                                            .text_color(rgb(tokens::TEXT_3))
+                                            .child(subline),
+                                    )
+                                }),
+                        )
                         .child(if thread.status == "running" {
                             live_bars()
                         } else {
-                            faint(meta)
+                            meta.map(faint).unwrap_or_else(|| div().w(px(1.0)))
                         })
                         .id(format!("nav-thread-{thread_id}"))
                         .cursor_pointer()
@@ -386,16 +577,73 @@ fn sidebar(
             );
         }
     }
-    side.child(div().flex_1())
-        .child(divider())
-        .child(div().pt_2().child(nav_row(
-            "nav-settings",
-            "local fleet",
-            Some(faint("Settings")),
-            route == Route::Settings,
-            Route::Settings,
-            cx,
-        )))
+    let operator = std::env::var("USER").unwrap_or_else(|_| "local".into());
+    let operator_initial = operator
+        .chars()
+        .next()
+        .map(|x| x.to_ascii_uppercase().to_string())
+        .unwrap_or_else(|| "L".into());
+    side.child(div().flex_1()).child(divider()).child(
+        div()
+            .id("nav-settings")
+            .cursor_pointer()
+            .mt_2()
+            .flex()
+            .items_center()
+            .gap_2()
+            .h(px(48.0))
+            .px(px(8.0))
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .bg(rgb(if route == Route::Settings {
+                tokens::BG_ACTIVE
+            } else {
+                tokens::BG_SIDE
+            }))
+            .hover(|s| s.bg(rgb(tokens::BG_HOVER)))
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(28.0))
+                    .h(px(28.0))
+                    .rounded(px(8.0))
+                    .bg(rgb(tokens::ACCENT))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(10.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(tokens::PRIMARY_TEXT))
+                    .child(operator_initial),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .text_color(rgb(tokens::TEXT_1))
+                            .child(operator),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(tokens::TEXT_MICRO))
+                            .text_color(rgb(tokens::TEXT_3))
+                            .child("local fleet"),
+                    ),
+            )
+            .child(faint("Settings"))
+            .on_click(cx.listener(|this, _, _, cx| {
+                if inactive_route(this.model.route) {
+                    return;
+                }
+                this.model.route = Route::Settings;
+                cx.notify();
+            })),
+    )
 }
 
 fn header(name: &'static str, used: f64, cap: f64, right: &'static str, show_spend: bool) -> Div {
@@ -406,9 +654,9 @@ fn header(name: &'static str, used: f64, cap: f64, right: &'static str, show_spe
         .justify_between()
         .h(px(44.0))
         .px_5()
-        .bg(rgb(tokens::BG_PANEL))
+        .bg(rgba(0x17161ca6))
         .border_b_1()
-        .border_color(rgb(tokens::LINE))
+        .border_color(rgba(0xffffff08))
         .child(
             div()
                 .flex()
@@ -434,9 +682,20 @@ fn need_card(need: &Need, index: usize, cx: &mut Context<ShellView>) -> Div {
     for (position, label) in need.actions.iter().enumerate() {
         let need_for_click = need.clone();
         let option_id = need.option_ids.get(position).cloned();
+        let is_primary = if let Some(primary) = need.primary_option_id.as_ref() {
+            option_id.as_ref() == Some(primary)
+        } else {
+            position == 0
+        };
+        let control = if is_primary {
+            primary_button(label.clone())
+        } else {
+            button(label.clone())
+        };
         action_row = action_row.child(
-            action_button(format!("need-action-{index}-{position}"), label.clone()).on_click(
-                cx.listener(move |this, _, _, cx| {
+            control
+                .id(format!("need-action-{index}-{position}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
                     this.model.focus = index;
                     this.select_need(&need_for_click);
                     if let Some(option_id) = option_id.clone() {
@@ -445,22 +704,34 @@ fn need_card(need: &Need, index: usize, cx: &mut Context<ShellView>) -> Div {
                         this.open_need(&need_for_click);
                     }
                     cx.notify();
-                }),
-            ),
+                })),
         );
     }
     card()
         .flex()
         .flex_col()
-        .gap_2()
         .gap_3()
+        .max_w(px(840.0))
         .child(
             div()
                 .flex()
                 .items_center()
                 .justify_between()
-                .child(needs_bar(need.title.clone()))
-                .child(faint(need.meta.clone())),
+                .gap_3()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(status_dot(tokens::NEEDS))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(tokens::TEXT_HI))
+                                .child(need.title.clone()),
+                        ),
+                )
+                .when(!need.meta.is_empty(), |x| x.child(faint(need.meta.clone()))),
         )
         .child(muted(need.detail.clone()))
         .child(action_row)
@@ -468,33 +739,7 @@ fn need_card(need: &Need, index: usize, cx: &mut Context<ShellView>) -> Div {
 
 pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>) -> Div {
     let needs = needs_you(state);
-    let running = state
-        .threads
-        .values()
-        .filter(|x| x.status == "running")
-        .count();
-    let errors = state
-        .threads
-        .values()
-        .filter(|x| matches!(x.status.as_str(), "failed" | "error"))
-        .count();
-    let summary = format!("{running} running · {errors} errors · 0 prs ready");
-    let mut body = page()
-        .child(
-            div()
-                .font_family(tokens::UI_FONT)
-                .text_size(px(tokens::TEXT_TITLE))
-                .text_color(rgb(tokens::TEXT_1))
-                .child(summary),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(section_label(format!("NEEDS YOU {}", needs.len())))
-                .child(needs_count(needs.len())),
-        );
+    let mut body = page().child(title("Needs you"));
     for (i, need) in needs.iter().enumerate() {
         let c = need_card(need, i, cx);
         body = body.child(if i == focus {
@@ -577,7 +822,22 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<D
                 .child(needs_count(needs.len())),
         );
     for need in needs.iter().take(3) {
-        body = body.child(needs_bar(need.title.clone()));
+        body = body.child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(status_dot(tokens::NEEDS))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_color(rgb(tokens::TEXT_1))
+                        .child(need.title.clone()),
+                ),
+        );
     }
     body = body
         .child(
@@ -592,7 +852,7 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<D
                 .flex()
                 .justify_between()
                 .child(text("Pull requests", tokens::TEXT_1))
-                .child(faint("unavailable natively")),
+                .child(muted(state.pull_requests.len().to_string())),
         );
     let fleet_used = state
         .threads
@@ -610,7 +870,14 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<D
         .filter_map(|thread| thread.budget.as_ref()?.max_usd)
         .map(micro_usd_to_usd)
         .sum::<f64>();
-    body = body.child(cost_instrument(fleet_used, fleet_cap));
+    body = body.child(
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(text("Fleet spend", tokens::TEXT_1))
+            .child(cost_instrument(fleet_used, fleet_cap)),
+    );
     let running = crew
         .iter()
         .filter(|thread| thread.status == "running")
@@ -649,9 +916,281 @@ pub fn captain_screen(state: &AppState, selected_id: Option<&str>) -> Stateful<D
             }
         }
     }
-    body.child(faint(
-        "Captain notes and digest are read-only in the native client.",
-    ))
+    body
+}
+
+fn work_divider(label: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap_3()
+        .py_1()
+        .child(
+            div()
+                .flex_none()
+                .text_size(px(tokens::TEXT_SMALL))
+                .text_color(rgb(tokens::TEXT_3))
+                .child(label.into()),
+        )
+        .child(div().flex_1().h(px(1.0)).bg(rgb(tokens::LINE_FAINT)))
+}
+
+fn inline_word(word: impl Into<SharedString>, color: u32) -> Div {
+    div()
+        .text_color(rgb(color))
+        .text_size(px(14.0))
+        .line_height(px(22.0))
+        .child(word.into())
+}
+
+fn inline_code(value: impl Into<SharedString>) -> Div {
+    div()
+        .px(px(4.0))
+        .py(px(1.0))
+        .mx(px(1.0))
+        .rounded(px(5.0))
+        .bg(rgb(tokens::BG_INPUT))
+        .font_family(tokens::MONO_FONT)
+        .text_size(px(12.0))
+        .text_color(rgb(tokens::TEXT_2))
+        .child(value.into())
+}
+
+fn looks_like_reference(word: &str) -> bool {
+    let trimmed =
+        word.trim_matches(|c: char| !c.is_alphanumeric() && c != '-' && c != '#' && c != '/');
+    (trimmed.contains('-')
+        && trimmed
+            .chars()
+            .take_while(|c| c.is_ascii_uppercase())
+            .count()
+            >= 2
+        && trimmed.chars().any(|c| c.is_ascii_digit()))
+        || trimmed.starts_with('#')
+        || (trimmed.contains('/') && trimmed.contains('.'))
+}
+
+fn rich_inline(value: &str, color: u32) -> Div {
+    let mut row = div().flex().flex_wrap().items_center();
+    let mut rest = value;
+    while let Some(start) = rest.find('`') {
+        let (before, after_start) = rest.split_at(start);
+        for word in before.split_inclusive(' ') {
+            let clean = word.trim();
+            let child_color = if looks_like_reference(clean) {
+                tokens::LINK
+            } else {
+                color
+            };
+            row = row.child(inline_word(word.to_string(), child_color));
+        }
+        let after_start = &after_start[1..];
+        if let Some(end) = after_start.find('`') {
+            let (code, after) = after_start.split_at(end);
+            row = row.child(inline_code(code.to_string()));
+            rest = &after[1..];
+        } else {
+            row = row.child(inline_code(after_start.to_string()));
+            rest = "";
+            break;
+        }
+    }
+    for word in rest.split_inclusive(' ') {
+        let clean = word.trim();
+        let child_color = if looks_like_reference(clean) {
+            tokens::LINK
+        } else {
+            color
+        };
+        row = row.child(inline_word(word.to_string(), child_color));
+    }
+    row
+}
+
+fn markdown_body(value: &str) -> Div {
+    let mut out = div().flex().flex_col().gap_2().max_w(px(760.0));
+    for line in value.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            out = out.child(div().h(px(4.0)));
+        } else if let Some(heading) = trimmed.strip_prefix("# ") {
+            out = out.child(
+                div()
+                    .text_size(px(tokens::TEXT_HEADING))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(tokens::TEXT_HI))
+                    .child(heading.to_string()),
+            );
+        } else if let Some(item) = trimmed
+            .strip_prefix("- ")
+            .or_else(|| trimmed.strip_prefix("• "))
+        {
+            out = out.child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .items_start()
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(5.0))
+                            .h(px(5.0))
+                            .mt(px(8.0))
+                            .rounded_full()
+                            .bg(rgb(tokens::LINK)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(rich_inline(item, tokens::TEXT_1)),
+                    ),
+            );
+        } else {
+            out = out.child(rich_inline(trimmed, tokens::TEXT_1));
+        }
+    }
+    out
+}
+
+fn event_value<'a>(event: &'a flotilla_protocol::Event, keys: &[&str]) -> Option<&'a str> {
+    keys.iter()
+        .find_map(|key| event.data.get(*key).and_then(|value| value.as_str()))
+}
+
+fn event_number(event: &flotilla_protocol::Event, keys: &[&str]) -> Option<i64> {
+    keys.iter()
+        .find_map(|key| event.data.get(*key).and_then(|value| value.as_i64()))
+}
+
+fn artifact_card(event: &flotilla_protocol::Event) -> Option<Div> {
+    let title = event_value(event, &["title", "path", "url", "name"])?;
+    let reference = event_value(event, &["reference", "url", "path"]).unwrap_or(title);
+    let additions = event_number(event, &["additions", "added", "insertions"]);
+    let deletions = event_number(event, &["deletions", "removed"]);
+    let is_artifact = event.kind.contains("artifact")
+        || event.kind.contains("pull")
+        || event.kind.contains("diff")
+        || additions.is_some()
+        || deletions.is_some();
+    if !is_artifact {
+        return None;
+    }
+    Some(
+        div()
+            .max_w(px(640.0))
+            .rounded(px(tokens::RADIUS_CARD))
+            .bg(rgb(tokens::BG_SURFACE_1))
+            .border_1()
+            .border_color(rgb(tokens::LINE_FAINT))
+            .px_3()
+            .py_2()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(div().flex_none().text_color(rgb(tokens::LINK)).child("↗"))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .text_color(rgb(tokens::LINK))
+                            .text_size(px(tokens::TEXT_SMALL))
+                            .child(reference.to_string()),
+                    )
+                    .child(
+                        div()
+                            .text_color(rgb(tokens::TEXT_2))
+                            .text_size(px(tokens::TEXT_SMALL))
+                            .child(title.to_string()),
+                    ),
+            )
+            .when_some(additions, |x, added| {
+                x.child(
+                    div()
+                        .text_size(px(tokens::TEXT_SMALL))
+                        .text_color(rgb(tokens::DIFF_ADD_TEXT))
+                        .child(format!("+{added}")),
+                )
+            })
+            .when_some(deletions, |x, deleted| {
+                x.child(
+                    div()
+                        .text_size(px(tokens::TEXT_SMALL))
+                        .text_color(rgb(tokens::DIFF_DEL_TEXT))
+                        .child(format!("-{deleted}")),
+                )
+            }),
+    )
+}
+
+fn approval_detail_panel(approval: &flotilla_protocol::Approval) -> Option<Div> {
+    let detail = approval.detail.as_ref()?;
+    if let Some(text) = detail.as_str() {
+        return Some(
+            div()
+                .rounded(px(8.0))
+                .bg(rgb(tokens::BG_INPUT))
+                .px_3()
+                .py_2()
+                .child(muted(text.to_string())),
+        );
+    }
+    let object = detail.as_object()?;
+    let command = object
+        .get("command")
+        .or_else(|| object.get("summary"))
+        .or_else(|| object.get("description"))
+        .and_then(|value| value.as_str());
+    let location = object
+        .get("workspace")
+        .or_else(|| object.get("path"))
+        .or_else(|| object.get("cwd"))
+        .and_then(|value| value.as_str());
+    if command.is_none() && location.is_none() {
+        return None;
+    }
+    Some(
+        div()
+            .rounded(px(8.0))
+            .bg(rgb(tokens::BG_INPUT))
+            .px_3()
+            .py_2()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .when_some(command, |x, value| {
+                        x.child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .text_color(rgb(tokens::TEXT_1))
+                                .child(value.to_string()),
+                        )
+                    })
+                    .when_some(location, |x, value| {
+                        x.child(
+                            div()
+                                .flex_none()
+                                .font_family(tokens::MONO_FONT)
+                                .text_size(px(tokens::TEXT_SMALL))
+                                .text_color(rgb(tokens::TEXT_3))
+                                .child(format!("bash · {value}")),
+                        )
+                    }),
+            ),
+    )
 }
 
 pub fn transcript_screen(
@@ -659,20 +1198,98 @@ pub fn transcript_screen(
     selected_thread_id: Option<&str>,
     transcript_loading: bool,
     transcript_failed: bool,
+    scroll_handle: &ScrollHandle,
     cx: &mut Context<ShellView>,
-) -> Div {
-    let mut body = div().flex().flex_col().flex_1().gap_3().px_6().py_5();
+) -> Stateful<Div> {
+    let mut body = div()
+        .id("transcript-scroll")
+        .track_scroll(scroll_handle)
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .gap_2()
+        .px_6()
+        .py_4();
     let events = selected_thread_id.and_then(|id| state.events.get(id));
     if let Some(events) = events {
-        let tools = events
-            .iter()
-            .filter(|event| event.kind.contains("tool"))
-            .count();
-        body = body.child(faint(format!(
-            "▸ {} events · {} tool calls",
-            events.len(),
-            tools
-        )));
+        for event in events.iter().rev().take(20).rev() {
+            let body_text = event
+                .data
+                .get("text")
+                .or_else(|| event.data.get("delta"))
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string();
+            let artifact = artifact_card(event);
+            let is_user = event.kind.contains("user") || event.kind.contains("input");
+            let is_tool = event.kind.contains("tool")
+                || event.kind.contains("verification")
+                || event.kind.contains("work");
+            let is_status = event.kind == "status"
+                || event.kind.contains("run.")
+                || body_text.starts_with("Worked for");
+            if let Some(artifact) = artifact {
+                body = body.child(artifact);
+                continue;
+            }
+            if is_status && !body_text.is_empty() {
+                body = body.child(work_divider(body_text));
+                continue;
+            }
+            if is_user {
+                body = body.child(
+                    div().flex().justify_end().child(
+                        div()
+                            .max_w(px(620.0))
+                            .rounded(px(14.0))
+                            .bg(rgb(tokens::BG_SURFACE_2))
+                            .border_1()
+                            .border_color(rgb(tokens::LINE_FAINT))
+                            .px_3()
+                            .py_2()
+                            .child(
+                                div()
+                                    .text_color(rgb(tokens::TEXT_HI))
+                                    .text_size(px(tokens::TEXT_SMALL))
+                                    .line_height(px(19.0))
+                                    .child(body_text),
+                            ),
+                    ),
+                );
+                continue;
+            }
+            if is_tool {
+                let summary = event_value(event, &["summary", "output", "command", "name"])
+                    .unwrap_or(body_text.as_str());
+                let status = event_value(event, &["status"]).unwrap_or("done");
+                body = body.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .py(px(2.0))
+                        .child(status_dot(
+                            if status.contains("pass") || status.contains("done") {
+                                tokens::STATUS_RUNNING
+                            } else {
+                                tokens::NEEDS
+                            },
+                        ))
+                        .child(
+                            div()
+                                .text_size(px(tokens::TEXT_SMALL))
+                                .text_color(rgb(tokens::TEXT_2))
+                                .child(summary.to_string()),
+                        ),
+                );
+                continue;
+            }
+            if !body_text.is_empty() {
+                body = body.child(markdown_body(&body_text));
+            }
+        }
         if let Some(thread_id) = selected_thread_id {
             let mut approvals: Vec<_> = state
                 .approvals
@@ -684,85 +1301,57 @@ pub fn transcript_screen(
                 let mut card_body = card()
                     .flex()
                     .flex_col()
-                    .gap_2()
-                    .border_color(rgb(if approval.state == "open" {
-                        tokens::NEEDS
-                    } else {
-                        tokens::LINE
-                    }))
+                    .gap_3()
+                    .max_w(px(680.0))
+                    .bg(rgb(tokens::BG_SURFACE_2))
+                    .border_color(rgb(tokens::LINE_FAINT))
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .justify_between()
-                            .child(text(approval.question.clone(), tokens::TEXT_1))
-                            .child(faint(format!("{} · {}", approval.kind, approval.state))),
+                            .gap_2()
+                            .child(status_dot(if approval.state == "open" {
+                                tokens::NEEDS
+                            } else {
+                                tokens::STATUS_RUNNING
+                            }))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(tokens::TEXT_HI))
+                                    .child(approval.question.clone()),
+                            )
+                            .when(approval.state != "open", |x| x.child(faint("answered"))),
                     );
-                for line in approval_detail_lines(approval).into_iter().take(2) {
-                    card_body = card_body.child(muted(line));
+                if let Some(panel) = approval_detail_panel(approval) {
+                    card_body = card_body.child(panel);
                 }
                 if approval.state == "open" {
-                    let mut actions = div().flex().gap_2().flex_wrap();
+                    let mut actions = div().flex().justify_end().gap_2().flex_wrap();
                     for (position, option) in approval.options.iter().enumerate() {
                         let approval_id = approval.id.clone();
                         let option_id = option.id.clone();
-                        actions = actions.child(
-                            action_button(
-                                format!("transcript-approval-{}-{position}", approval.id),
-                                option.label.clone(),
-                            )
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                        let control = if position == 0 {
+                            primary_button(option.label.clone())
+                                .id(format!("transcript-approval-{}-{position}", approval.id))
+                        } else {
+                            button(option.label.clone())
+                                .id(format!("transcript-approval-{}-{position}", approval.id))
+                        };
+                        actions =
+                            actions.child(control.on_click(cx.listener(move |this, _, _, cx| {
                                 this.answer_approval_direct(
                                     approval_id.clone(),
                                     option_id.clone(),
                                     cx,
                                 );
-                            })),
-                        );
+                            })));
                     }
                     card_body = card_body.child(actions);
-                } else {
-                    card_body = card_body.child(faint("answered; open the thread history for audit"));
                 }
                 body = body.child(card_body);
             }
-        }
-        for event in events.iter().rev().take(20).rev() {
-            let body_text = event
-                .data
-                .get("text")
-                .or_else(|| event.data.get("delta"))
-                .and_then(|x| x.as_str())
-                .unwrap_or("")
-                .to_string();
-            let artifact_line = if event.kind.contains("tool") || event.kind.contains("verification") || event.kind.contains("work") {
-                ["name", "command", "status", "summary", "output", "path"]
-                    .iter()
-                    .filter_map(|key| {
-                        if key.contains("key") {
-                            return None;
-                        }
-                        event
-                            .data
-                            .get(*key)
-                            .and_then(|value| value.as_str())
-                            .map(|value| format!("{}: {}", key, value.chars().take(140).collect::<String>()))
-                    })
-                    .next()
-            } else {
-                None
-            };
-            body = body.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(faint(format!("{} · {}", event.kind, event.seq)))
-                    .when(!body_text.is_empty(), |x| {
-                        x.child(text(body_text, tokens::TEXT_1).line_height(px(22.0)))
-                    })
-                    .when_some(artifact_line, |x, line| x.child(muted(line))),
-            );
         }
     } else if selected_thread_id.is_some() {
         let message = if transcript_loading {
@@ -784,13 +1373,9 @@ pub fn transcript_screen(
         }
     }
     if state.threads.is_empty() && state.events.is_empty() {
-        body = body.child(
-            card()
-                .flex()
-                .justify_center()
-                .py_10()
-                .child(muted("No transcript events yet — send the first instruction below")),
-        );
+        body = body.child(card().flex().justify_center().py_10().child(muted(
+            "No transcript events yet — send the first instruction below",
+        )));
     }
     body
 }
@@ -840,42 +1425,84 @@ pub fn computer_screen(state: &AppState, taken_over: bool, cx: &mut Context<Shel
 
 pub fn diffs_screen(state: &AppState, thread_id: Option<&str>, error: Option<&str>) -> Div {
     let diff = thread_id.and_then(|id| state.diffs.get(id));
-    page().child(title("Diffs")).child(if let Some(diff) = diff {
-        let mut body = card()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(muted(format!("{} ← {}", diff.base, diff.branch)));
-        let total = diff.patch.lines().count();
-        for line in diff.patch.lines().take(80) {
-            let color = if line.starts_with('+') && !line.starts_with("+++") {
-                tokens::TEXT_1
-            } else if line.starts_with('-') && !line.starts_with("---") {
-                tokens::TEXT_3
-            } else {
-                tokens::TEXT_2
-            };
-            body = body.child(text(line.to_string(), color));
-        }
-        if total > 80 {
-            body = body.child(faint(format!("… {} more diff lines not shown", total - 80)));
-        }
-        body
-    } else {
-        card()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_2()
-            .py_10()
-            .child(text(
-                if error.is_some() { "Diff could not be loaded" } else { "No diff is attached to this thread yet" },
-                tokens::TEXT_1,
-            ))
-            .child(muted(error.unwrap_or(
-                "select a thread with a branch; no preview rows are invented here",
-            )))
-    })
+    page()
+        .child(title("Diffs"))
+        .child(if let Some(diff) = diff {
+            let mut body = card().flex().flex_col().gap(px(2.0)).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .pb_2()
+                    .child(
+                        div()
+                            .font_family(tokens::MONO_FONT)
+                            .text_size(px(tokens::TEXT_SMALL))
+                            .text_color(rgb(tokens::TEXT_1))
+                            .child(diff.branch.clone()),
+                    )
+                    .child(faint(format!("against {}", diff.base))),
+            );
+            let total = diff.patch.lines().count();
+            let mut shown = 0usize;
+            for line in diff.patch.lines() {
+                if line.starts_with("diff --git")
+                    || line.starts_with("index ")
+                    || line.starts_with("---")
+                    || line.starts_with("+++")
+                {
+                    continue;
+                }
+                if shown >= 80 {
+                    break;
+                }
+                shown += 1;
+                let (color, tinted) = if line.starts_with('+') {
+                    (tokens::DIFF_ADD_TEXT, Some(tokens::DIFF_ADD))
+                } else if line.starts_with('-') {
+                    (tokens::DIFF_DEL_TEXT, Some(tokens::DIFF_DEL))
+                } else if line.starts_with("@@") {
+                    (tokens::STATUS_INFO, None)
+                } else {
+                    (tokens::TEXT_2, None)
+                };
+                let mut row = div()
+                    .font_family(tokens::MONO_FONT)
+                    .text_size(px(tokens::TEXT_SMALL))
+                    .line_height(px(17.0))
+                    .px_2()
+                    .rounded(px(4.0))
+                    .whitespace_nowrap()
+                    .text_color(rgb(color))
+                    .child(line.to_string());
+                if let Some(bg) = tinted {
+                    row = row.bg(rgb(bg));
+                }
+                body = body.child(row);
+            }
+            if total > shown {
+                body = body.child(faint(format!("… {} more diff lines", total - shown)));
+            }
+            body
+        } else {
+            card()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap_2()
+                .py_10()
+                .child(text(
+                    if error.is_some() {
+                        "Diff could not be loaded"
+                    } else {
+                        "No diff is attached to this thread yet"
+                    },
+                    tokens::TEXT_1,
+                ))
+                .child(muted(error.unwrap_or(
+                    "select a thread with a branch; no preview rows are invented here",
+                )))
+        })
 }
 
 fn hero(value: &'static str) -> Div {
@@ -1160,8 +1787,14 @@ pub fn files_screen(state: &AppState, thread_id: Option<&str>, error: Option<&st
                     .justify_between()
                     .gap_3()
                     .h(px(tokens::ROW_HEIGHT))
-                    .child(text(file.path.clone(), tokens::TEXT_1))
-                    .child(muted(format!("{} B", file.size))),
+                    .child(
+                        div()
+                            .font_family(tokens::MONO_FONT)
+                            .text_size(px(tokens::TEXT_SMALL))
+                            .text_color(rgb(tokens::TEXT_1))
+                            .child(file.path.clone()),
+                    )
+                    .child(muted(human_file_size(file.size))),
             );
         }
         if total > 100 {
@@ -1186,54 +1819,81 @@ pub fn files_screen(state: &AppState, thread_id: Option<&str>, error: Option<&st
 }
 
 pub fn prs_screen(state: &AppState, error: Option<&str>) -> Div {
-    page().child(title("Pull requests")).child(if !state.pull_requests.is_empty() {
-        let mut body = card().flex().flex_col().gap_1();
-        let total = state.pull_requests.len();
-        for pull in state.pull_requests.iter().take(100) {
-            let status = format!(
-                "{}{}{}",
-                pull.state,
-                if pull.draft { " · draft" } else { "" },
-                pull.checks_state
-                    .as_ref()
-                    .map(|checks| format!(" · {checks}"))
-                    .unwrap_or_default()
-            );
-            let mut row = div()
+    page()
+        .child(title("Pull requests"))
+        .child(if !state.pull_requests.is_empty() {
+            let mut body = card().flex().flex_col().gap_1();
+            let total = state.pull_requests.len();
+            for pull in state.pull_requests.iter().take(100) {
+                let status = format!(
+                    "{}{}{}",
+                    pull.state,
+                    if pull.draft { " · draft" } else { "" },
+                    pull.checks_state
+                        .as_ref()
+                        .map(|checks| format!(" · {checks}"))
+                        .unwrap_or_default()
+                );
+                let status_tone = if pull
+                    .checks_state
+                    .as_deref()
+                    .is_some_and(|checks| checks.contains("fail"))
+                {
+                    tokens::DIFF_DEL_TEXT
+                } else if pull.draft || pull.blocked_reason.is_some() {
+                    tokens::NEEDS
+                } else {
+                    tokens::STATUS_RUNNING
+                };
+                let mut row = div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .min_h(px(tokens::ROW_HEIGHT))
+                    .child(text(
+                        format!("{}#{} {}", pull.repo, pull.number, pull.title),
+                        tokens::TEXT_1,
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(status_dot(status_tone))
+                            .child(muted(status)),
+                    );
+                if let Some(blocked) = &pull.blocked_reason {
+                    row = row.child(faint(format!("blocked: {blocked}")));
+                }
+                body = body.child(row);
+            }
+            if total > 100 {
+                body = body.child(faint(format!(
+                    "… {} more pull requests not shown",
+                    total - 100
+                )));
+            }
+            body
+        } else {
+            card()
                 .flex()
+                .flex_col()
                 .items_center()
-                .justify_between()
-                .gap_3()
-                .min_h(px(tokens::ROW_HEIGHT))
+                .gap_2()
+                .py_10()
                 .child(text(
-                    format!("{}#{} {}", pull.repo, pull.number, pull.title),
+                    if error.is_some() {
+                        "Pull requests could not be loaded"
+                    } else {
+                        "No pull request is attached yet"
+                    },
                     tokens::TEXT_1,
                 ))
-                .child(muted(status));
-            if let Some(blocked) = &pull.blocked_reason {
-                row = row.child(faint(format!("blocked: {blocked}")));
-            }
-            body = body.child(row);
-        }
-        if total > 100 {
-            body = body.child(faint(format!("… {} more pull requests not shown", total - 100)));
-        }
-        body
-    } else {
-        card()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_2()
-            .py_10()
-            .child(text(
-                if error.is_some() { "Pull requests could not be loaded" } else { "No pull request is attached yet" },
-                tokens::TEXT_1,
-            ))
-            .child(muted(error.unwrap_or(
-                "owned rows appear here when the API exposes them; no sample rows are invented",
-            )))
-    })
+                .child(muted(error.unwrap_or(
+                    "owned rows appear here when the API exposes them; no sample rows are invented",
+                )))
+        })
 }
 
 pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<ShellView>) -> Div {
@@ -1243,23 +1903,60 @@ pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<Sh
         .and_then(|id| state.approvals.get(id))
         .or_else(|| state.approvals.values().find(|x| x.state == "open"));
     if let Some(approval) = approval {
-        let thread = state.threads.get(&approval.thread_id);
-        let thread_title = thread
-            .map(|thread| thread.title.clone())
-            .unwrap_or_else(|| approval.thread_id.clone());
-        let requester = approval_requester(approval)
-            .or_else(|| {
-                approval
-                    .captain_id
-                    .as_ref()
-                    .and_then(|id| state.captains.get(id))
-                    .map(|captain| captain.title.clone())
-            })
-            .unwrap_or_else(|| "agent".into());
         let is_open = approval.state == "open";
-        let mut options = div().flex().gap_2().flex_wrap();
+        let mut detail_body = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .text_size(px(tokens::TEXT_SMALL))
+                    .text_color(rgb(tokens::TEXT_3))
+                    .child("Permission request"),
+            )
+            .child(
+                div()
+                    .text_size(px(tokens::TEXT_TITLE))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(tokens::TEXT_HI))
+                    .child(approval.question.clone()),
+            );
+        if let Some(panel) = approval_detail_panel(approval) {
+            detail_body = detail_body.child(panel);
+        } else {
+            let lines = approval_detail_lines(approval);
+            if !lines.is_empty() {
+                let mut panel = div()
+                    .rounded(px(8.0))
+                    .bg(rgb(tokens::BG_INPUT))
+                    .px_3()
+                    .py_2()
+                    .flex()
+                    .flex_col()
+                    .gap_1();
+                for line in lines.iter().take(3) {
+                    panel = panel.child(
+                        div()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .text_size(px(tokens::TEXT_SMALL))
+                            .text_color(rgb(tokens::TEXT_2))
+                            .child(line.clone()),
+                    );
+                }
+                detail_body = detail_body.child(panel);
+            }
+        }
+
+        let mut right_actions = div()
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap_2()
+            .flex_wrap();
         if is_open {
             let allowed = approval_actions(approval);
+            let mut entries = Vec::new();
             for (position, option) in approval.options.iter().enumerate() {
                 let lower = option.label.to_ascii_lowercase();
                 if lower.contains("always")
@@ -1267,61 +1964,99 @@ pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<Sh
                 {
                     continue;
                 }
+                entries.push((position, option.clone()));
+            }
+            let primary_index = entries
+                .iter()
+                .position(|(_, option)| {
+                    let lower = option.label.to_ascii_lowercase();
+                    (lower.contains("allow") && !lower.contains("always"))
+                        || lower.contains("approve")
+                        || lower == "yes"
+                })
+                .unwrap_or(0);
+            for (entry_index, (position, option)) in entries.iter().enumerate() {
+                if entry_index == primary_index {
+                    continue;
+                }
                 let approval_id = approval.id.clone();
                 let option_id = option.id.clone();
-                options = options.child(
-                    action_button(
-                        format!("approval-option-{position}"),
-                        format!("{}  {}", position + 1, option.label),
-                    )
-                    .role(gpui::accesskit::Role::Button)
-                    .aria_label(option.label.clone())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
-                    })),
+                right_actions = right_actions.child(
+                    button(option.label.clone())
+                        .id(format!("approval-option-{position}"))
+                        .role(gpui::accesskit::Role::Button)
+                        .aria_label(option.label.clone())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
+                        })),
+                );
+            }
+            if let Some((position, option)) = entries.get(primary_index) {
+                let approval_id = approval.id.clone();
+                let option_id = option.id.clone();
+                right_actions = right_actions.child(
+                    primary_button(option.label.clone())
+                        .id(format!("approval-option-{position}"))
+                        .role(gpui::accesskit::Role::Button)
+                        .aria_label(option.label.clone())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.answer_approval_direct(approval_id.clone(), option_id.clone(), cx);
+                        })),
                 );
             }
         } else {
-            options = options.child(muted(format!(
-                "This request is {}; actions are unavailable because the server no longer considers it open.",
-                approval.state
-            )));
+            right_actions = right_actions.child(faint("answered"));
         }
-        let mut detail = card()
+
+        let later = if is_open {
+            button("Later")
+                .id("approval-later")
+                .role(gpui::accesskit::Role::Button)
+                .aria_label("Decide later")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.model.route = Route::Inbox;
+                    cx.notify();
+                }))
+        } else {
+            button("Back")
+                .id("approval-back")
+                .role(gpui::accesskit::Role::Button)
+                .aria_label("Back to needs you")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.model.route = Route::Inbox;
+                    cx.notify();
+                }))
+        };
+
+        div()
+            .size_full()
             .flex()
-            .flex_col()
-            .gap_3()
-            .child(needs_bar(approval.question.clone()))
-            .child(faint(format!(
-                "{} · kind {} · thread {}",
-                approval.state, approval.kind, thread_title
-            )))
-            .child(muted(format!(
-                "requested by {} · scope {}",
-                requester,
-                if approval.blocking.unwrap_or(false) {
-                    "blocking this thread"
-                } else {
-                    "bounded to this request"
-                }
-            )));
-        for line in approval_detail_lines(approval) {
-            detail = detail.child(muted(line));
-        }
-        let thread_id = approval.thread_id.clone();
-        detail = detail
-            .child(options)
+            .items_center()
+            .justify_center()
+            .p_6()
             .child(
-                action_button("approval-open-thread", "Open owning thread").on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.model.selected_thread_id = Some(thread_id.clone());
-                        this.model.route = Route::Thread;
-                        cx.notify();
-                    }),
-                ),
+                div()
+                    .w_full()
+                    .max_w(px(760.0))
+                    .rounded(px(14.0))
+                    .bg(rgb(tokens::BG_SURFACE_2))
+                    .border_1()
+                    .border_color(rgb(tokens::LINE_FAINT))
+                    .p_5()
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .child(detail_body)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_3()
+                            .child(later)
+                            .child(right_actions),
+                    ),
             )
-            .child(faint("Keyboard: press an open option number. Sensitive sign-in actions are never offered as saved rules."));
-        page().child(title("Needs you")).child(detail)
     } else {
         page().child(title("Needs you")).child(
             card()
@@ -1511,6 +2246,12 @@ pub struct ShellView {
     composer_target_captain: bool,
     composer_images: usize,
     composer_error: Option<String>,
+    model_picker_open: bool,
+    model_picker_query: String,
+    model_picker_adapter: Option<String>,
+    model_picker_focus: FocusHandle,
+    transcript_scroll: ScrollHandle,
+    transcript_scroll_thread: Option<String>,
     palette_focus: FocusHandle,
     palette_input: String,
     palette_return_route: Option<Route>,
@@ -1566,9 +2307,17 @@ impl ShellView {
             composer_model: 0,
             composer_project: 0,
             composer_machine: 0,
-            composer_target_captain: std::env::var("FLOTILLA_COMPOSER_TARGET").ok().as_deref() == Some("captain"),
+            composer_target_captain: std::env::var("FLOTILLA_COMPOSER_TARGET").ok().as_deref()
+                == Some("captain"),
             composer_images: 0,
             composer_error: None,
+            model_picker_open: std::env::var("FLOTILLA_MODEL_PICKER").ok().as_deref()
+                == Some("open"),
+            model_picker_query: String::new(),
+            model_picker_adapter: None,
+            model_picker_focus: cx.focus_handle(),
+            transcript_scroll: ScrollHandle::new(),
+            transcript_scroll_thread: None,
             palette_focus: cx.focus_handle(),
             palette_input: String::new(),
             palette_return_route: None,
@@ -1688,7 +2437,9 @@ impl ShellView {
         let Some(thread_id) = self.model.selected_thread_id.clone() else {
             return;
         };
-        if self.state.workspace_files.contains_key(&thread_id) || self.files_loading.contains(&thread_id) {
+        if self.state.workspace_files.contains_key(&thread_id)
+            || self.files_loading.contains(&thread_id)
+        {
             return;
         }
         let Some(mut client) = self.client.clone() else {
@@ -2116,6 +2867,244 @@ impl ShellView {
             .nth((self.composer_project - 1) % self.state.projects.len())
     }
 
+    fn model_picker_panel(&self, cx: &mut Context<Self>) -> Div {
+        let query = self.model_picker_query.to_lowercase();
+        let model_count = self.state.model_options.len();
+        let selected_index = if model_count == 0 {
+            0
+        } else {
+            self.composer_model % model_count
+        };
+        let mut adapters = Vec::new();
+        for item in &self.state.model_options {
+            if !adapters.contains(&item.adapter) {
+                adapters.push(item.adapter.clone());
+            }
+        }
+        let visible: Vec<(usize, &flotilla_protocol::ModelPickerItem)> = self
+            .state
+            .model_options
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| {
+                self.model_picker_adapter
+                    .as_ref()
+                    .is_none_or(|adapter| adapter == &item.adapter)
+            })
+            .filter(|(_, item)| {
+                query.is_empty()
+                    || item.display_name.to_lowercase().contains(&query)
+                    || item.model.to_lowercase().contains(&query)
+                    || item.adapter.to_lowercase().contains(&query)
+            })
+            .collect();
+
+        let mut rail = div().flex_none().w(px(34.0)).flex().flex_col().gap_1();
+        for adapter in adapters {
+            let letter = model_vendor_glyph(&adapter);
+            let active = self.model_picker_adapter.as_ref() == Some(&adapter);
+            let adapter_click = adapter.clone();
+            rail = rail.child(
+                div()
+                    .id(format!("model-rail-{adapter}"))
+                    .cursor_pointer()
+                    .w(px(28.0))
+                    .h(px(28.0))
+                    .rounded(px(8.0))
+                    .bg(rgb(if active {
+                        captain_swatches(&adapter)
+                    } else {
+                        tokens::BG_INPUT
+                    }))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(10.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(if active {
+                        tokens::TEXT_HI
+                    } else {
+                        tokens::TEXT_2
+                    }))
+                    .child(letter)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.model_picker_adapter.as_ref() == Some(&adapter_click) {
+                            this.model_picker_adapter = None;
+                        } else {
+                            this.model_picker_adapter = Some(adapter_click.clone());
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+
+        let search = div()
+            .id("model-picker-search")
+            .role(gpui::accesskit::Role::TextInput)
+            .aria_label("Search models")
+            .track_focus(&self.model_picker_focus)
+            .h(px(34.0))
+            .px_3()
+            .rounded(px(8.0))
+            .bg(rgb(tokens::BG_INPUT))
+            .flex()
+            .items_center()
+            .text_color(rgb(if self.model_picker_query.is_empty() {
+                tokens::TEXT_3
+            } else {
+                tokens::TEXT_1
+            }))
+            .child(if self.model_picker_query.is_empty() {
+                SharedString::from("Search models")
+            } else {
+                SharedString::from(self.model_picker_query.clone())
+            })
+            .on_click(cx.listener(|this, _, window, cx| {
+                let focus = this.model_picker_focus.clone();
+                window.focus(&focus, cx);
+                cx.notify();
+            }))
+            .on_key_down(
+                cx.listener(|this, event: &gpui::KeyDownEvent, _window, cx| {
+                    let key = event.keystroke.key.as_str();
+                    if key == "escape" {
+                        this.model_picker_open = false;
+                    } else if key == "backspace" {
+                        this.model_picker_query.pop();
+                    } else if key == "enter" {
+                        let query = this.model_picker_query.to_lowercase();
+                        let first = this
+                            .state
+                            .model_options
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, item)| {
+                                this.model_picker_adapter
+                                    .as_ref()
+                                    .is_none_or(|adapter| adapter == &item.adapter)
+                            })
+                            .filter(|(_, item)| {
+                                query.is_empty()
+                                    || item.display_name.to_lowercase().contains(&query)
+                                    || item.model.to_lowercase().contains(&query)
+                                    || item.adapter.to_lowercase().contains(&query)
+                            })
+                            .map(|(index, _)| index)
+                            .next();
+                        if let Some(index) = first {
+                            this.composer_model = index;
+                            this.model_picker_open = false;
+                        }
+                    } else if let Some(text) = event.keystroke.key_char.as_ref() {
+                        this.model_picker_query.push_str(text);
+                    }
+                    cx.notify();
+                }),
+            );
+
+        let mut rows = div().flex().flex_col().gap(px(2.0));
+        if visible.is_empty() {
+            rows = rows.child(
+                div()
+                    .px_3()
+                    .py_4()
+                    .text_size(px(tokens::TEXT_SMALL))
+                    .text_color(rgb(tokens::TEXT_3))
+                    .child(if self.state.model_options.is_empty() {
+                        "Connect an agent to choose models"
+                    } else {
+                        "No models match"
+                    }),
+            );
+        }
+        for (index, item) in visible.into_iter().take(8) {
+            let selected = index == selected_index;
+            let letter = model_vendor_glyph(&item.adapter);
+            let effort = item
+                .efforts
+                .iter()
+                .find(|effort| effort.as_str() == "medium")
+                .or_else(|| item.efforts.first())
+                .cloned()
+                .unwrap_or_else(|| "default".into());
+            rows = rows.child(
+                div()
+                    .id(format!("model-option-{index}"))
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .h(px(34.0))
+                    .px_2()
+                    .rounded(px(8.0))
+                    .bg(rgb(if selected {
+                        tokens::BG_ACTIVE
+                    } else {
+                        tokens::BG_SURFACE_2
+                    }))
+                    .hover(|s| s.bg(rgb(tokens::BG_HOVER)))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(18.0))
+                            .h(px(18.0))
+                            .rounded_full()
+                            .bg(rgb(captain_swatches(&item.adapter)))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_size(px(9.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(tokens::TEXT_HI))
+                            .child(letter),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .text_color(rgb(tokens::TEXT_1))
+                            .child(item.display_name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(tokens::TEXT_SMALL))
+                            .text_color(rgb(tokens::TEXT_3))
+                            .child(effort),
+                    )
+                    .when(selected, |x| {
+                        x.child(div().flex_none().text_color(rgb(tokens::TEXT_1)).child("✓"))
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.composer_model = index;
+                        this.model_picker_open = false;
+                        cx.notify();
+                    })),
+            );
+        }
+
+        div()
+            .rounded(px(12.0))
+            .bg(rgb(tokens::BG_SURFACE_2))
+            .border_1()
+            .border_color(rgb(tokens::LINE_FAINT))
+            .p_2()
+            .flex()
+            .gap_2()
+            .child(rail)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(search)
+                    .child(rows),
+            )
+    }
+
     fn interactive_composer(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let draft = parse_composer(&self.composer_input);
         let effort = ["low", "medium", "high"][self.composer_effort];
@@ -2127,14 +3116,22 @@ impl ShellView {
         let model_label = model_choice
             .map(|x| x.display_name.as_str())
             .unwrap_or(draft.model.as_str());
+        let model_glyph = model_choice
+            .map(|x| model_vendor_glyph(&x.adapter))
+            .unwrap_or_else(|| "M".into());
+        let effort_label = format!(
+            "{}{} ▾",
+            effort.chars().next().unwrap_or('m').to_ascii_uppercase(),
+            &effort[1..]
+        );
         let input = div()
             .id("composer-input")
             .role(gpui::accesskit::Role::TextInput)
             .aria_label("Composer message")
             .track_focus(&self.composer_focus)
-            .px_2()
+            .px_1()
             .py_2()
-            .min_h(px(44.0))
+            .min_h(px(54.0))
             .rounded(px(tokens::RADIUS_CONTROL))
             .on_click(cx.listener(|this, _, window, cx| {
                 let focus = this.composer_focus.clone();
@@ -2188,50 +3185,58 @@ impl ShellView {
                 tokens::TEXT_1
             }))
             .child(if self.composer_input.is_empty() {
-                SharedString::from(if self.composer_target_captain && self.model.route == Route::NewThread {
-                    "Describe this captain's purpose…"
-                } else {
-                    "Message or describe the outcome…"
-                })
+                SharedString::from(
+                    if self.composer_target_captain && self.model.route == Route::NewThread {
+                        "Describe this captain's purpose…"
+                    } else {
+                        "Message or describe the outcome…"
+                    },
+                )
             } else {
                 SharedString::from(self.composer_input.clone())
             });
         let strip = div()
             .flex()
-            .when(compact, |x| x.flex_col().items_start().gap_1())
+            .when(compact, |x| x.flex_col().items_start().gap_2())
             .when(!compact, |x| x.items_center().justify_between())
-            .px_2()
             .text_size(px(tokens::TEXT_SMALL))
-            .child(faint(format!(
-                "@{} files{}",
-                draft.files.len(),
-                if self.composer_images > 0 {
-                    format!(" · {} image", self.composer_images)
-                } else {
-                    String::new()
-                }
-            )))
             .child(
                 div()
                     .flex()
                     .flex_wrap()
+                    .items_center()
                     .gap_2()
                     .child(
                         div()
+                            .flex_none()
+                            .w(px(24.0))
+                            .h(px(24.0))
+                            .rounded_full()
+                            .bg(rgb(tokens::BG_SURFACE_1))
+                            .border_1()
+                            .border_color(rgb(tokens::LINE_FAINT))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_color(rgb(tokens::TEXT_2))
+                            .child("+"),
+                    )
+                    .child(
+                        div()
                             .id("composer-plan")
+                            .role(gpui::accesskit::Role::Button)
+                            .aria_label("Toggle plan mode")
+                            .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.composer_plan = !this.composer_plan;
                                 cx.notify();
                             }))
-                            .child(muted(
-                                if self.composer_plan
+                            .child(composer_pill(
+                                "Plan",
+                                None,
+                                self.composer_plan
                                     || draft.plan
-                                    || draft.command.as_deref() == Some("plan")
-                                {
-                                    "Plan on"
-                                } else {
-                                    "Plan off"
-                                },
+                                    || draft.command.as_deref() == Some("plan"),
                             )),
                     )
                     .when(self.model.route == Route::NewThread, |x| {
@@ -2240,38 +3245,33 @@ impl ShellView {
                                 .id("composer-target")
                                 .role(gpui::accesskit::Role::Button)
                                 .aria_label("Choose thread or captain")
+                                .cursor_pointer()
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.composer_target_captain = !this.composer_target_captain;
                                     cx.notify();
                                 }))
-                                .child(muted(if self.composer_target_captain {
-                                    "captain ▾"
-                                } else {
-                                    "thread ▾"
-                                })),
+                                .child(composer_pill(
+                                    if self.composer_target_captain {
+                                        "captain ▾"
+                                    } else {
+                                        "thread ▾"
+                                    },
+                                    None,
+                                    self.composer_target_captain,
+                                )),
                         )
                     })
                     .when(self.model.route == Route::NewThread, |x| {
                         let project_label = self
                             .selected_project()
-                            .map(|project| {
-                                let repo = project
-                                    .repo
-                                    .as_ref()
-                                    .map(|repo| repo.full_name.as_str())
-                                    .unwrap_or("repoless");
-                                if compact {
-                                    project.name.clone() + " ▾"
-                                } else {
-                                    format!("{} · {repo} ▾", project.name)
-                                }
-                            })
+                            .map(|project| format!("{} ▾", project.name))
                             .unwrap_or_else(|| "no project ▾".into());
                         x.child(
                             div()
                                 .id("composer-project")
                                 .role(gpui::accesskit::Role::Button)
                                 .aria_label("Choose project")
+                                .cursor_pointer()
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     if !this.state.projects.is_empty() {
                                         this.composer_project = (this.composer_project + 1)
@@ -2279,7 +3279,7 @@ impl ShellView {
                                     }
                                     cx.notify();
                                 }))
-                                .child(muted(project_label)),
+                                .child(composer_pill(project_label, None, false)),
                         )
                     })
                     .child(
@@ -2287,61 +3287,105 @@ impl ShellView {
                             .id("composer-environment")
                             .role(gpui::accesskit::Role::Button)
                             .aria_label("Choose run environment")
+                            .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 if !this.state.machine_options.is_empty() {
-                                    this.composer_machine =
-                                        (this.composer_machine + 1) % this.state.machine_options.len();
+                                    this.composer_machine = (this.composer_machine + 1)
+                                        % this.state.machine_options.len();
                                 }
                                 cx.notify();
                             }))
-                            .child(muted(format!(
-                                "{} ▾",
-                                self.selected_machine()
-                                    .map(|machine| machine.label.as_str())
-                                    .unwrap_or("server default")
-                            ))),
+                            .child(composer_pill(
+                                format!(
+                                    "{} ▾",
+                                    self.selected_machine()
+                                        .map(|machine| machine.label.as_str())
+                                        .unwrap_or("server default")
+                                ),
+                                None,
+                                false,
+                            )),
                     )
-                    .when(
-                        self.model.route == Route::NewThread
-                            || (self.model.route == Route::Thread && self.state.threads.is_empty()),
-                        |x| {
-                            x.child(
-                                div()
-                                    .id("composer-model")
-                                    .role(gpui::accesskit::Role::Button)
-                                    .aria_label("Choose model")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        if !this.state.model_options.is_empty() {
-                                            this.composer_model = (this.composer_model + 1)
-                                                % this.state.model_options.len();
-                                        }
-                                        cx.notify();
-                                    }))
-                                    .child(muted(format!("{model_label} ▾"))),
-                            )
-                        },
-                    )
+                    .when(!self.state.model_options.is_empty(), |x| {
+                        x.child(
+                            div()
+                                .id("composer-model")
+                                .role(gpui::accesskit::Role::Button)
+                                .aria_label("Choose model")
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.model_picker_open = !this.model_picker_open;
+                                    if this.model_picker_open {
+                                        let focus = this.model_picker_focus.clone();
+                                        window.focus(&focus, cx);
+                                    }
+                                    cx.notify();
+                                }))
+                                .child(composer_pill(
+                                    format!("{model_label} ▾"),
+                                    Some(model_glyph),
+                                    self.model_picker_open,
+                                )),
+                        )
+                    })
                     .child(
                         div()
                             .id("composer-effort")
+                            .role(gpui::accesskit::Role::Button)
+                            .aria_label("Choose effort")
+                            .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.composer_effort = (this.composer_effort + 1) % 3;
                                 cx.notify();
                             }))
-                            .child(muted(format!("{effort} ▾ ↑"))),
+                            .child(composer_pill(effort_label, None, false)),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .when(self.composer_images > 0, |x| {
+                        x.child(faint(format!("{} image", self.composer_images)))
+                    })
+                    .child(
+                        div()
+                            .id("composer-send")
+                            .role(gpui::accesskit::Role::Button)
+                            .aria_label("Send message")
+                            .cursor_pointer()
+                            .w(px(28.0))
+                            .h(px(28.0))
+                            .rounded_full()
+                            .bg(rgb(tokens::ACCENT))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(tokens::PRIMARY_TEXT))
+                            .child("↑")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.submit_composer(cx);
+                            })),
                     ),
             );
         let mut out = div()
             .flex()
             .flex_col()
-            .gap_1()
+            .gap_2()
+            .w_full()
+            .max_w(px(760.0))
             .rounded(px(tokens::RADIUS_COMPOSER))
-            .bg(rgb(tokens::BG_FLOAT))
+            .bg(rgba(0x24232cd9))
             .border_1()
-            .border_color(rgb(tokens::LINE_STRONG))
-            .p_2()
-            .child(input)
-            .child(strip);
+            .border_color(rgba(0xffffff10))
+            .p_3()
+            .child(input);
+        if self.model_picker_open {
+            out = out.child(self.model_picker_panel(cx));
+        }
+        out = out.child(strip);
         if let Some(error) = &self.composer_error {
             out = out.child(muted(format!("Composer error: {error}")));
         }
@@ -2403,9 +3447,8 @@ impl ShellView {
             None
         };
         let device_id = if self.model.route == Route::NewThread {
-            self.selected_machine().and_then(|machine| {
-                (machine.kind == "device").then(|| machine.id.clone())
-            })
+            self.selected_machine()
+                .and_then(|machine| (machine.kind == "device").then(|| machine.id.clone()))
         } else {
             None
         };
@@ -2551,7 +3594,7 @@ impl ShellView {
     }
 
     fn thread_workspace_view(
-        &self,
+        &mut self,
         compact: bool,
         show_overview: bool,
         cx: &mut Context<Self>,
@@ -2563,14 +3606,21 @@ impl ShellView {
         let transcript_failed = workspace_thread_id
             .as_ref()
             .is_some_and(|id| self.events_failed.contains(id));
+        if self.transcript_scroll_thread != workspace_thread_id {
+            self.transcript_scroll = ScrollHandle::new();
+            self.transcript_scroll_thread = workspace_thread_id.clone();
+            self.transcript_scroll.scroll_to_bottom();
+        }
         div()
             .flex()
             .flex_1()
+            .min_h_0()
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .flex_1()
+                    .min_h_0()
                     .when_some(self.workspace_heading(), |x, heading| {
                         let thread = workspace_thread_id
                             .as_ref()
@@ -2584,49 +3634,21 @@ impl ShellView {
                             .and_then(|budget| budget.max_usd)
                             .map(micro_usd_to_usd)
                             .unwrap_or(0.0);
-                        let project = thread
-                            .and_then(|thread| thread.project_id.clone())
-                            .unwrap_or_else(|| "unassigned".into());
-                        let captain = thread
-                            .and_then(|thread| thread.captain_id.clone().or(thread.crew_of.clone()))
-                            .and_then(|id| self.state.captains.get(&id).map(|x| x.title.clone()))
-                            .unwrap_or_else(|| "direct".into());
                         x.child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap_2()
-                                .px_6()
-                                .pt_5()
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .justify_between()
-                                        .child(
-                                            div()
-                                                .text_size(px(tokens::TEXT_TITLE))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(rgb(tokens::TEXT_1))
-                                                .child(heading),
-                                        )
-                                        .child(cost_instrument(spent, cap)),
-                                )
-                                .when(!compact, |x| {
-                                    x.child(
+                            div().flex().flex_col().gap_2().px_6().pt_4().child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(
                                         div()
-                                            .flex()
-                                            .gap_2()
-                                            .child(context_chip("project", project))
-                                            .child(context_chip("captain", captain))
-                                            .child(context_chip(
-                                                "status",
-                                                thread
-                                                    .map(|thread| thread.status.clone())
-                                                    .unwrap_or_else(|| "idle".into()),
-                                            )),
+                                            .text_size(px(tokens::TEXT_TITLE))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(tokens::TEXT_1))
+                                            .child(heading),
                                     )
-                                }),
+                                    .child(cost_instrument(spent, cap)),
+                            ),
                         )
                     })
                     .child(transcript_screen(
@@ -2634,12 +3656,15 @@ impl ShellView {
                         workspace_thread_id.as_deref(),
                         transcript_loading,
                         transcript_failed,
+                        &self.transcript_scroll,
                         cx,
                     ))
                     .child(
                         div()
+                            .flex()
+                            .justify_center()
                             .px_6()
-                            .pb_5()
+                            .pb_6()
                             .child(self.interactive_composer(compact, cx)),
                     ),
             )
@@ -3080,7 +4105,9 @@ impl Render for ShellView {
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 let shortcut =
                     event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
-                if (this.composer_focus.is_focused(window) || this.palette_focus.is_focused(window))
+                if (this.composer_focus.is_focused(window)
+                    || this.palette_focus.is_focused(window)
+                    || this.model_picker_focus.is_focused(window))
                     && !shortcut
                 {
                     return;
@@ -3168,6 +4195,17 @@ impl Render for ShellView {
             .font_family(tokens::UI_FONT)
             .text_size(px(tokens::TEXT_UI))
             .text_color(rgb(tokens::TEXT_1))
+            .child(
+                img(std::sync::Arc::new(gpui::Image::from_bytes(
+                    gpui::ImageFormat::Jpeg,
+                    tokens::BACKDROP_DUSK_JPG.to_vec(),
+                )))
+                .absolute()
+                .inset_0()
+                .size_full()
+                .object_fit(ObjectFit::Cover),
+            )
+            .child(div().absolute().inset_0().bg(rgba(0x09091355)))
             .when(!inactive_route(self.model.route) && show_sidebar, |x| {
                 x.child(sidebar(
                     &self.state,
@@ -3184,9 +4222,9 @@ impl Render for ShellView {
                     .flex_1()
                     .min_w_0()
                     .when(!inactive_route(self.model.route), |x| {
-                        x.bg(rgb(tokens::BG_PANEL))
+                        x.bg(rgba(0x17161ccc))
                             .border_1()
-                            .border_color(rgb(tokens::LINE))
+                            .border_color(rgba(0xffffff0c))
                             .rounded(px(tokens::RADIUS_WINDOW))
                             .overflow_hidden()
                             .child(header(
@@ -3194,7 +4232,7 @@ impl Render for ShellView {
                                 used,
                                 cap,
                                 command_palette_shortcut(),
-                                true,
+                                false,
                             ))
                     })
                     .child(content),

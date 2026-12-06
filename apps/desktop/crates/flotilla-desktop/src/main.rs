@@ -5,6 +5,10 @@ use std::time::Instant;
 fn fake_state() -> AppState {
     let script = flotilla_fake::FakeScript::default();
     let mut state = AppState {
+        model_options: serde_json::from_str(
+            r#"[{"key":"claude-code:default","adapter":"claude-code","model":"default","displayName":"Claude Code","efforts":["low","medium","high"],"connectionId":"local"},{"key":"codex:default","adapter":"codex","model":"default","displayName":"Codex","efforts":["low","medium","high"],"connectionId":"local"},{"key":"fake:fake-small","adapter":"fake","model":"fake-small","displayName":"Fake small","efforts":["low","medium","high"],"connectionId":"free"}]"#,
+        )
+        .unwrap_or_default(),
         machine_options: serde_json::from_str(
             r#"[{"kind":"cloud","id":"cloud","label":"Cursor cloud"},{"kind":"device","id":"dev_1","label":"Linux laptop","platform":"linux","status":"online"}]"#,
         )
@@ -12,7 +16,7 @@ fn fake_state() -> AppState {
         ..Default::default()
     };
     state.pull_requests = serde_json::from_str(
-        r#"[{"repo":"cursor/web","number":128,"title":"Fix signup validation","author":"capy","state":"open","labels":["signup"],"draft":false,"checksState":"passing","blockedReason":null,"headBranch":"capy/fix-signup"}]"#,
+        r#"[{"repo":"cursor/web","number":128,"title":"Fix signup validation","author":"capy","state":"open","labels":["signup"],"draft":false,"checksState":"passing","blockedReason":null,"headBranch":"capy/fix-signup","threadId":"thr_1"}]"#,
     )
     .unwrap_or_default();
     state.workspace_files.insert(
@@ -34,10 +38,23 @@ fn fake_state() -> AppState {
     }
     for mut thread in script.threads {
         if thread.id == "thr_1" {
+            thread.code = Some("WEB-41".into());
+            thread.project_id = Some("prj_1".into());
             thread.budget = serde_json::from_value(serde_json::json!({"maxUsd":380000.0})).ok();
             thread.spent = serde_json::from_value(serde_json::json!({"usd":20000.0})).ok();
         }
         state.threads.insert(thread.id.clone(), thread);
+    }
+    for extra in serde_json::from_str::<Vec<flotilla_protocol::Thread>>(
+        r#"[
+          {"id":"thr_2","title":"Hold duplicate email state","status":"waiting","code":"WEB-42","projectId":"prj_1","captainId":"cap_1","activityLabel":"7m"},
+          {"id":"thr_3","title":"Check other forms for the race","status":"running","code":"WEB-43","projectId":"prj_1","captainId":"cap_1","activityLabel":"2m"},
+          {"id":"thr_4","title":"Verify signup copy states","status":"idle","code":"WEB-44","projectId":"prj_1","captainId":"cap_1","activityLabel":"18m"}
+        ]"#,
+    )
+    .unwrap_or_default()
+    {
+        state.threads.insert(extra.id.clone(), extra);
     }
     for captain in script.captains {
         state.captains.insert(captain.id.clone(), captain);
@@ -48,10 +65,13 @@ fn fake_state() -> AppState {
     state.events.insert(
         "thr_1".into(),
         vec![
-            serde_json::from_value(serde_json::json!({"seq":1,"kind":"message","text":"I filed ACM-128 and split it across WEB-41, WEB-42 and WEB-43."})).unwrap(),
-            serde_json::from_value(serde_json::json!({"seq":2,"kind":"tool.call","name":"run tests","status":"passed","summary":"14 focused tests passed"})).unwrap(),
-            serde_json::from_value(serde_json::json!({"seq":3,"kind":"verification","status":"passed","summary":"diff checked · 2 smoke shots captured"})).unwrap(),
-            serde_json::from_value(serde_json::json!({"seq":4,"kind":"status","text":"All 3 threads finished · evidence: test run, diff, 2 shots"})).unwrap(),
+            serde_json::from_value(serde_json::json!({"seq":1,"kind":"user.message","text":"Users are complaining that the signup form wipes a taken email. Find the race and fix it."})).unwrap(),
+            serde_json::from_value(serde_json::json!({"seq":2,"kind":"agent.message","text":"I filed ACM-128 and split it across WEB-41, WEB-42 and WEB-43.\nThe signup submit path was resetting local form state before the duplicate-email response returned. `watchSignup` now keeps the typed values and only clears them after a successful redirect.\n- reproduced the wipe in the focused signup test\n- kept the duplicate-email warning inline\n- verified cursor/web#128 against the fixed branch"})).unwrap(),
+            serde_json::from_value(serde_json::json!({"seq":3,"kind":"status","text":"Worked for 5m 35s"})).unwrap(),
+            serde_json::from_value(serde_json::json!({"seq":4,"kind":"tool.call","name":"run tests","status":"passed","summary":"14 focused tests passed"})).unwrap(),
+            serde_json::from_value(serde_json::json!({"seq":5,"kind":"verification","status":"passed","summary":"diff checked · 2 smoke shots captured"})).unwrap(),
+            serde_json::from_value(serde_json::json!({"seq":6,"kind":"artifact.pull","title":"Fix signup validation","reference":"cursor/web#128","path":"src/signup.ts","additions":64,"deletions":18})).unwrap(),
+            serde_json::from_value(serde_json::json!({"seq":7,"kind":"agent.message","text":"All 3 threads finished. The focused suite passes and the evidence is attached to cursor/web#128."})).unwrap(),
         ],
     );
     state.digests.insert(

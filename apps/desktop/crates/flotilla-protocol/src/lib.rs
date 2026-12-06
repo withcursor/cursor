@@ -40,6 +40,8 @@ pub struct Thread {
     pub title: String,
     pub status: String,
     #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
     pub project_id: Option<String>,
     #[serde(default)]
     pub captain_id: Option<String>,

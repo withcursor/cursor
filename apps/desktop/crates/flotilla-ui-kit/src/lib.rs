@@ -72,7 +72,6 @@ pub fn needs_count(count: usize) -> Div {
         .child(count.to_string())
 }
 
-
 /// Three live activity bars. GPUI does not expose the mockup's CSS pulse animation
 /// in this shell, so the desktop uses a quiet static amplitude pattern.
 pub fn live_bars() -> Div {
@@ -166,7 +165,11 @@ pub fn thread_row(
         .h(px(40.0))
         .px_3()
         .rounded(px(tokens::RADIUS_CONTROL))
-        .bg(rgb(if active { tokens::BG_SURFACE_2 } else { tokens::BG_SURFACE_0 }))
+        .bg(rgb(if active {
+            tokens::BG_SURFACE_2
+        } else {
+            tokens::BG_SURFACE_0
+        }))
         .hover(|s| s.bg(rgb(tokens::BG_HOVER)))
         .when(needs, |x| {
             x.child(div().w(px(2.0)).h(px(16.0)).bg(rgb(tokens::NEEDS)))
@@ -343,7 +346,7 @@ mod tests {
     #[test]
     fn token_contract() {
         assert_eq!(tokens::BG_APP, tokens::SEA_ABYSS);
-        assert_eq!(tokens::SEA_ABYSS, 0x050606);
+        assert_eq!(tokens::SEA_ABYSS, 0x0d0c14);
         assert_eq!(tokens::NEEDS, 0xf97316);
         assert!(!tokens::INTER_FONT.is_empty());
         assert!(!tokens::INTER_SEMIBOLD_FONT.is_empty());

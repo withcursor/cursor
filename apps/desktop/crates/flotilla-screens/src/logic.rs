@@ -98,7 +98,9 @@ pub fn approval_detail_lines(approval: &Approval) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(object) = detail.as_object() {
         for (key, value) in object.iter().take(8) {
-            if sensitive_detail_key(key) || matches!(key.as_str(), "requestedBy" | "requester" | "agent") {
+            if sensitive_detail_key(key)
+                || matches!(key.as_str(), "requestedBy" | "requester" | "agent")
+            {
                 continue;
             }
             let rendered = match value {
@@ -110,7 +112,10 @@ pub fn approval_detail_lines(approval: &Approval) -> Vec<String> {
             if rendered.trim().is_empty() {
                 continue;
             }
-            out.push(format!("{key}: {}", rendered.chars().take(120).collect::<String>()));
+            out.push(format!(
+                "{key}: {}",
+                rendered.chars().take(120).collect::<String>()
+            ));
             if out.len() == 4 {
                 break;
             }
@@ -296,7 +301,6 @@ impl SessionFile {
         v["serverUrl"].as_str().map(str::to_string)
     }
 }
-
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalInstall {
@@ -671,7 +675,11 @@ mod tests {
         assert_eq!(approval_requester(&approval).as_deref(), Some("worker"));
         let lines = approval_detail_lines(&approval);
         assert!(lines.iter().any(|x| x.contains("cargo test")));
-        assert!(!lines.iter().any(|x| x.contains("do-not-show") || x.contains("password")));
+        assert!(
+            !lines
+                .iter()
+                .any(|x| x.contains("do-not-show") || x.contains("password"))
+        );
     }
 
     #[test]

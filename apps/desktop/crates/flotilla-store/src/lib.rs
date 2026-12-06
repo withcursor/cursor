@@ -1,7 +1,6 @@
 use flotilla_protocol::{
-    Approval, Captain, Digest, Event, Input, MachinePickerItem, ModelPickerItem, Project, Spent,
-    PullRequest, ThreadDiff, WorkspaceFile,
-    Thread,
+    Approval, Captain, Digest, Event, Input, MachinePickerItem, ModelPickerItem, Project,
+    PullRequest, Spent, Thread, ThreadDiff, WorkspaceFile,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -106,15 +105,11 @@ pub fn needs_you(state: &AppState) -> Vec<Need> {
                     })
                 })
                 .unwrap_or_else(|| "The Captain is waiting for an answer".into()),
-            meta: format!(
-                "{} · {}",
-                approval.kind,
-                state
-                    .threads
-                    .get(&approval.thread_id)
-                    .map(|thread| thread.title.as_str())
-                    .unwrap_or(approval.thread_id.as_str())
-            ),
+            meta: state
+                .threads
+                .get(&approval.thread_id)
+                .map(|thread| thread.title.clone())
+                .unwrap_or_else(|| approval.thread_id.clone()),
             actions: approval.options.iter().map(|x| x.label.clone()).collect(),
             option_ids: approval.options.iter().map(|x| x.id.clone()).collect(),
             primary_option_id: approval.options.first().map(|x| x.id.clone()),
@@ -127,14 +122,11 @@ pub fn needs_you(state: &AppState) -> Vec<Need> {
             target_id: thread_id.clone(),
             title: "Computer needs input".into(),
             detail: "The Captain stopped at a screen only you can use".into(),
-            meta: format!(
-                "computer · {}",
-                state
-                    .threads
-                    .get(thread_id)
-                    .map(|thread| thread.title.as_str())
-                    .unwrap_or(thread_id.as_str())
-            ),
+            meta: state
+                .threads
+                .get(thread_id)
+                .map(|thread| thread.title.clone())
+                .unwrap_or_else(|| thread_id.clone()),
             actions: vec!["Take over".into()],
             option_ids: vec![],
             primary_option_id: None,
@@ -148,7 +140,7 @@ pub fn needs_you(state: &AppState) -> Vec<Need> {
                 target_id: thread.id.clone(),
                 title: format!("Budget cap reached: {}", thread.title),
                 detail: "Spending stopped at the configured cap".into(),
-                meta: format!("budget · {}", thread.title),
+                meta: String::new(),
                 actions: vec!["Raise cap…".into(), "Stop thread".into()],
                 option_ids: vec![],
                 primary_option_id: None,
@@ -243,8 +235,8 @@ mod tests {
                 &NeedKind::Budget
             ]
         );
-        assert_eq!(needs[0].meta, "decision · a");
-        assert_eq!(needs[1].meta, "computer · a");
+        assert_eq!(needs[0].meta, "a");
+        assert_eq!(needs[1].meta, "a");
     }
 
     #[test]
