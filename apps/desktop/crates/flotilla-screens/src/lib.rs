@@ -244,14 +244,7 @@ fn card() -> Div {
         .p_4()
 }
 fn page() -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap_4()
-        .px_8()
-        .py_6()
-        .w_full()
-        .max_w(px(880.0))
+    div().flex().flex_col().gap_3().px_6().py_5().w_full()
 }
 fn human_file_size(size: u64) -> String {
     if size >= 1_000_000 {
@@ -710,8 +703,10 @@ fn need_card(need: &Need, index: usize, cx: &mut Context<ShellView>) -> Div {
     card()
         .flex()
         .flex_col()
-        .gap_3()
-        .max_w(px(840.0))
+        .gap_1()
+        .w_full()
+        .py_2()
+        .px_3()
         .child(
             div()
                 .flex()
@@ -723,18 +718,20 @@ fn need_card(need: &Need, index: usize, cx: &mut Context<ShellView>) -> Div {
                         .flex()
                         .items_center()
                         .gap_2()
+                        .min_w_0()
+                        .flex_1()
                         .child(status_dot(tokens::NEEDS))
                         .child(
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(tokens::TEXT_HI))
                                 .child(need.title.clone()),
-                        ),
+                        )
+                        .when(!need.meta.is_empty(), |x| x.child(faint(need.meta.clone()))),
                 )
-                .when(!need.meta.is_empty(), |x| x.child(faint(need.meta.clone()))),
+                .child(action_row),
         )
         .child(muted(need.detail.clone()))
-        .child(action_row)
 }
 
 pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>) -> Div {
@@ -1079,7 +1076,6 @@ fn artifact_card(event: &flotilla_protocol::Event) -> Option<Div> {
     Some(
         div()
             .w_full()
-            .max_w(px(640.0))
             .rounded(px(tokens::RADIUS_CARD))
             .bg(rgb(tokens::BG_SURFACE_1))
             .border_1()
@@ -1252,7 +1248,7 @@ pub fn transcript_screen(
                     div().flex().w_full().justify_end().child(
                         div()
                             .w_full()
-                            .max_w(px(620.0))
+                            .max_w(px(560.0))
                             .rounded(px(14.0))
                             .bg(rgb(tokens::BG_SURFACE_2))
                             .border_1()
@@ -1315,7 +1311,6 @@ pub fn transcript_screen(
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .max_w(px(680.0))
                     .bg(rgb(tokens::BG_SURFACE_2))
                     .border_color(rgb(tokens::LINE_FAINT))
                     .child(
@@ -1799,7 +1794,9 @@ pub fn files_screen(state: &AppState, thread_id: Option<&str>, error: Option<&st
                     .items_center()
                     .justify_between()
                     .gap_3()
-                    .h(px(tokens::ROW_HEIGHT))
+                    .h(px(28.0))
+                    .border_b_1()
+                    .border_color(rgb(tokens::LINE_FAINT))
                     .child(
                         div()
                             .font_family(tokens::MONO_FONT)
@@ -3388,7 +3385,6 @@ impl ShellView {
             .flex_col()
             .gap_2()
             .w_full()
-            .max_w(px(760.0))
             .rounded(px(tokens::RADIUS_COMPOSER))
             .bg(rgba(0x26292de6))
             .border_1()

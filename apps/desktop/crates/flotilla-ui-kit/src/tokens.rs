@@ -57,7 +57,7 @@ pub const OVERVIEW_WIDTH: f32 = 344.0;
 pub const TOPBAR_HEIGHT: f32 = 40.0;
 pub const COST_WIDTH: f32 = 58.0;
 pub const MONOGRAM_SIZE: f32 = 24.0;
-pub const ROW_HEIGHT: f32 = 32.0;
+pub const ROW_HEIGHT: f32 = 30.0;
 pub const CONTROL_HEIGHT: f32 = 32.0;
 pub const TEXT_MICRO: f32 = 11.0;
 pub const TEXT_SMALL: f32 = 12.0;
@@ -88,10 +88,8 @@ pub const INTER_FONT: &[u8] = include_bytes!("../assets/fonts/Inter.ttf");
 // weight and does not apply the variable wght axis, so semibold needs its own face.
 pub const INTER_MEDIUM_FONT: &[u8] = include_bytes!("../assets/fonts/Inter-Medium.ttf");
 pub const INTER_SEMIBOLD_FONT: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
-pub const INTER_DISPLAY_MEDIUM_FONT: &[u8] =
-    include_bytes!("../assets/fonts/InterDisplay-Medium.ttf");
-pub const INTER_DISPLAY_SEMIBOLD_FONT: &[u8] =
-    include_bytes!("../assets/fonts/InterDisplay-SemiBold.ttf");
+pub const INTER_DISPLAY_MEDIUM_FONT: &[u8] = include_bytes!("../assets/fonts/InterDisplay-Medium.ttf");
+pub const INTER_DISPLAY_SEMIBOLD_FONT: &[u8] = include_bytes!("../assets/fonts/InterDisplay-SemiBold.ttf");
 pub const JETBRAINS_MONO_FONT: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono.ttf");
 pub const CURSOR_MARK_SVG: &[u8] = include_bytes!("../assets/brand/cursor-mark.svg");
 pub const CURSOR_ICON_PNG: &[u8] = include_bytes!("../assets/brand/cursor-icon.png");
