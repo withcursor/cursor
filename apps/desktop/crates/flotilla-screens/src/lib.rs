@@ -127,8 +127,8 @@ fn row(label: impl Into<SharedString>, active: bool) -> Div {
         .items_center()
         .justify_between()
         .gap_2()
-        .h(px(tokens::ROW_HEIGHT))
-        .px(px(10.0))
+        .h(px(26.0))
+        .px(px(8.0))
         .rounded(px(tokens::RADIUS_CONTROL))
         .bg(rgb(if active {
             tokens::BG_ACTIVE
@@ -310,9 +310,9 @@ fn sidebar(
                 .flex()
                 .items_center()
                 .gap_2()
-                .h(px(38.0))
+                .h(px(34.0))
                 .px_2()
-                .child(brand_mark(24.0))
+                .child(brand_mark(20.0))
                 .child(
                     div()
                         .font_family(tokens::DISPLAY_FONT)
@@ -323,13 +323,12 @@ fn sidebar(
         )
         .w(px(tokens::SIDEBAR_WIDTH))
         .h_full()
-        .bg(rgba(0x111213f2))
+        .bg(rgb(tokens::BG_SIDE))
         .border_r_1()
-        .border_color(rgba(0xffffff08))
-        .rounded(px(tokens::RADIUS_WINDOW))
+        .border_color(rgb(tokens::LINE_FAINT))
         .overflow_hidden()
-        .px(px(10.0))
-        .py_3()
+        .px(px(6.0))
+        .py_2()
         .child(nav_row(
             "nav-new-thread",
             "New thread",
@@ -390,19 +389,12 @@ fn sidebar(
         let click_id = captain.id.clone();
         let captain_active =
             route == Route::Captain && selected_captain_id == Some(captain.id.as_str());
-        let initials = captain
-            .title
-            .split_whitespace()
-            .filter_map(|part| part.chars().next())
-            .take(2)
-            .collect::<String>()
-            .to_uppercase();
         side = side.child(
             div()
                 .flex()
                 .items_center()
                 .gap_2()
-                .h(px(tokens::ROW_HEIGHT))
+                .h(px(26.0))
                 .px(px(8.0))
                 .rounded(px(tokens::RADIUS_CONTROL))
                 .bg(rgb(if captain_active {
@@ -419,30 +411,16 @@ fn sidebar(
                 })
                 .child(
                     div()
-                        .flex_none()
-                        .w(px(tokens::MONOGRAM_SIZE))
-                        .h(px(tokens::MONOGRAM_SIZE))
-                        .rounded(px(7.0))
-                        .bg(rgb(captain_swatches(&captain.id)))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_size(px(10.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(tokens::TEXT_HI))
-                        .child(if initials.is_empty() {
-                            "C".to_string()
-                        } else {
-                            initials
-                        }),
-                )
-                .child(
-                    div()
                         .flex_1()
                         .min_w_0()
                         .whitespace_nowrap()
                         .text_ellipsis()
-                        .text_color(rgb(tokens::TEXT_1))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(if captain_active {
+                            tokens::TEXT_1
+                        } else {
+                            tokens::TEXT_2
+                        }))
                         .child(captain.title.clone()),
                 )
                 .child(faint(crew.len().to_string()))
@@ -473,43 +451,14 @@ fn sidebar(
                 )
                 .then(|| thread.status.clone())
             });
-            let project_meta = thread
-                .project_id
-                .as_ref()
-                .and_then(|id| state.projects.get(id))
-                .and_then(|project| project.code.clone().or_else(|| Some(project.name.clone())))
-                .unwrap_or_default();
-            let linked_prs = state
-                .pull_requests
-                .iter()
-                .filter(|pull| {
-                    pull.extra
-                        .get("threadId")
-                        .or_else(|| pull.extra.get("thread_id"))
-                        .and_then(|value| value.as_str())
-                        == Some(thread.id.as_str())
-                })
-                .count();
-            let mut subline_parts = Vec::new();
-            if let Some(code) = &thread.code {
-                subline_parts.push(code.clone());
-            }
-            if !project_meta.is_empty() {
-                subline_parts.push(project_meta.clone());
-            }
-            if linked_prs > 0 {
-                subline_parts.push(format!("{linked_prs} PR"));
-            }
-            let subline = subline_parts.join(" · ");
             side = side.child(
-                div().pl_5().child(
+                div().pl_4().child(
                     div()
                         .flex()
                         .items_center()
                         .gap_2()
-                        .min_h(px(40.0))
+                        .h(px(24.0))
                         .px(px(8.0))
-                        .py(px(3.0))
                         .rounded(px(tokens::RADIUS_CONTROL))
                         .bg(rgb(if active {
                             tokens::BG_ACTIVE
@@ -525,30 +474,17 @@ fn sidebar(
                         })
                         .child(status_dot(status_color(&thread.status)))
                         .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_col()
-                                .child(
-                                    div()
-                                        .whitespace_nowrap()
-                                        .text_ellipsis()
-                                        .text_color(rgb(if active {
-                                            tokens::TEXT_1
-                                        } else {
-                                            tokens::TEXT_2
-                                        }))
-                                        .child(thread.title.clone()),
-                                )
-                                .when(!subline.is_empty(), |x| {
-                                    x.child(
-                                        div()
-                                            .text_size(px(tokens::TEXT_MICRO))
-                                            .text_color(rgb(tokens::TEXT_3))
-                                            .child(subline),
-                                    )
-                                }),
+                            div().flex_1().min_w_0().flex().flex_col().child(
+                                div()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .text_color(rgb(if active {
+                                        tokens::TEXT_1
+                                    } else {
+                                        tokens::TEXT_2
+                                    }))
+                                    .child(thread.title.clone()),
+                            ),
                         )
                         .child(if thread.status == "running" {
                             live_bars()
@@ -584,7 +520,7 @@ fn sidebar(
             .flex()
             .items_center()
             .gap_2()
-            .h(px(48.0))
+            .h(px(32.0))
             .px(px(8.0))
             .rounded(px(tokens::RADIUS_CONTROL))
             .bg(rgb(if route == Route::Settings {
@@ -596,37 +532,26 @@ fn sidebar(
             .child(
                 div()
                     .flex_none()
-                    .w(px(28.0))
-                    .h(px(28.0))
-                    .rounded(px(8.0))
-                    .bg(rgb(tokens::ACCENT))
+                    .w(px(18.0))
+                    .h(px(18.0))
+                    .rounded(px(5.0))
+                    .bg(rgb(tokens::BG_SURFACE_2))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_size(px(10.0))
+                    .text_size(px(9.0))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(tokens::PRIMARY_TEXT))
+                    .text_color(rgb(tokens::TEXT_2))
                     .child(operator_initial),
             )
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .text_color(rgb(tokens::TEXT_1))
-                            .child(operator),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(tokens::TEXT_MICRO))
-                            .text_color(rgb(tokens::TEXT_3))
-                            .child("local fleet"),
-                    ),
+                div().flex_1().min_w_0().flex().flex_col().child(
+                    div()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_color(rgb(tokens::TEXT_1))
+                        .child(operator),
+                ),
             )
             .child(faint("Settings"))
             .on_click(cx.listener(|this, _, _, cx| {
