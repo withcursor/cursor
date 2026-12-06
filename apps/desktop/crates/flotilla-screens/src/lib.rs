@@ -408,7 +408,7 @@ fn sidebar(
         )
         .w(px(tokens::SIDEBAR_WIDTH))
         .h_full()
-        .bg(rgb(tokens::BG_SIDE))
+        .bg(gpui::rgba(0x10101080))
         .border_r_1()
         .border_color(rgb(tokens::LINE_FAINT))
         .overflow_hidden()
@@ -3422,7 +3422,7 @@ impl ShellView {
             .w_full()
             .border_t_1()
             .border_color(rgb(tokens::LINE))
-            .bg(rgb(tokens::BG_SURFACE_0))
+            .bg(gpui::rgba(0x131313d9))
             .px_6()
             .py_3()
             .child(input);
@@ -4358,8 +4358,8 @@ impl Render for ShellView {
             .size_full()
             .bg(linear_gradient(
                 155.0,
-                linear_color_stop(rgb(tokens::SEA_DEEP), 0.0),
-                linear_color_stop(rgb(tokens::SEA_ABYSS), 1.0),
+                linear_color_stop(gpui::rgba(0x0b0b0ba6), 0.0),
+                linear_color_stop(gpui::rgba(0x080808b3), 1.0),
             ))
             .font_family(tokens::UI_FONT)
             .text_size(px(tokens::TEXT_UI))
@@ -4411,6 +4411,7 @@ fn window_options(cx: &gpui::App) -> WindowOptions {
         cx,
     ));
     options.window_min_size = Some(size(px(560.0), px(560.0)));
+    options.window_background = gpui::WindowBackgroundAppearance::Blurred;
     if let Ok(icon) = image::load_from_memory(tokens::CURSOR_ICON_PNG) {
         options.icon = Some(std::sync::Arc::new(icon.to_rgba8()));
     }
