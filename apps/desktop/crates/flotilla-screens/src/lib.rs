@@ -971,7 +971,7 @@ fn looks_like_reference(word: &str) -> bool {
 }
 
 fn rich_inline(value: &str, color: u32) -> Div {
-    let mut row = div().flex().flex_wrap().items_center();
+    let mut row = div().flex().flex_wrap().items_center().w_full();
     let mut rest = value;
     while let Some(start) = rest.find('`') {
         let (before, after_start) = rest.split_at(start);
@@ -1008,7 +1008,7 @@ fn rich_inline(value: &str, color: u32) -> Div {
 }
 
 fn markdown_body(value: &str) -> Div {
-    let mut out = div().flex().flex_col().gap_2().max_w(px(760.0));
+    let mut out = div().flex().flex_col().gap_2().w_full().max_w(px(760.0));
     for line in value.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
@@ -1078,6 +1078,7 @@ fn artifact_card(event: &flotilla_protocol::Event) -> Option<Div> {
     }
     Some(
         div()
+            .w_full()
             .max_w(px(640.0))
             .rounded(px(tokens::RADIUS_CARD))
             .bg(rgb(tokens::BG_SURFACE_1))
@@ -1099,18 +1100,23 @@ fn artifact_card(event: &flotilla_protocol::Event) -> Option<Div> {
                         div()
                             .text_color(rgb(tokens::LINK))
                             .text_size(px(tokens::TEXT_SMALL))
+                            .whitespace_nowrap()
+                            .text_ellipsis()
                             .child(reference.to_string()),
                     )
                     .child(
                         div()
                             .text_color(rgb(tokens::TEXT_2))
                             .text_size(px(tokens::TEXT_SMALL))
+                            .whitespace_nowrap()
+                            .text_ellipsis()
                             .child(title.to_string()),
                     ),
             )
             .when_some(additions, |x, added| {
                 x.child(
                     div()
+                        .flex_none()
                         .text_size(px(tokens::TEXT_SMALL))
                         .text_color(rgb(tokens::DIFF_ADD_TEXT))
                         .child(format!("+{added}")),
@@ -1119,6 +1125,7 @@ fn artifact_card(event: &flotilla_protocol::Event) -> Option<Div> {
             .when_some(deletions, |x, deleted| {
                 x.child(
                     div()
+                        .flex_none()
                         .text_size(px(tokens::TEXT_SMALL))
                         .text_color(rgb(tokens::DIFF_DEL_TEXT))
                         .child(format!("-{deleted}")),
@@ -1208,6 +1215,8 @@ pub fn transcript_screen(
         .flex_col()
         .flex_1()
         .min_h_0()
+        .min_w_0()
+        .w_full()
         .overflow_y_scroll()
         .gap_2()
         .px_6()
@@ -1240,8 +1249,9 @@ pub fn transcript_screen(
             }
             if is_user {
                 body = body.child(
-                    div().flex().justify_end().child(
+                    div().flex().w_full().justify_end().child(
                         div()
+                            .w_full()
                             .max_w(px(620.0))
                             .rounded(px(14.0))
                             .bg(rgb(tokens::BG_SURFACE_2))
@@ -1267,6 +1277,7 @@ pub fn transcript_screen(
                 body = body.child(
                     div()
                         .flex()
+                        .w_full()
                         .items_center()
                         .gap_2()
                         .py(px(2.0))
@@ -1279,6 +1290,8 @@ pub fn transcript_screen(
                         ))
                         .child(
                             div()
+                                .flex_1()
+                                .min_w_0()
                                 .text_size(px(tokens::TEXT_SMALL))
                                 .text_color(rgb(tokens::TEXT_2))
                                 .child(summary.to_string()),
@@ -3615,12 +3628,15 @@ impl ShellView {
             .flex()
             .flex_1()
             .min_h_0()
+            .min_w_0()
+            .w_full()
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .flex_1()
                     .min_h_0()
+                    .min_w_0()
                     .when_some(self.workspace_heading(), |x, heading| {
                         let thread = workspace_thread_id
                             .as_ref()
@@ -3638,6 +3654,7 @@ impl ShellView {
                             div().flex().flex_col().gap_2().px_6().pt_4().child(
                                 div()
                                     .flex()
+                                    .w_full()
                                     .items_center()
                                     .justify_between()
                                     .child(
