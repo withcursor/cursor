@@ -4222,7 +4222,7 @@ impl Render for ShellView {
                     .flex_1()
                     .min_w_0()
                     .when(!inactive_route(self.model.route), |x| {
-                        x.bg(rgba(0x17161ccc))
+                        x.bg(rgba(0x131218b8))
                             .border_1()
                             .border_color(rgba(0xffffff0c))
                             .rounded(px(tokens::RADIUS_WINDOW))
