@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {api,money} from './lib/api.js';
 import {LiveBars,Monogram,OverviewRow} from './fleet.js';
+import {CaptainFace,faceState} from './face.js';
 
 export type NavFeature={path:string;nav?:string|null};
 type NavLink={path:string;label:string};
@@ -58,7 +59,7 @@ function CaptainNav({captains,threads,approvals,current}:{captains:Captain[];thr
  };
  return <>
   {captains.map(c=><div className='captain-block' key={c.id}>
-   <a className='captain-link' href={`#/threads/${c.id}`} aria-current={current===`/threads/${c.id}`?'page':undefined}><Monogram name={c.alias??c.title}/><span className='captain-copy'><span>{c.alias??c.title}</span><small>{c.purpose??'captain'}</small></span>{approvals.some(a=>a.threadId===c.id)&&<i className='needs-mark' aria-label='needs you'/>}</a>
+   <a className='captain-link' href={`#/threads/${c.id}`} aria-current={current===`/threads/${c.id}`?'page':undefined}><CaptainFace seed={(c as any).photo?.libraryId??c.id} title={c.alias??c.title} state={faceState({crewStatuses:threads.filter(t=>t.crewOf===c.id).map(t=>t.status),hasOpenApproval:approvals.some(a=>a.threadId===c.id||threads.filter(t=>t.crewOf===c.id).some(t=>approvals.some(x=>x.threadId===t.id)))})} size={18}/><span className='captain-copy'><span>{c.alias??c.title}</span><small>{c.purpose??'captain'}</small></span>{approvals.some(a=>a.threadId===c.id)&&<i className='needs-mark' aria-label='needs you'/>}</a>
    <div className='thread-nest'>{crew.filter(t=>t.crewOf===c.id).slice(0,7).map(t=>row(t,true))}</div>
   </div>)}
   {orphan.length>0&&<><div className='nav-section'>Threads</div>{orphan.slice(0,8).map(t=>row(t))}</>}

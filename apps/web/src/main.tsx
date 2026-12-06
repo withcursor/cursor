@@ -6,6 +6,7 @@ import {FirstRunEmpty,showFirstRun} from './first-run.js';
 import './style.css';
 import {Shell} from './shell.js';
 import {ContextChip,CostInstrument,LiveBars,Monogram} from './fleet.js';
+import {CaptainFace,faceState} from './face.js';
 import {applyAppearanceToDocument,storedAppearance} from './features/ui-viewers/model.js';
 import {CommandPalette,ThreadComposer} from './features/thread-composer/index.js';
 import {prSidebarStatus,type Pull} from './features/pr-page/index.js';
@@ -14,7 +15,7 @@ import {HeldMessages} from './features/wake-settings/index.js';
 import {ThreadMachine} from './features/device-placement/index.js';
 
 const features=Object.entries(import.meta.glob('./features/*/index.tsx',{eager:true}) as Record<string,{default?:{path:string;element:React.ReactNode;nav?:string}}>).map(([,m])=>m.default).filter((x):x is {path:string;element:React.ReactNode;nav?:string}=>!!x);
-type Thread={id:string;code?:string;title:string;status:string;branch?:string|null;projectId?:string|null;prs?:{repo:string;number:number;owned?:boolean}[];spent:{usd:number};budget?:{maxUsd?:number|null};engine?:{connectionId?:string|null;adapter?:string;model?:string|null}};
+type Thread={id:string;code?:string;title:string;status:string;role?:string;crewOf?:string|null;branch?:string|null;projectId?:string|null;prs?:{repo:string;number:number;owned?:boolean}[];spent:{usd:number};budget?:{maxUsd?:number|null};engine?:{connectionId?:string|null;adapter?:string;model?:string|null}};
 type PullRow=Pull&{threadId:string|null;contextThreadIds?:string[]};
 type Ev={seq:number;kind:string;payload:any};
 
@@ -75,20 +76,28 @@ function ReviewPane({thread}:{thread:Thread|null}){
 }
 
 function ThreadView({id}:{id:string}){
- const[thread,setThread]=useState<Thread|null>(null);const[events,setEvents]=useState<Ev[]>([]);const[deviceRun,setDeviceRun]=useState(false);
+ const[thread,setThread]=useState<Thread|null>(null);const[events,setEvents]=useState<Ev[]>([]);const[deviceRun,setDeviceRun]=useState(false);const[captain,setCaptain]=useState<{id:string;title:string;alias?:string|null;photo?:{kind:string;libraryId?:string}}|null>(null);
  useEffect(()=>{
   api(`/threads/${id}`).then(setThread);api(`/threads/${id}/messages`).then(setEvents);api('/device-runs').then((x:{items:{threadId:string;deviceId?:string|null}[]})=>setDeviceRun(Boolean(x.items.find(r=>r.threadId===id)?.deviceId))).catch(()=>setDeviceRun(false));
+  api('/captains').then((x:{items:{id:string;title:string;alias?:string|null;photo?:{kind:string;libraryId?:string}}[]})=>setCaptain(x.items.find(c=>c.id===id)??null)).catch(()=>null);
   const es=new EventSource(`/api/v1/threads/${id}/stream`);
   const add=(m:MessageEvent)=>{const e=JSON.parse(m.data);setEvents(x=>x.some(y=>y.seq===e.seq)?x:[...x,e])};
   es.onmessage=add;
   for(const k of ['thread.created','thread.status','run.started','run.ended','agent.message','agent.delta','agent.tool_call','agent.tool_result','agent.subagent','user.message','control.interrupt','control.stop','cost.entry','budget.warning','budget.exceeded','approval.requested','approval.resolved','kernel.denied'])es.addEventListener(k,add);
   return()=>es.close();
  },[id]);
+ useEffect(()=>{
+  if(!thread?.crewOf)return;
+  api('/captains').then((x:{items:{id:string;title:string;alias?:string|null;photo?:{kind:string;libraryId?:string}}[]})=>setCaptain(x.items.find(c=>c.id===thread.crewOf)??null)).catch(()=>null);
+ },[thread?.crewOf]);
+ const active=!thread||!['idle','done','archived','failed','stopped'].includes(thread.status);
+ const presence=captain?{seed:captain.photo?.libraryId??captain.id,title:captain.alias??captain.title,state:faceState({captainStatus:active?'working':thread?.status,crewStatuses:[thread?.status??''],hasOpenApproval:false})}:null;
+ const face=captain?<CaptainFace seed={presence!.seed} title={presence!.title} state={presence!.state} size={22}/>:null;
  return <main className='thread-page'>
-  <header className='thread-topbar'><a href='#/threads' aria-label='Back to threads'>←</a><h1>{thread?.title??'Thread'}</h1><CostInstrument spent={thread?.spent?.usd} cap={thread?.budget?.maxUsd??null}/>{thread?.engine?.model&&<ContextChip label='model' value={thread.engine.model}/>}<b>{thread?.engine?.connectionId==='devin'?'soft cap':'cap'}</b></header>
+  <header className='thread-topbar'><a href='#/threads' aria-label='Back to threads'>←</a>{face}<h1>{thread?.title??'Thread'}</h1><CostInstrument spent={thread?.spent?.usd} cap={thread?.budget?.maxUsd??null}/>{thread?.engine?.model&&<ContextChip label='model' value={thread.engine.model}/>}<b>{thread?.engine?.connectionId==='devin'?'soft cap':'cap'}</b></header>
   <div className='context-strip'>{thread?.code&&<ContextChip label='thread' value={thread.code}/>}{thread?.projectId&&<ContextChip label='project' value={thread.projectId}/>}{thread?.branch&&<ContextChip label='branch' value={thread.branch}/>}</div>
   <div className='thread-layout'>
-   <div className='thread-conversation'><HeldMessages threadId={id}/><ThreadComposer threadId={id} events={events} deviceRun={deviceRun}/></div>
+   <div className='thread-conversation'><HeldMessages threadId={id}/><ThreadComposer threadId={id} events={events} deviceRun={deviceRun} presence={presence}/></div>
    <ReviewPane thread={thread}/>
   </div>
  </main>;

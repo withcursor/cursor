@@ -149,6 +149,90 @@ fn row(label: impl Into<SharedString>, active: bool) -> Div {
         }))
         .child(label.into())
 }
+
+const FACE_SHADES: [u32; 4] = [0x262626, 0x2b2b2b, 0x303030, 0x242424];
+const FACE_EYE: u32 = 0xd8d8d8;
+
+/// Procedural captain face: soft body + expressive eyes, composed from divs.
+/// Motion derives from the shared animation frame; settled states are static.
+fn captain_face(seed: &str, state: logic::FaceState, size: f32, frame: u32) -> Div {
+    use logic::FaceState::*;
+    let id = logic::face_identity(seed);
+    let k = size / 24.0;
+    let animated = matches!(state, Idle | Working | Needs | Calm);
+    let openness = if animated {
+        logic::eye_openness(frame, id.phase, state == Working)
+    } else {
+        1.0
+    };
+    let gaze = if animated {
+        logic::gaze_offset(frame, id.phase) * k
+    } else {
+        0.0
+    };
+    let radius = match id.shape {
+        1 => size * 0.30,
+        2 => size * 0.38,
+        _ => size * 0.5,
+    };
+    let border = if state == Needs {
+        tokens::NEEDS
+    } else {
+        tokens::LINE_STRONG
+    };
+    let eye_w = 2.9 * id.eye_scale * k;
+    let base_h = match state {
+        Needs => 4.7 * id.eye_scale * k,
+        Done | Failed => 1.1 * k,
+        _ => 4.0 * id.eye_scale * k,
+    };
+    let eye_h = (base_h * openness).max(0.8);
+    let eye_y = size * 0.42 - eye_h / 2.0 + if state == Failed { 0.8 * k } else { 0.0 };
+    let mut face = div()
+        .relative()
+        .w(px(size))
+        .h(px(size))
+        .flex_none()
+        .rounded(px(radius))
+        .bg(rgb(FACE_SHADES[id.shade as usize]))
+        .border_1()
+        .border_color(rgb(border));
+    for (i, cx) in [(12.0 - id.eye_gap), (12.0 + id.eye_gap)]
+        .iter()
+        .enumerate()
+    {
+        let droop = if state == Failed {
+            (i as f32) * 0.7 * k
+        } else {
+            0.0
+        };
+        face = face.child(
+            div()
+                .absolute()
+                .left(px(cx * k - eye_w / 2.0 + gaze))
+                .top(px(eye_y + droop))
+                .w(px(eye_w))
+                .h(px(eye_h))
+                .rounded(px(eye_w / 2.0))
+                .bg(rgb(FACE_EYE)),
+        );
+    }
+    if state == Working {
+        face = face.child(
+            div()
+                .absolute()
+                .left(px(12.0 * k - 1.1 * k + gaze * 0.5))
+                .top(px(15.2 * k))
+                .w(px(2.2 * k))
+                .h(px(2.2 * k))
+                .rounded_full()
+                .border_1()
+                .border_color(rgb(FACE_EYE)),
+        );
+    }
+    face
+}
+
 fn status_color(status: &str) -> u32 {
     match status {
         "running" | "working" => tokens::STATUS_RUNNING,
@@ -297,6 +381,7 @@ fn sidebar(
     route: Route,
     selected_thread_id: Option<&str>,
     selected_captain_id: Option<&str>,
+    frame: u32,
     cx: &mut Context<ShellView>,
 ) -> Div {
     let needs = needs_you(state).len();
@@ -408,6 +493,23 @@ fn sidebar(
                     } else {
                         tokens::BG_HOVER
                     }))
+                })
+                .child({
+                    let crew_statuses: Vec<&str> = crew.iter().map(|t| t.status.as_str()).collect();
+                    let captain_needs = needs_you(state).iter().any(|n| {
+                        n.thread_id == captain.id || crew.iter().any(|t| t.id == n.thread_id)
+                    });
+                    captain_face(
+                        captain.face.as_deref().unwrap_or(&captain.id),
+                        logic::face_state(
+                            captain.status.as_deref(),
+                            &crew_statuses,
+                            captain_needs,
+                            false,
+                        ),
+                        15.0,
+                        frame,
+                    )
                 })
                 .child(
                     div()
@@ -2207,6 +2309,8 @@ pub struct ShellView {
     notifier: Notifier,
     startup_frame: u32,
     startup_animation_started: bool,
+    anim_frame: u32,
+    anim_started: bool,
     show_startup_logs: bool,
     server_focus: FocusHandle,
     email_focus: FocusHandle,
@@ -2273,6 +2377,8 @@ impl ShellView {
             notifier: Notifier::default(),
             startup_frame: 0,
             startup_animation_started: false,
+            anim_frame: 0,
+            anim_started: false,
             show_startup_logs: false,
             server_focus: cx.focus_handle(),
             email_focus: cx.focus_handle(),
@@ -3517,6 +3623,36 @@ impl ShellView {
         )
     }
 
+    fn workspace_face(&self) -> Option<(String, logic::FaceState)> {
+        let captain = if self.model.route == Route::Captain {
+            self.model
+                .selected_captain_id
+                .as_ref()
+                .and_then(|id| self.state.captains.get(id))
+                .or_else(|| self.state.captains.values().next())
+        } else {
+            self.workspace_thread_id().and_then(|tid| {
+                self.state.threads.get(&tid).and_then(|thread| {
+                    self.state.captains.get(&tid).or_else(|| {
+                        thread
+                            .crew_of
+                            .as_ref()
+                            .and_then(|cid| self.state.captains.get(cid))
+                    })
+                })
+            })
+        }?;
+        let crew = crew_for(&self.state, &captain.id);
+        let crew_statuses: Vec<&str> = crew.iter().map(|t| t.status.as_str()).collect();
+        let needs = needs_you(&self.state)
+            .iter()
+            .any(|n| n.thread_id == captain.id || crew.iter().any(|t| t.id == n.thread_id));
+        Some((
+            captain.face.clone().unwrap_or_else(|| captain.id.clone()),
+            logic::face_state(captain.status.as_deref(), &crew_statuses, needs, false),
+        ))
+    }
+
     fn workspace_heading(&self) -> Option<SharedString> {
         if self.model.route == Route::Captain {
             return self
@@ -3584,10 +3720,24 @@ impl ShellView {
                                     .justify_between()
                                     .child(
                                         div()
-                                            .text_size(px(tokens::TEXT_TITLE))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(tokens::TEXT_1))
-                                            .child(heading),
+                                            .flex()
+                                            .items_center()
+                                            .gap_2()
+                                            .when_some(self.workspace_face(), |x, (seed, state)| {
+                                                x.child(captain_face(
+                                                    &seed,
+                                                    state,
+                                                    20.0,
+                                                    self.anim_frame,
+                                                ))
+                                            })
+                                            .child(
+                                                div()
+                                                    .text_size(px(tokens::TEXT_TITLE))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(rgb(tokens::TEXT_1))
+                                                    .child(heading),
+                                            ),
                                     )
                                     .child(cost_instrument(spent, cap)),
                             ),
@@ -3949,6 +4099,26 @@ impl Render for ShellView {
             let focus = self.server_focus.clone();
             window.focus(&focus, cx);
         }
+        if !self.anim_started {
+            self.anim_started = true;
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(240))
+                        .await;
+                    if this
+                        .update(cx, |this, cx| {
+                            this.anim_frame = this.anim_frame.wrapping_add(1);
+                            cx.notify();
+                        })
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
         if self.model.route == Route::Starting && !self.startup_animation_started {
             self.startup_animation_started = true;
             cx.spawn(async move |this, cx| {
@@ -4136,6 +4306,7 @@ impl Render for ShellView {
                     self.model.route,
                     self.model.selected_thread_id.as_deref(),
                     self.model.selected_captain_id.as_deref(),
+                    self.anim_frame,
                     cx,
                 ))
             })

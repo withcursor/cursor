@@ -770,3 +770,148 @@ mod tests {
         assert_eq!(visible_event_window(10_000, 0, 20).len(), 20);
     }
 }
+
+/* Procedural captain faces — deterministic identity + state mapping.
+Mirrors apps/web/src/face.tsx; the same seed must yield the same face on
+both platforms. Unknown state renders calm, never fake liveliness. */
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FaceState {
+    Idle,
+    Working,
+    Needs,
+    Done,
+    Failed,
+    Calm,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FaceIdentity {
+    pub shape: u8, // 0 blob-round, 1 rounded-square, 2 wide-oval
+    pub shade: u8, // body shade step 0..3
+    pub eye_gap: f32,
+    pub eye_scale: f32,
+    pub phase: u32, // animation phase offset in frames
+}
+
+pub fn hash_seed(seed: &str) -> u32 {
+    let mut h: u32 = 2166136261;
+    for b in seed.bytes() {
+        h ^= b as u32;
+        h = h.wrapping_mul(16777619);
+    }
+    h
+}
+
+pub fn face_identity(seed: &str) -> FaceIdentity {
+    let h = hash_seed(if seed.is_empty() { "faceless" } else { seed });
+    FaceIdentity {
+        shape: (h % 3) as u8,
+        shade: ((h >> 3) % 4) as u8,
+        eye_gap: 4.6 + ((h >> 5) % 3) as f32 * 0.4,
+        eye_scale: 1.0 + ((h >> 8) % 3) as f32 * 0.12,
+        phase: (h >> 11) % 100,
+    }
+}
+
+/// Map real captain/crew signals to one presence state.
+pub fn face_state(
+    captain_status: Option<&str>,
+    crew_statuses: &[&str],
+    has_open_approval: bool,
+    recently_completed: bool,
+) -> FaceState {
+    let bad = |s: &str| matches!(s, "failed" | "error" | "stopped");
+    let busy = |s: &str| matches!(s, "running" | "working" | "active" | "queued" | "pending");
+    if has_open_approval
+        || crew_statuses
+            .iter()
+            .any(|s| matches!(*s, "waiting" | "needs" | "blocked"))
+    {
+        return FaceState::Needs;
+    }
+    if captain_status.is_some_and(busy) || crew_statuses.iter().any(|s| busy(s)) {
+        return FaceState::Working;
+    }
+    if captain_status.is_some_and(bad) || crew_statuses.iter().any(|s| bad(s)) {
+        return FaceState::Failed;
+    }
+    if recently_completed || matches!(captain_status, Some("done" | "completed")) {
+        return FaceState::Done;
+    }
+    if captain_status == Some("idle") || !crew_statuses.is_empty() {
+        return FaceState::Idle;
+    }
+    FaceState::Calm
+}
+
+/// Blink/gaze cycle helpers: deterministic per-face phase so faces don't sync.
+pub fn eye_openness(frame: u32, phase: u32, working: bool) -> f32 {
+    let period: u32 = if working { 14 } else { 22 };
+    let pos = (frame + phase) % period;
+    if pos == 0 { 0.12 } else { 1.0 }
+}
+
+pub fn gaze_offset(frame: u32, phase: u32) -> f32 {
+    const PATTERN: [f32; 8] = [0.0, 0.0, 0.5, 0.5, 0.0, -0.4, -0.4, 0.0];
+    PATTERN[((frame / 4 + phase) % 8) as usize]
+}
+
+#[cfg(test)]
+mod face_tests {
+    use super::*;
+
+    #[test]
+    fn identity_is_deterministic_and_varied() {
+        assert_eq!(face_identity("cap-a"), face_identity("cap-a"));
+        assert_eq!(face_identity(""), face_identity("faceless"));
+        let a = face_identity("captain-compass");
+        let b = face_identity("captain-anchor");
+        assert!(a.shape != b.shape || a.eye_gap != b.eye_gap || a.shade != b.shade);
+        assert!((0..=2).contains(&a.shape));
+        assert!(a.eye_gap >= 4.6 && a.eye_gap <= 5.5);
+    }
+
+    #[test]
+    fn state_mapping_priority() {
+        assert_eq!(face_state(None, &[], false, false), FaceState::Calm);
+        assert_eq!(
+            face_state(Some("running"), &[], false, false),
+            FaceState::Working
+        );
+        assert_eq!(
+            face_state(None, &["waiting"], false, false),
+            FaceState::Needs
+        );
+        assert_eq!(
+            face_state(Some("running"), &[], true, false),
+            FaceState::Needs
+        );
+        assert_eq!(
+            face_state(Some("failed"), &["running"], false, false),
+            FaceState::Working
+        );
+        assert_eq!(
+            face_state(Some("failed"), &[], false, false),
+            FaceState::Failed
+        );
+        assert_eq!(face_state(Some("done"), &[], false, false), FaceState::Done);
+        assert_eq!(face_state(None, &["idle"], false, true), FaceState::Done);
+        assert_eq!(face_state(Some("idle"), &[], false, false), FaceState::Idle);
+    }
+
+    #[test]
+    fn animation_cycles_are_bounded() {
+        for f in 0..200 {
+            let o = eye_openness(f, 7, false);
+            assert!(o == 1.0 || o == 0.12);
+            assert!(gaze_offset(f, 3).abs() <= 0.5);
+        }
+        assert_ne!(
+            (0..22)
+                .map(|f| eye_openness(f, 0, false))
+                .fold(0.0, f32::max),
+            0.12
+        );
+    }
+}

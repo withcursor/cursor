@@ -78,8 +78,7 @@ button+button{margin-left:8px}
 .sidebar details summary:hover{color:var(--c-muted)}
 .sidebar-empty{margin:4px 9px 14px;color:var(--c-faint);font-size:var(--fs-small)}
 .captain-block{display:grid;gap:1px;margin-bottom:3px}
-.captain-link{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-height:26px;padding:2px 8px;border-radius:6px;color:var(--c-muted)}
-.captain-link .monogram{display:none}
+.captain-link{position:relative;display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:7px;min-height:26px;padding:2px 8px;border-radius:6px;color:var(--c-muted)}
 .captain-link:hover,.captain-link[aria-current=page]{background:var(--c-hover);color:var(--c-text)}
 .captain-link[aria-current=page]{background:var(--c-active)}
 .captain-copy,.thread-copy{display:block;min-width:0}
@@ -396,3 +395,24 @@ main.new-thread-page{min-height:100%;background:transparent}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:1ms!important;animation-duration:1ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
 
 .workspace-row.keyboard-focus{background:var(--color-surface-2);box-shadow:inset 2px 0 0 var(--color-text-hi);color:var(--color-text)}
+
+/* Procedural captain faces — restrained motion, settles when not live */
+.cface{display:inline-block;flex:none;vertical-align:middle}
+.cface-eye{transform-box:fill-box;transform-origin:center}
+.cface-eyes{transform-box:fill-box;transform-origin:center}
+.cface-live:not(.cface-done):not(.cface-failed) .cface-eye{animation:cface-blink 5.2s ease-in-out infinite;animation-delay:inherit}
+.cface-live.cface-working .cface-eye{animation-duration:3.4s}
+.cface-live:not(.cface-done):not(.cface-failed) .cface-eyes{animation:cface-gaze 9s ease-in-out infinite}
+.cface-live.cface-working .cface-body{animation:cface-breathe 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.cface-live.cface-needs .cface-eyes{animation:cface-alert 2.8s ease-in-out infinite}
+@keyframes cface-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}97.5%{transform:scaleY(1)}}
+@keyframes cface-gaze{0%,100%{transform:translateX(0)}30%{transform:translateX(.5px)}55%{transform:translateX(-.4px)}80%{transform:translateX(.2px)}}
+@keyframes cface-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035,.965)}}
+@keyframes cface-alert{0%,100%{transform:translateY(0)}50%{transform:translateY(-.6px)}}
+@media (prefers-reduced-motion:reduce){.cface .cface-eye,.cface .cface-eyes,.cface .cface-body{animation:none!important}}
+
+/* Captain presence strip above composer */
+.presence-strip{display:flex;align-items:center;gap:9px;padding:7px 12px;border-top:1px solid var(--c-border);color:var(--c-muted);font-size:var(--fs-small)}
+.presence-strip .presence-action{color:var(--c-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.presence-strip small{color:var(--c-faint);flex:none}
+.thread-topbar .cface{margin:0 2px 0 6px;flex:none}

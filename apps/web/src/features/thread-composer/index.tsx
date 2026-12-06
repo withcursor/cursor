@@ -1,6 +1,7 @@
 import {promptDialog,toast} from '../../ui-feedback.js';
 import React,{useEffect,useRef,useState} from 'react';import {api} from '../../lib/api.js';
-import {deepLinkPrompt,fold,keyAction,loadKeymap,mentionQuery,quote,saveKeymap,sections,type ComposerKeymap,type Ev,type ThreadSection} from './thread-composer.js';
+import {currentAction,deepLinkPrompt,describeEvent,fold,keyAction,loadKeymap,mentionQuery,quote,runActive,saveKeymap,sections,stepCount,type ComposerKeymap,type Ev,type ThreadSection} from './thread-composer.js';
+import {CaptainFace,type FaceState} from '../../face.js';
 import {keyEventAction,loadShortcuts} from '../keyboard-shortcuts/model.js';
 import './thread-composer.css';
 import {InlineVisuals} from '../thread-media/index.js';
@@ -71,7 +72,7 @@ function RequestCards({threadId,events=[]}:{threadId:string;events?:Ev[]}){
 
 function ErrorRetry({threadId,events}:{threadId:string;events:Ev[]}){const[model,setModel]=useState('');const last=[...events].reverse().find(e=>e.kind==='run.ended'&&e.payload?.error);if(!last)return null;const retry=()=>api(`/threads/${threadId}/retry`,{method:'POST',body:JSON.stringify({...(model?{adapter:'fake',model:'fake-small',connectionId:'free'}:{})})});return<article className='needs' aria-label='provider error'><b>Provider error</b><p>{String(last.payload.error.message??last.payload.error)}</p><select aria-label='retry model' value={model} onChange={e=>setModel(e.target.value)}><option value=''>same model</option><option value='fake-small'>Cursor free</option></select><button onClick={()=>void retry()}>Retry</button></article>}
 
-export function ThreadComposer({threadId,events:raw,deviceRun=false}:{threadId:string;events:Ev[];deviceRun?:boolean}){const events=Array.isArray(raw)?raw:[];
+export function ThreadComposer({threadId,events:raw,deviceRun=false,presence}:{threadId:string;events:Ev[];deviceRun?:boolean;presence?:{seed:string;title:string;state:FaceState}|null}){const events=Array.isArray(raw)?raw:[];
  const[draft,setDraft]=useState('');const[tick,setTick]=useState(0);const[returned,setReturned]=useState<string[]>([]);const[passage,setPassage]=useState('');const bump=()=>setTick(t=>t+1);const restored=useRef(false);const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  const items=fold(events);const versions=versionGroups(events);const humans=events.filter(e=>e.kind==='user.message').sort((a,b)=>a.seq-b.seq);
  useEffect(()=>{if(restored.current||!events.length)return;restored.current=true;void api(`/threads/${threadId}/reading-place`).then((p:{seq:number|null;offset:number})=>{if(p.seq!==null)document.getElementById(`ev-${p.seq}`)?.scrollIntoView({block:'start'})}).catch(()=>{})},[threadId,events.length]);
@@ -94,7 +95,7 @@ export function ThreadComposer({threadId,events:raw,deviceRun=false}:{threadId:s
  };
  return <>
   <nav className='ticks' aria-label='ticks'>{humans.map((e,i)=><button key={e.seq} aria-label={`Jump to ask ${i+1}`} onClick={()=>document.getElementById(`ev-${e.seq}`)?.scrollIntoView({block:'start'})}/>)}</nav>
-  <section className='events' onMouseUp={()=>{const selected=getSelection()?.toString().trim()??'';setPassage(selected.length>2?selected.slice(0,8000):'')}}>{items.map(x=>x.kind==='work'?<details key={`w${x.seq}`} data-seq={x.seq}><summary>{x.label}</summary>{x.events.map(e=><small key={e.seq}>{e.kind}</small>)}</details>
+  <section className='events' onMouseUp={()=>{const selected=getSelection()?.toString().trim()??'';setPassage(selected.length>2?selected.slice(0,8000):'')}}>{items.map(x=>x.kind==='work'?<details key={`w${x.seq}`} data-seq={x.seq}><summary>{x.label}</summary>{x.events.map(e=><small key={e.seq} title={e.kind}>{describeEvent(e)}</small>)}</details>
    :(x.event.kind==='agent.message'||x.event.kind==='agent.delta')?<article key={x.event.seq} id={`ev-${x.event.seq}`} data-seq={x.event.seq}>{sections(x.event.seq,text(x.event)).map(s=><section key={s.index}>{s.heading&&<h3>{s.heading}</h3>}<p>{s.text}</p><InlineVisuals markdown={s.text}/><button onClick={()=>reply(s)}>Reply</button></section>)}</article>
    :versions.hidden.has(x.event.seq)?null
    :<article key={x.event.seq} id={`ev-${x.event.seq}`} data-seq={x.event.seq}><small>{x.event.kind}</small>{versions.shown.has(x.event.seq)?<SentMessage threadId={threadId} versions={versions.shown.get(x.event.seq)!} onEdited={bump}/>:<p>{text(x.event)}</p>}</article>)}</section>
@@ -103,6 +104,11 @@ export function ThreadComposer({threadId,events:raw,deviceRun=false}:{threadId:s
   <ErrorRetry threadId={threadId} events={events}/>
   <QueuePanel threadId={threadId} tick={tick+events.length} onReturn={(t,a)=>{setDraft(d=>d?`${d}\n${t}`:t);setReturned(r=>[...r,...a])}}/>
   {returned.length>0&&<small aria-label='returned files'>{returned.length} attached file{returned.length>1?'s':''} kept from the returned message <button type='button' onClick={()=>setReturned([])}>Remove</button></small>}
+  {runActive(events)&&<div className='presence-strip' role='status'>
+   {presence&&<CaptainFace seed={presence.seed} title={presence.title} state={presence.state} size={22}/>}
+   <span className='presence-action'>{currentAction(events)??'Working'}</span>
+   <small>{stepCount(events)} step{stepCount(events)===1?'':'s'}</small>
+  </div>}
   <ContextMeter threadId={threadId} tick={events.filter(e=>e.kind==='run.ended').length}/>
   <Composer threadId={threadId} value={draft} setValue={setDraft} onSend={send} onUploaded={bump}/>
  </>;
