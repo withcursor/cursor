@@ -1307,36 +1307,8 @@ pub fn transcript_screen(
                 .collect();
             approvals.sort_by(|a, b| a.id.cmp(&b.id));
             for approval in approvals {
-                let mut card_body = card()
-                    .flex()
-                    .flex_col()
-                    .gap_3()
-                    .bg(rgb(tokens::BG_SURFACE_2))
-                    .border_color(rgb(tokens::LINE_FAINT))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(status_dot(if approval.state == "open" {
-                                tokens::NEEDS
-                            } else {
-                                tokens::STATUS_RUNNING
-                            }))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(tokens::TEXT_HI))
-                                    .child(approval.question.clone()),
-                            )
-                            .when(approval.state != "open", |x| x.child(faint("answered"))),
-                    );
-                if let Some(panel) = approval_detail_panel(approval) {
-                    card_body = card_body.child(panel);
-                }
+                let mut actions = div().flex().flex_none().gap_2().flex_wrap();
                 if approval.state == "open" {
-                    let mut actions = div().flex().justify_end().gap_2().flex_wrap();
                     for (position, option) in approval.options.iter().enumerate() {
                         let approval_id = approval.id.clone();
                         let option_id = option.id.clone();
@@ -1356,7 +1328,39 @@ pub fn transcript_screen(
                                 );
                             })));
                     }
-                    card_body = card_body.child(actions);
+                }
+                let mut card_body = card()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .py_2()
+                    .px_3()
+                    .bg(rgb(tokens::BG_SURFACE_2))
+                    .border_color(rgb(tokens::LINE_FAINT))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .flex_wrap()
+                            .child(status_dot(if approval.state == "open" {
+                                tokens::NEEDS
+                            } else {
+                                tokens::STATUS_RUNNING
+                            }))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(120.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(tokens::TEXT_HI))
+                                    .child(approval.question.clone()),
+                            )
+                            .when(approval.state != "open", |x| x.child(faint("answered")))
+                            .child(actions),
+                    );
+                if let Some(panel) = approval_detail_panel(approval) {
+                    card_body = card_body.child(panel);
                 }
                 body = body.child(card_body);
             }
@@ -3385,11 +3389,11 @@ impl ShellView {
             .flex_col()
             .gap_2()
             .w_full()
-            .rounded(px(tokens::RADIUS_COMPOSER))
-            .bg(rgba(0x26292de6))
-            .border_1()
-            .border_color(rgba(0xffffff10))
-            .p_3()
+            .border_t_1()
+            .border_color(rgb(tokens::LINE))
+            .bg(rgb(tokens::BG_SURFACE_0))
+            .px_6()
+            .py_3()
             .child(input);
         if self.model_picker_open {
             out = out.child(self.model_picker_panel(cx));
@@ -3672,14 +3676,7 @@ impl ShellView {
                         &self.transcript_scroll,
                         cx,
                     ))
-                    .child(
-                        div()
-                            .flex()
-                            .justify_center()
-                            .px_6()
-                            .pb_6()
-                            .child(self.interactive_composer(compact, cx)),
-                    ),
+                    .child(self.interactive_composer(compact, cx)),
             )
             .when(self.context_visible && show_overview, |x| {
                 x.child(context_pane(
