@@ -27,7 +27,8 @@ function scripted(caps: Partial<AdapterCapabilities & { compaction: boolean }>, 
     probe: fakeAdapter.probe.bind(fakeAdapter),
     start(input: StartInput): AsyncIterable<AdapterEvent> {
       a.starts.push(input.prompt); a.inputs.push(input); const n = a.starts.length;
-      return (async function*() { yield { t: 'session', adapterSessionId: `s${n}` } as AdapterEvent; for (const e of events(n, input)) yield e; if (hold) await new Promise<void>((r) => { a.release = r; }); yield { t: 'done', stopReason: 'end_turn' } as AdapterEvent; })();
+      let release!: () => void; const held = new Promise<void>((r) => { release = r; }); a.release = release;
+      return (async function*() { yield { t: 'session', adapterSessionId: `s${n}` } as AdapterEvent; for (const e of events(n, input)) yield e; if (hold) await held; yield { t: 'done', stopReason: 'end_turn' } as AdapterEvent; })();
     },
     resume(input: StartInput) { return a.start(input); },
     async cancel() { a.release(); },
@@ -54,7 +55,7 @@ beforeAll(async () => {
   api = new Hono(); api.use('*', async (c, next) => { c.set('userId' as never, c.req.header('x-user') as never); await next(); }); api.onError((err, c) => (err instanceof ApiFailure ? apiError(c, err.kind, err.message) : apiError(c, 'Internal', String(err)))); api.route('/api/v1', createRunnerQueueRoute(runner).app);
 }, 30_000);
 afterAll(async () => { for (const a of [steerer, holder, coder]) a.release(); await runner.drain(); await pool.end(); if (container) await exec('docker', ['rm', '-f', container]).catch(() => undefined); });
-async function until<T>(fn: () => Promise<T>, ok: (v: T) => boolean): Promise<T> { let v = await fn(); for (let i = 0; i < 80 && !ok(v); i++) { await sleep(100); v = await fn(); } return v; }
+async function until<T>(fn: () => Promise<T>, ok: (v: T) => boolean): Promise<T> { let v = await fn(); for (let i = 0; i < 80 && !ok(v); i++) { await sleep(100); v = await fn(); } if (!ok(v)) throw new Error(`until timed out after 8s waiting for ${ok.toString().slice(0, 140)}; last value: ${JSON.stringify(v)?.slice(0, 300)}`); return v; }
 const live = (id: string) => until(async () => runner.running.has(id), Boolean);
 const runs = (id: string) => pool.query('SELECT state,ended_at,error FROM runs WHERE thread_id=$1 ORDER BY ordinal', [id]).then((r) => r.rows);
 const kinds = (id: string, kind: string) => pool.query('SELECT payload FROM events WHERE thread_id=$1 AND kind=$2 ORDER BY seq', [id, kind]).then((r) => r.rows.map((x) => x.payload));
