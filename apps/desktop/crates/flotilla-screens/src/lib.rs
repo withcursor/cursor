@@ -399,7 +399,7 @@ pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>)
                 .flex()
                 .items_center()
                 .justify_between()
-                .child(section_label(format!("NEEDS YOU {}", needs.len())))
+                .child(section_label("Needs you"))
                 .child(needs_count(needs.len())),
         );
     for (i, need) in needs.iter().enumerate() {
