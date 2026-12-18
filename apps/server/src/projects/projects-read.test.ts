@@ -46,6 +46,15 @@ describe('projects and read APIs', () => {
     const threads = await (await app.request('http://local/api/v1/threads')).json() as { id: string }[];
     expect(threads.map((x) => x.id)).toEqual(['thr_1', 'thr_2']);
     expect((await app.request('http://local/api/v1/threads/thr_b')).status).toBe(404);
+    expect((await app.request('http://local/api/v1/threads/thr_b/messages?limit=-1')).status).toBe(404);
+    const page = await app.request('http://local/api/v1/threads/thr_1/messages?limit=1');
+    expect(await page.json()).toMatchObject([{ id: 'evt_1' }]);
+    for (const query of ['limit=0', 'limit=-1', 'limit=1.5', 'limit=NaN', 'after=-1', 'after=invalid', 'after=9007199254740992']) {
+      const response = await app.request(`http://local/api/v1/threads/thr_1/messages?${query}`);
+      expect.soft(response.status, query).toBe(400);
+    }
+    const pastEnd = await app.request('http://local/api/v1/threads/thr_1/messages?after=2147483648');
+    expect(await pastEnd.json()).toEqual([]);
     const messages = await (await app.request('http://local/api/v1/threads/thr_1/messages')).json() as { id: string; seq: number }[];
     expect(messages.map((x) => x.id)).toEqual(['evt_1', 'evt_2']);
     const after = await (await app.request('http://local/api/v1/threads/thr_1/messages?after=1')).json() as { id: string }[];

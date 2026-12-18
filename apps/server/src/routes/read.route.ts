@@ -36,8 +36,11 @@ export function createReadRoute(pool = new pg.Pool({ connectionString: process.e
   app.get('/threads/:id/messages', async (c) => {
     if (!(await canViewThread(pool, c.req.param('id'), userId(c)))) return c.json({ error: 'not found' }, 404);
     const after = Number(c.req.query('after') ?? 0);
-    const limit = Math.min(Number(c.req.query('limit') ?? 100), 500);
-    const rows = await pool.query(`SELECT id,thread_id,seq,run_id,kind,at,source,trust,payload,request_id FROM events WHERE thread_id=$1 AND seq>$2 AND EXISTS (SELECT 1 FROM threads t WHERE t.id=$1 AND ${viewable('$4')}) ORDER BY seq LIMIT $3`, [c.req.param('id'), after, limit, userId(c)]);
+    const limit = Number(c.req.query('limit') ?? 100);
+    if (!Number.isSafeInteger(after) || after < 0 || !Number.isSafeInteger(limit) || limit < 1) {
+      return c.json({ error: 'after must be a non-negative integer and limit a positive integer' }, 400);
+    }
+    const rows = await pool.query(`SELECT id,thread_id,seq,run_id,kind,at,source,trust,payload,request_id FROM events WHERE thread_id=$1 AND seq>$2::bigint AND EXISTS (SELECT 1 FROM threads t WHERE t.id=$1 AND ${viewable('$4')}) ORDER BY seq LIMIT $3`, [c.req.param('id'), after, Math.min(limit, 500), userId(c)]);
     return c.json(rows.rows.map(camel));
   });
   app.get('/approvals', async (c) => {
