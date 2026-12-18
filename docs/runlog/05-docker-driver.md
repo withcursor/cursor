@@ -50,3 +50,30 @@ apps/server lint: Done
 
 - Claude/Codex install flags and versions are not installed in the image; the handoff allows local build args, but no vendor install documentation was verified in this unit.
 - CLI-home exclusions beyond Claude `projects/` are unverified.
+
+## Local shipping checks on 2026-12-18
+
+Local Docker images and a disposable loopback Compose project. The default suite skips the machine integration test. The separate invocation below enabled it. Live vendor logins, Sysbox, Lima, guest boot and Wayland behavior remain unverified.
+
+```text
+$ make check verify
+pnpm -r typecheck
+apps/server typecheck: Done
+pnpm -r test
+apps/web test:       Tests  95 passed (95)
+apps/server test:  Test Files  122 passed (122)
+apps/server test:       Tests  461 passed | 1 skipped (462)
+pnpm -r lint
+apps/web lint: Found 4 warnings and 0 errors.
+apps/server lint: Found 12 warnings and 0 errors.
+docker build -f deploy/thread.Dockerfile -t flotilla-thread:dev .
+docker compose -p flotilla-verify up -d --build --wait
+curl -fsS --retry 20 --retry-all-errors --retry-connrefused --retry-delay 1 localhost:8080/healthz
+okdocker compose -p flotilla-verify down -v
+make check verify exit=0
+$ FLOTILLA_DOCKER_IT=1 pnpm --filter @flotilla/server exec vitest run --maxWorkers=1 src/machines/machines.test.ts
+ ✓ src/machines/machines.test.ts (19 tests) 8101ms
+   ✓ docker integration > hardens, isolates, cancels, copies cli home, copies files, and reaps  6026ms
+ Test Files  1 passed (1)
+      Tests  19 passed (19)
+```
