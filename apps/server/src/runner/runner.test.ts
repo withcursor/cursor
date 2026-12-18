@@ -4,8 +4,8 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate } from '../db/migrate.js';
 import { EventStore } from '../events/store.js';
-import { fakeAdapter } from '@flotilla/adapter-fake';
-import type { ProcessHandle, ProcessTransport } from '@flotilla/core/types';
+import { FakeAdapter, fakeAdapter } from '@flotilla/adapter-fake';
+import type { AdapterEvent, ProcessHandle, ProcessTransport } from '@flotilla/core/types';
 import { ThreadRunner } from './runner.js';
 
 const exec = promisify(execFile);
@@ -35,6 +35,20 @@ describe('thread runner',()=>{
     expect(kinds).toContain('run.started'); expect(kinds).toContain('agent.delta'); expect(kinds).toContain('cost.entry');
     expect((await pool.query('SELECT state FROM runs WHERE thread_id=$1',[a.id as string])).rows[0].state).toBe('completed');
   },20_000);
+  it('charges each usage delta once even when cumulative reports repeat', async () => {
+    const adapter = new FakeAdapter();
+    adapter.start = async function* (): AsyncIterable<AdapterEvent> {
+      yield { t: 'usage', cumulative: false, usdMicro: 100, inputTokens: 2 };
+      yield { t: 'usage', cumulative: true, usdMicro: 300, inputTokens: 5 };
+      yield { t: 'usage', cumulative: true, usdMicro: 300, inputTokens: 5 };
+    };
+    const metered = new ThreadRunner({ ...runner.deps, adapters: new Map([['fake', adapter]]) });
+    const thread = await metered.createThread({ ownerId: 'usr_test', title: 'meter', prompt: 'hello' });
+    await metered.drain();
+    const { rows } = await pool.query('SELECT t.spent, r.usage FROM threads t JOIN runs r ON r.thread_id=t.id WHERE t.id=$1', [thread.id]);
+    expect(rows[0].usage).toMatchObject({ usd: 300, inputTokens: 5 });
+    expect(rows[0].spent).toEqual(rows[0].usage);
+  });
   it('pauses at cap and raise resumes',async()=>{
     const t=await runner.createThread({ownerId:'usr_test',title:'budget',prompt:'hello',maxUsd:1000,requestId:'req-budget'});
     await waitFor(`SELECT * FROM approvals WHERE thread_id=$1 AND kind='budget' AND state='open'`,[t.id as string]);
