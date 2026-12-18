@@ -213,11 +213,17 @@ describe('runner queue', () => {
     await pool.query(`INSERT INTO runs (id,thread_id,ordinal,trigger,state,usage) VALUES ('run_dead',$1,99,'{}','running','{}')`, [t.id]);
     const { item } = await runner.message(t.id, 'lost?', 'queue', 'usr_q'); await runner.drain();
     await pool.query(`UPDATE runs SET ended_at=NULL WHERE id='run_dead'`); await pool.query(`UPDATE thread_inbox SET state='delivered',run_id='run_dead' WHERE id=$1`, [item!.id]);
+    await pool.query("INSERT INTO budget_holds (scope,scope_id,run_id,amount) VALUES ('thread',$1,'run_dead',100)", [t.id]);
+    await pool.query(`INSERT INTO cost_entries (thread_id, run_id, source, delta, price_table_version)
+      VALUES ($1,'run_dead','vendor-usd','{"usd":17,"inputTokens":3}','test'), ($1,'run_dead','vendor-usd','{"usd":2,"outputTokens":1}','test')`, [t.id]);
     const restarted = new ThreadRunner({ store: new EventStore(url), driver: driver as never, adapters });
     await restarted.recoverClaimed(); await restarted.drain();
     expect((await pool.query(`SELECT state,ended_at FROM runs WHERE id='run_dead'`)).rows[0]).toMatchObject({ state: 'failed', ended_at: expect.any(Date) });
     expect((await pool.query('SELECT state,run_id FROM thread_inbox WHERE id=$1', [item!.id])).rows[0].run_id).not.toBe('run_dead');
     expect(plain.starts.filter((p) => p === 'lost?').length).toBe(2);
+    expect.soft((await pool.query("SELECT amount FROM budget_holds WHERE run_id='run_dead'")).rows).toEqual([]);
+    expect.soft((await pool.query("SELECT usage FROM runs WHERE id='run_dead'")).rows[0].usage)
+      .toEqual({ usd: 19, inputTokens: 3, outputTokens: 1, cacheTokens: 0, machineSec: 0 });
     await restarted.pool.end();
   }, 20_000);
 });

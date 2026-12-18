@@ -457,7 +457,18 @@ export class ThreadRunner {
   }
   /** At startup, runs without ended_at belong to a dead process: end them and re-queue the messages they had claimed. */
   async recoverClaimed(): Promise<void> {
-    const rows = await this.pool.query(`WITH orphan AS (UPDATE runs SET state='failed',ended_at=now() WHERE ended_at IS NULL RETURNING id),
+    const rows = await this.pool.query(`WITH orphan AS (
+        UPDATE runs r SET state='failed', ended_at=now(), usage=(
+          SELECT jsonb_build_object(
+            'usd', COALESCE(sum((delta->>'usd')::numeric),0),
+            'inputTokens', COALESCE(sum((delta->>'inputTokens')::numeric),0),
+            'outputTokens', COALESCE(sum((delta->>'outputTokens')::numeric),0),
+            'cacheTokens', COALESCE(sum((delta->>'cacheTokens')::numeric),0),
+            'machineSec', COALESCE(sum((delta->>'machineSec')::numeric),0)
+          ) FROM cost_entries WHERE run_id=r.id
+        ) WHERE ended_at IS NULL RETURNING id
+      ),
+      released AS (DELETE FROM budget_holds WHERE run_id IN (SELECT id FROM orphan)),
       items AS (UPDATE thread_inbox SET state='pending',delivered_at=NULL,run_id=NULL WHERE state='delivered' AND run_id IN (SELECT id FROM orphan) RETURNING thread_id)
       SELECT DISTINCT thread_id FROM items`);
     for (const r of rows.rows) this.kick(r.thread_id as string);
