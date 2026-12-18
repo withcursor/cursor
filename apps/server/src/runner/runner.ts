@@ -344,84 +344,84 @@ export class ThreadRunner {
     const pooled = this.pooled(thread, place);
     let machine: { containerId: string; repairPrompt?: string | null; sharedMachine?: string } = { containerId: '' };
     try { machine = await this.machineFor(thread, project, runToken ? { FLOTILLA_MCP_TOKEN: runToken.token } : {}, place); } catch (err) { tokenService?.endRun(runId); return this.failStart(threadId, runId, err); }
-    if (Object.keys(prepared.env).length || (pooled && 'copyIn' in this.deps.driver)) {
-      try {
-        if (!('copyIn' in this.deps.driver)) throw new Error('machine driver cannot receive the secrets file');
-        await (this.deps.driver as Driver & {copyIn(id:string,dir:string,tar:Buffer):Promise<void>}).copyIn(machine.containerId, '/run', secretsTar(prepared.env));
-      } catch (err) {
-        tokenService?.endRun(runId);
-        await (pooled ? this.deps.machines!.release(machine.sharedMachine ?? threadId) : this.free(machine.containerId)).catch(() => undefined);
-        return this.failStart(threadId, runId, new Error('secrets file could not be written to the machine', { cause: err }));
-      }
-    }
-    const mcp = adapter.manifest.capabilities?.mcp && 'copyIn' in this.deps.driver ? await this.deps.mcp?.prepare(threadId, prepared.env).catch(() => null) ?? null : null;
-    if ((runToken || mcp) && 'copyIn' in this.deps.driver) try { await (this.deps.driver as Driver & {copyIn(id:string,dir:string,tar:Buffer):Promise<void>}).copyIn(machine.containerId, '/run', captainMcpTar(runToken?.token ?? null, mcp?.config.mcpServers ?? {})); } catch (err) {
-      await (pooled ? this.deps.machines!.release(machine.sharedMachine ?? threadId) : this.free(machine.containerId)).catch(() => undefined);
-      return this.failStart(threadId, runId, new Error('MCP config could not be written to the machine', { cause: err }));
-    }
-    let transport: ReturnType<Driver['transport']>;
-    try { transport = this.deps.driver.transport(machine.containerId); } catch (err) { tokenService?.endRun(runId); throw err; }
-    let usage = { ...zero }; let state: 'completed' | 'cancelled' | 'failed' | 'paused_budget' | 'run_out' = 'completed'; let error: AdapterError | null = null; const started = Date.now();
-    const eventSecrets = { ...this.deps.secrets, ...prepared.env, ...(runToken ? { FLOTILLA_MCP_TOKEN: runToken.token } : {}), ...mcp?.secrets };
-    const scrubber = createDeltaScrubber(eventSecrets);
-    const item = await this.inbox.claim(threadId, runId); const planRun = item?.plan === true || thread.plan_mode === true;
-    if (item?.plan && !thread.plan_mode) await this.pool.query('UPDATE threads SET plan_mode=true WHERE id=$1', [threadId]);
-    const files = item?.attachments.length ? await this.copyAttachments(machine.containerId, item.attachments) : [];
-    const notes: string[] = []; if (machine.repairPrompt) notes.push(machine.repairPrompt); for (const hook of beforeRunHooks) { const note = await hook({ thread, project, runId, transport, containerId: machine.containerId, driver: this.deps.driver }).catch(() => undefined); if (note) notes.push(note); }
-    let prompt = item ? `${notes.length ? `${notes.join('\n\n')}\n\n` : ''}${planRun ? PLAN_PROMPT : ''}${item.text}${files.length ? `\n\nAttached files:\n${files.map((f) => `- ${f}`).join('\n')}` : ''}` : '';
-    const cwd = place.cwd ?? (project?.repo ? '/workspace/repo' : '/workspace');
-    if (place.cwd) {
-      const probe = transport.spawn(['sh', '-c', 'test -d "$1"', 'sh', place.cwd], { cwd: '/', env: {} });
-      const ready = await probe.exit.then((x) => x.code === 0, () => false);
-      if (!ready) {
-        tokenService?.endRun(runId);
-        await (pooled ? this.deps.machines!.release(machine.sharedMachine ?? threadId) : this.free(machine.containerId)).catch(() => undefined);
-        return this.failStart(threadId, runId, new Error('copied side-chat workspace is missing'));
-      }
-    }
-    for (const hook of beforePromptHooks) prompt = await hook({ thread, project, runId, containerId: machine.containerId, driver: this.deps.driver, transport, cwd, prompt, text: item?.text ?? '' }).catch((err) => { console.warn('before-prompt hook', (err as Error).message); return prompt; });
-    const eng = thread.engine as { model?: string | null; effort?: string | null };
-    this.live.set(threadId, { runId, adapter, sessionId: null });
-    let stream: AsyncIterable<AdapterEvent>;
-    const startInput = { runId: runId as never, threadId: threadId as never, prompt, cwd, env: (thread.engine as Row).adapter === 'fake' ? { ...prepared.env, FLOTILLA_THREAD_ROLE: thread.role } : prepared.env, transport, resumeSessionId: null, attachments: files, model: eng.model ?? null, effort: eng.effort ?? null, contextWindow: (thread.engine as Row).contextWindow ?? null, vendorBudget: { maxMicroUsd: hold?.amount ?? null }, auth: { kind: 'none' }, mcpConfigPath: runToken || mcp ? '/run/flotilla/mcp.json' : null, images: [] };
-    try { stream = place.resumeSessionId ? adapter.resume({ ...startInput, adapterSessionId: place.resumeSessionId } as never) : adapter.start(startInput as never); } catch (err) { tokenService?.endRun(runId); throw err; }
+    let startedAdapter = false;
     try {
-      for await (const event of stream) {
-        if (this.cancelled.has(threadId)) { state = 'cancelled'; await adapter.cancel(runId as never).catch(() => undefined); break; }
-        if (event.t === 'session') { this.live.set(threadId, { runId, adapter, sessionId: event.adapterSessionId }); await this.pool.query('UPDATE runs SET adapter_session_id=$2 WHERE id=$1', [runId, event.adapterSessionId]); }
-        await this.adapterEvent(threadId, runId, event, scrubber, eventSecrets);
-        if (event.t === 'usage') {
-          const m = meter({ threadId: threadId as never, runId: runId as never, at: new Date().toISOString() }, usage, event, null, placeholderPriceTable);
-          usage = m.next;
-          await this.pool.query('INSERT INTO cost_entries (thread_id,run_id,source,model,delta,price_table_version) VALUES ($1,$2,$3,$4,$5,$6)', [threadId, runId, m.entry.source, m.entry.model, JSON.stringify(m.entry.delta), m.entry.priceTableVersion]);
-          await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: runId as never, kind: 'cost.entry', source: 'kernel', trust: 'trusted', payload: m.entry }] as never);
-          const { delta } = m.entry;
-          await this.pool.query(`UPDATE threads SET spent=jsonb_build_object('usd',(spent->>'usd')::numeric+$2::numeric,'inputTokens',(spent->>'inputTokens')::numeric+$3::numeric,'outputTokens',(spent->>'outputTokens')::numeric+$4::numeric,'cacheTokens',(spent->>'cacheTokens')::numeric+$5::numeric,'machineSec',(spent->>'machineSec')::numeric+$6::numeric),updated_at=now() WHERE id=$1`, [threadId, delta.usd, delta.inputTokens, delta.outputTokens, delta.cacheTokens, delta.machineSec]);
-          const fence = inRunFence({ estimate: usage, wallSec: (Date.now()-started)/1000, hold: hold ?? { scope: 'thread', scopeId: threadId, runId: runId as RunId, amount: Infinity }, policy });
-          if (fence !== 'continue') { state = 'paused_budget'; await adapter.cancel(runId as never).catch(() => undefined); await this.pauseBudget(threadId, runId, fence.stop); break; }
+      if (Object.keys(prepared.env).length || (pooled && 'copyIn' in this.deps.driver)) {
+        try {
+          if (!('copyIn' in this.deps.driver)) throw new Error('machine driver cannot receive the secrets file');
+          await (this.deps.driver as Driver & {copyIn(id:string,dir:string,tar:Buffer):Promise<void>}).copyIn(machine.containerId, '/run', secretsTar(prepared.env));
+        } catch (err) {
+          throw new Error('secrets file could not be written to the machine', { cause: err });
         }
-        if (event.t === 'done' && event.stopReason === 'error') { state = 'failed'; error = adapterError(scrub(event.error ?? '', eventSecrets) as string); }
-        if (event.t === 'done' && event.stopReason === 'run_out' && state === 'completed') state = 'run_out';
-        if (event.t === 'done' && event.stopReason === 'cancelled' && state === 'completed') state = 'cancelled';
       }
-      const tail = scrubber.flush(); if (tail) await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: runId as never, kind: 'agent.delta', source: 'adapter', trust: 'trusted', payload: { text: tail } }] as never);
-    } finally {
+      const mcp = adapter.manifest.capabilities?.mcp && 'copyIn' in this.deps.driver ? await this.deps.mcp?.prepare(threadId, prepared.env).catch(() => null) ?? null : null;
+      if ((runToken || mcp) && 'copyIn' in this.deps.driver) try { await (this.deps.driver as Driver & {copyIn(id:string,dir:string,tar:Buffer):Promise<void>}).copyIn(machine.containerId, '/run', captainMcpTar(runToken?.token ?? null, mcp?.config.mcpServers ?? {})); } catch (err) {
+        throw new Error('MCP config could not be written to the machine', { cause: err });
+      }
+      const transport = this.deps.driver.transport(machine.containerId);
+      let usage = { ...zero }; let state: 'completed' | 'cancelled' | 'failed' | 'paused_budget' | 'run_out' = 'completed'; let error: AdapterError | null = null; const started = Date.now();
+      const eventSecrets = { ...this.deps.secrets, ...prepared.env, ...(runToken ? { FLOTILLA_MCP_TOKEN: runToken.token } : {}), ...mcp?.secrets };
+      const scrubber = createDeltaScrubber(eventSecrets);
+      const item = await this.inbox.claim(threadId, runId); const planRun = item?.plan === true || thread.plan_mode === true;
+      if (item?.plan && !thread.plan_mode) await this.pool.query('UPDATE threads SET plan_mode=true WHERE id=$1', [threadId]);
+      const files = item?.attachments.length ? await this.copyAttachments(machine.containerId, item.attachments) : [];
+      const notes: string[] = []; if (machine.repairPrompt) notes.push(machine.repairPrompt); for (const hook of beforeRunHooks) { const note = await hook({ thread, project, runId, transport, containerId: machine.containerId, driver: this.deps.driver }).catch(() => undefined); if (note) notes.push(note); }
+      let prompt = item ? `${notes.length ? `${notes.join('\n\n')}\n\n` : ''}${planRun ? PLAN_PROMPT : ''}${item.text}${files.length ? `\n\nAttached files:\n${files.map((f) => `- ${f}`).join('\n')}` : ''}` : '';
+      const cwd = place.cwd ?? (project?.repo ? '/workspace/repo' : '/workspace');
+      if (place.cwd) {
+        const probe = transport.spawn(['sh', '-c', 'test -d "$1"', 'sh', place.cwd], { cwd: '/', env: {} });
+        const ready = await probe.exit.then((x) => x.code === 0, () => false);
+        if (!ready) {
+          throw new Error('copied side-chat workspace is missing');
+        }
+      }
+      for (const hook of beforePromptHooks) prompt = await hook({ thread, project, runId, containerId: machine.containerId, driver: this.deps.driver, transport, cwd, prompt, text: item?.text ?? '' }).catch(() => prompt);
+      const eng = thread.engine as { model?: string | null; effort?: string | null };
+      const startInput = { runId: runId as never, threadId: threadId as never, prompt, cwd, env: (thread.engine as Row).adapter === 'fake' ? { ...prepared.env, FLOTILLA_THREAD_ROLE: thread.role } : prepared.env, transport, resumeSessionId: null, attachments: files, model: eng.model ?? null, effort: eng.effort ?? null, contextWindow: (thread.engine as Row).contextWindow ?? null, vendorBudget: { maxMicroUsd: hold?.amount ?? null }, auth: { kind: 'none' }, mcpConfigPath: runToken || mcp ? '/run/flotilla/mcp.json' : null, images: [] };
+      const stream = place.resumeSessionId ? adapter.resume({ ...startInput, adapterSessionId: place.resumeSessionId } as never) : adapter.start(startInput as never);
+      startedAdapter = true;
+      this.live.set(threadId, { runId, adapter, sessionId: null });
+      try {
+        for await (const event of stream) {
+          if (this.cancelled.has(threadId)) { state = 'cancelled'; await adapter.cancel(runId as never).catch(() => undefined); break; }
+          if (event.t === 'session') { this.live.set(threadId, { runId, adapter, sessionId: event.adapterSessionId }); await this.pool.query('UPDATE runs SET adapter_session_id=$2 WHERE id=$1', [runId, event.adapterSessionId]); }
+          await this.adapterEvent(threadId, runId, event, scrubber, eventSecrets);
+          if (event.t === 'usage') {
+            const m = meter({ threadId: threadId as never, runId: runId as never, at: new Date().toISOString() }, usage, event, null, placeholderPriceTable);
+            usage = m.next;
+            await this.pool.query('INSERT INTO cost_entries (thread_id,run_id,source,model,delta,price_table_version) VALUES ($1,$2,$3,$4,$5,$6)', [threadId, runId, m.entry.source, m.entry.model, JSON.stringify(m.entry.delta), m.entry.priceTableVersion]);
+            await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: runId as never, kind: 'cost.entry', source: 'kernel', trust: 'trusted', payload: m.entry }] as never);
+            const { delta } = m.entry;
+            await this.pool.query(`UPDATE threads SET spent=jsonb_build_object('usd',(spent->>'usd')::numeric+$2::numeric,'inputTokens',(spent->>'inputTokens')::numeric+$3::numeric,'outputTokens',(spent->>'outputTokens')::numeric+$4::numeric,'cacheTokens',(spent->>'cacheTokens')::numeric+$5::numeric,'machineSec',(spent->>'machineSec')::numeric+$6::numeric),updated_at=now() WHERE id=$1`, [threadId, delta.usd, delta.inputTokens, delta.outputTokens, delta.cacheTokens, delta.machineSec]);
+            const fence = inRunFence({ estimate: usage, wallSec: (Date.now()-started)/1000, hold: hold ?? { scope: 'thread', scopeId: threadId, runId: runId as RunId, amount: Infinity }, policy });
+            if (fence !== 'continue') { state = 'paused_budget'; await adapter.cancel(runId as never).catch(() => undefined); await this.pauseBudget(threadId, runId, fence.stop); break; }
+          }
+          if (event.t === 'done' && event.stopReason === 'error') { state = 'failed'; error = adapterError(scrub(event.error ?? '', eventSecrets) as string); }
+          if (event.t === 'done' && event.stopReason === 'run_out' && state === 'completed') state = 'run_out';
+          if (event.t === 'done' && event.stopReason === 'cancelled' && state === 'completed') state = 'cancelled';
+        }
+        const tail = scrubber.flush(); if (tail) await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: runId as never, kind: 'agent.delta', source: 'adapter', trust: 'trusted', payload: { text: tail } }] as never);
+      } catch {
+        state = 'failed';
+        error = adapterError('Adapter stream failed');
+      }
       this.live.delete(threadId);
-      tokenService?.endRun(runId);
       await this.pool.query('DELETE FROM budget_holds WHERE run_id=$1', [runId]);
       await this.pool.query('UPDATE runs SET state=$2,ended_at=now(),usage=$3,error=$4 WHERE id=$1', [runId, state, JSON.stringify(usage), error && JSON.stringify(error)]);
       let ranOut: { switchedTo: string } | { approvalId: string } | null = null;
       if (state === 'run_out') { if (item) await this.inbox.add({ threadId, text: item.text, mode: 'queue', plan: item.plan, by: null, ownerId: thread.owner_id as string, attachments: item.attachments, priority: 1 }); ranOut = await this.deps.runOut?.onRunOut(threadId).catch(() => null) ?? null; }
       await this.pool.query(`UPDATE threads SET status=$2,updated_at=now() WHERE id=$1`, [threadId, state === 'run_out' ? (ranOut && 'switchedTo' in ranOut ? 'queued' : 'paused') : state === 'paused_budget' ? 'paused' : state === 'completed' ? 'waiting' : state === 'cancelled' ? 'idle' : 'failed']);
       await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: runId as never, kind: 'run.ended', source: 'kernel', trust: 'trusted', payload: { state, usage, ...(error ? { error } : {}) } }, ...(ranOut ? [{ runId: null, kind: 'switchedTo' in ranOut ? 'thread.status' : 'approval.requested', source: 'kernel', trust: 'trusted', payload: 'switchedTo' in ranOut ? { status: 'queued', runOut: true, connectionId: ranOut.switchedTo } : { approvalId: ranOut.approvalId, kind: 'run-out' } }] : [])] as never);
-      try {
-        if (planRun && state === 'completed') await this.openPlanGate(thread, runId);
-        for (const hook of planRun ? [] : afterRunHooks) await hook({ thread, project, runId, state, containerId: machine.containerId, driver: this.deps.driver }).catch(() => undefined);
-      } finally {
-        await (pooled ? this.deps.machines!.release(machine.sharedMachine ?? threadId) : this.free(machine.containerId)).catch(() => undefined);
-        this.containers.delete(threadId);
-        this.cancelled.delete(threadId);
-      }
+      if (planRun && state === 'completed') await this.openPlanGate(thread, runId);
+      for (const hook of planRun ? [] : afterRunHooks) await hook({ thread, project, runId, state, containerId: machine.containerId, driver: this.deps.driver }).catch(() => undefined);
+    } catch (err) {
+      if (!startedAdapter) return await this.failStart(threadId, runId, err);
+      throw err;
+    } finally {
+      tokenService?.endRun(runId);
+      await (pooled ? this.deps.machines!.release(machine.sharedMachine ?? threadId) : this.free(machine.containerId)).catch(() => undefined);
+      this.containers.delete(threadId);
+      this.cancelled.delete(threadId);
     }
   }
   private async adapterEvent(threadId: string, runId: string, event: AdapterEvent, scrubber: ReturnType<typeof createDeltaScrubber>, eventSecrets: Record<string,string> = this.deps.secrets ?? {}): Promise<void> {

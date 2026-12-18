@@ -65,6 +65,31 @@ describe('thread runner',()=>{
     const { rows } = await pool.query('SELECT state FROM runs WHERE thread_id=$1 ORDER BY ordinal', [thread.id]);
     expect(rows.map(row => row.state)).toEqual(['completed', 'paused_budget']);
   });
+  it.each(['start', 'stream'] as const)('records adapter failure during %s and releases the machine and hold', async (phase) => {
+    const adapter = new FakeAdapter();
+    adapter.start = () => {
+      if (phase === 'start') throw new Error('start failed');
+      return (async function* (): AsyncIterable<AdapterEvent> {
+        yield { t: 'usage', cumulative: false, usdMicro: 17 };
+        throw new Error('stream failed');
+      })();
+    };
+    const stopped: string[] = [];
+    const failing = new ThreadRunner({
+      ...runner.deps,
+      adapters: new Map([['fake', adapter]]),
+      driver: { ...runner.deps.driver, stop: async id => { stopped.push(id); } }
+    });
+    const thread = await failing.createThread({ ownerId: 'usr_test', title: 'failure', prompt: 'hello', maxUsd: 100 });
+    await failing.drain();
+    const { rows } = await pool.query(`SELECT r.state, r.usage, i.state AS delivery,
+      (SELECT count(*)::int FROM budget_holds WHERE run_id=r.id) AS holds,
+      (SELECT payload->>'state' FROM events WHERE run_id=r.id AND kind='run.ended') AS outcome
+      FROM runs r JOIN thread_inbox i ON i.thread_id=r.thread_id WHERE r.thread_id=$1`, [thread.id]);
+    expect.soft(stopped).toEqual(['fake']);
+    expect(rows).toMatchObject([{ state: 'failed', outcome: 'failed', holds: 0,
+      delivery: phase === 'start' ? 'pending' : 'delivered', usage: { usd: phase === 'start' ? 0 : 17 } }]);
+  });
   it('pauses at cap and raise resumes',async()=>{
     const t=await runner.createThread({ownerId:'usr_test',title:'budget',prompt:'hello',maxUsd:1000,requestId:'req-budget'});
     await waitFor(`SELECT * FROM approvals WHERE thread_id=$1 AND kind='budget' AND state='open'`,[t.id as string]);
@@ -88,9 +113,9 @@ describe('thread runner',()=>{
     expect(item.attachments).toEqual(['file_first']); expect(item.state).toBe('waiting_upload');
     await runner.drain();
     expect((await pool.query('SELECT count(*)::int n FROM runs WHERE thread_id=$1',[t.id as string])).rows[0].n).toBe(0);
-    await pool.query(`UPDATE api_files SET uploaded_at=now() WHERE id='file_first'`);
+    await pool.query(`UPDATE api_files SET uploaded_at=now(),data='x' WHERE id='file_first'`);
     await runner.resumePending(); await runner.drain();
-    await waitFor(`SELECT 1 FROM runs WHERE thread_id=$1 AND state<>'running' AND state<>'starting'`,[t.id as string]);
+    expect((await pool.query('SELECT state FROM runs WHERE thread_id=$1', [t.id])).rows).toEqual([{ state: 'completed' }]);
     expect((await pool.query('SELECT state FROM thread_inbox WHERE thread_id=$1 ORDER BY created_at LIMIT 1',[t.id as string])).rows[0].state).toBe('delivered');
     await runner.stop(t.id as string,'usr_test');
   },20_000);
