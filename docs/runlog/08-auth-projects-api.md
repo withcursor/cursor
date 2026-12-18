@@ -45,3 +45,31 @@ apps/server lint: Done
 ## Unverified
 
 - Browser cookie behavior is tested through emitted Set-Cookie attributes, not a real browser.
+
+## Local shipping checks on 2026-12-18
+
+PostgreSQL 16 in Docker. Adapter behavior uses fixtures. Live vendor behavior remains unverified.
+
+b79ddf4 Thread message pagination rejects invalid inputs after checking visibility.
+
+```text
+AssertionError: limit=-1: expected 500 to be 400 // Object.is equality
+AssertionError: limit=1.5: expected 500 to be 400 // Object.is equality
+AssertionError: limit=NaN: expected 500 to be 400 // Object.is equality
+AssertionError: after=-1: expected 200 to be 400 // Object.is equality
+AssertionError: after=invalid: expected 500 to be 400 // Object.is equality
+AssertionError: after=9007199254740992: expected 500 to be 400 // Object.is equality
+$ pnpm --filter @flotilla/server exec vitest run src/projects/projects-read.test.ts
+Tests  2 passed (2)
+```
+
+1ab893c Setup and login reject malformed credentials before calling the auth store.
+
+```text
+AssertionError: setup: expected 500 to be 400 // Object.is equality
+AssertionError: setup: expected 403 to be 400 // Object.is equality
+AssertionError: login: expected 403 to be 400 // Object.is equality
+AssertionError: login: expected 401 to be 400 // Object.is equality
+$ pnpm --filter @flotilla/server exec vitest run src/auth/auth.test.ts
+Tests  7 passed (7)
+```
