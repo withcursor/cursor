@@ -226,8 +226,8 @@ mod tests {
     use super::*;
     use flotilla_screens::logic::SessionFile;
     use std::io::{Read, Write};
-    use std::path::PathBuf;
     use std::net::TcpListener;
+    use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
 
     static DOCKER_ENV_LOCK: Mutex<()> = Mutex::new(());
@@ -415,9 +415,13 @@ mod tests {
         let temp = TempDir::new();
         let (session_file, local_file) = files(&temp);
         let script = temp.0.join("cursor");
-        std::fs::write(&script, "#!/bin/sh
+        std::fs::write(
+            &script,
+            "#!/bin/sh
 exit 0
-").unwrap();
+",
+        )
+        .unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

@@ -5,18 +5,17 @@ use flotilla_store::{
     AppState, Need, NeedKind, crew_for, micro_usd_to_usd, needs_you, thread_rows,
 };
 use flotilla_ui_kit::{
-    brand_mark, button, cost_instrument, divider, meter, needs_bar, needs_count,
-    primary_button, register_fonts, thread_row, tokens,
+    brand_mark, button, cost_instrument, divider, meter, needs_bar, needs_count, primary_button,
+    register_fonts, thread_row, tokens,
 };
 use gpui::{
     Context, Div, FocusHandle, FontWeight, Render, SharedString, Stateful, Window, WindowBounds,
-    WindowOptions,
-    div, linear_color_stop, linear_gradient, prelude::*, px, rgb, size,
+    WindowOptions, div, linear_color_stop, linear_gradient, prelude::*, px, rgb, size,
 };
 
 use logic::{
-    Notifier, PaletteCommand, approval_actions, default_session_file, insecure_remote_http,
-    docker_problem, load_connection_credentials, local_install_file, palette_match,
+    Notifier, PaletteCommand, approval_actions, default_session_file, docker_problem,
+    insecure_remote_http, load_connection_credentials, local_install_file, palette_match,
     parse_composer, read_local_install, save_connection_credentials, spawn_local_stack,
     startup_log_file, window_title,
 };
@@ -376,7 +375,11 @@ fn need_card(need: &Need, index: usize, cx: &mut Context<ShellView>) -> Div {
 
 pub fn inbox_screen(state: &AppState, focus: usize, cx: &mut Context<ShellView>) -> Div {
     let needs = needs_you(state);
-    let running = state.threads.values().filter(|x| x.status == "running").count();
+    let running = state
+        .threads
+        .values()
+        .filter(|x| x.status == "running")
+        .count();
     let errors = state
         .threads
         .values()
@@ -537,7 +540,11 @@ pub fn transcript_screen(state: &AppState, selected_thread_id: Option<&str>) -> 
             .iter()
             .filter(|event| event.kind.contains("tool"))
             .count();
-        body = body.child(faint(format!("▸ {} events · {} tool calls", events.len(), tools)));
+        body = body.child(faint(format!(
+            "▸ {} events · {} tool calls",
+            events.len(),
+            tools
+        )));
         for event in events.iter().rev().take(20).rev() {
             let body_text = event
                 .data
@@ -558,12 +565,15 @@ pub fn transcript_screen(state: &AppState, selected_thread_id: Option<&str>) -> 
         }
     } else {
         for row in thread_rows(state).iter().take(20) {
-            body = body.child(thread_row(
-                row.title.clone(),
-                format!("{} · {}", row.status, row.id),
-                row.status == "running",
-                false,
-            ).child(faint(format!("{} · {}", row.status, row.id))));
+            body = body.child(
+                thread_row(
+                    row.title.clone(),
+                    format!("{} · {}", row.status, row.id),
+                    row.status == "running",
+                    false,
+                )
+                .child(faint(format!("{} · {}", row.status, row.id))),
+            );
         }
     }
     if state.threads.is_empty() && state.events.is_empty() {
@@ -629,7 +639,10 @@ pub fn diffs_screen() -> Div {
             .items_center()
             .gap_2()
             .py_10()
-            .child(text("No diff is attached to this thread yet", tokens::TEXT_1))
+            .child(text(
+                "No diff is attached to this thread yet",
+                tokens::TEXT_1,
+            ))
             .child(muted(
                 "diffs open in the review pane on web for now; no preview rows are invented here",
             )),
@@ -690,7 +703,10 @@ fn startup_log_tail() -> String {
         .rev()
         .collect::<Vec<_>>()
         .join("\n")
-        .replace("FLOTILLA_LOCAL_TOKEN=", "FLOTILLA_LOCAL_TOKEN=<redacted-was->");
+        .replace(
+            "FLOTILLA_LOCAL_TOKEN=",
+            "FLOTILLA_LOCAL_TOKEN=<redacted-was->",
+        );
     if text.trim().is_empty() {
         "no startup log yet".into()
     } else {
@@ -712,7 +728,9 @@ pub fn starting_screen(frame: u32, show_logs: bool, cx: &mut Context<ShellView>)
         .child(div().h(px(28.0)))
         .child(hero("starting cursor…"))
         .child(div().h(px(48.0)))
-        .child(faint("the app will open your inbox when the server answers."))
+        .child(faint(
+            "the app will open your inbox when the server answers.",
+        ))
         .child(div().h(px(10.0)))
         .child(
             div()
@@ -859,30 +877,41 @@ pub fn settings_screen(state: &AppState, cx: &mut Context<ShellView>) -> Div {
                 agents = agents.child(kv("No agent connected", "connect one to start work"));
             }
             agents.child(
-                div()
-                    .pt_2()
-                    .px_3()
-                    .child(
-                        button("connect an agent on web")
-                            .id("settings-connect-agent")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                let base = this
-                                    .client
-                                    .as_ref()
-                                    .map(|client| client.base_url.clone())
-                                    .unwrap_or_else(|| this.connect_server.clone());
-                                cx.open_url(&format!("{}/#/connections", base.trim_end_matches('/')));
-                            })),
-                    ),
+                div().pt_2().px_3().child(
+                    button("connect an agent on web")
+                        .id("settings-connect-agent")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let base = this
+                                .client
+                                .as_ref()
+                                .map(|client| client.base_url.clone())
+                                .unwrap_or_else(|| this.connect_server.clone());
+                            cx.open_url(&format!("{}/#/connections", base.trim_end_matches('/')));
+                        })),
+                ),
             )
         })
         .child(section_label("Keyboard shortcuts"))
         .child(keys)
         .child(faint("Shortcut remapping is edited on web for now."))
         .child(section_label("Connection"))
-        .child(card().flex().flex_col().py_2().child(kv("Server", "local fleet")).child(kv("Session", "signed in locally")))
+        .child(
+            card()
+                .flex()
+                .flex_col()
+                .py_2()
+                .child(kv("Server", "local fleet"))
+                .child(kv("Session", "signed in locally")),
+        )
         .child(section_label("About"))
-        .child(card().flex().flex_col().py_2().child(kv("Version", "dev")).child(kv("Logs", "~/.config/flotilla/startup.log")))
+        .child(
+            card()
+                .flex()
+                .flex_col()
+                .py_2()
+                .child(kv("Version", "dev"))
+                .child(kv("Logs", "~/.config/flotilla/startup.log")),
+        )
 }
 
 pub fn files_screen() -> Div {
@@ -964,7 +993,9 @@ pub fn approval_screen(state: &AppState, model: &ShellModel, cx: &mut Context<Sh
                 .gap_2()
                 .py_10()
                 .child(text("No open approval", tokens::TEXT_1))
-                .child(muted("decisions from running threads appear here when they need you")),
+                .child(muted(
+                    "decisions from running threads appear here when they need you",
+                )),
         )
     }
 }
@@ -1814,7 +1845,8 @@ impl ShellView {
             })
             .detach();
         } else if self.model.route == Route::NewThread {
-            self.composer_error = Some("not connected to a fleet; the thread was not created".into());
+            self.composer_error =
+                Some("not connected to a fleet; the thread was not created".into());
             self.composer_input = raw_input;
         }
     }
@@ -1829,7 +1861,12 @@ impl ShellView {
             .size_full()
             .p_8()
             .child(hero("what should the fleet do?"))
-            .child(div().w_full().max_w(px(720.0)).child(self.interactive_composer(cx)))
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(720.0))
+                    .child(self.interactive_composer(cx)),
+            )
     }
 
     fn workspace_heading(&self) -> Option<SharedString> {
@@ -2238,7 +2275,12 @@ impl Render for ShellView {
             .state
             .threads
             .values()
-            .filter_map(|thread| thread.spent.as_ref().map(|spent| micro_usd_to_usd(spent.usd)))
+            .filter_map(|thread| {
+                thread
+                    .spent
+                    .as_ref()
+                    .map(|spent| micro_usd_to_usd(spent.usd))
+            })
             .sum::<f64>();
         let cap = self
             .state
@@ -2371,7 +2413,11 @@ fn window_options(cx: &gpui::App) -> WindowOptions {
         titlebar.title = Some(SharedString::from("Cursor"));
     }
     options.app_id = Some("cursor".into());
-    options.window_bounds = Some(WindowBounds::centered(None, size(px(1440.0), px(900.0)), cx));
+    options.window_bounds = Some(WindowBounds::centered(
+        None,
+        size(px(1440.0), px(900.0)),
+        cx,
+    ));
     options.window_min_size = Some(size(px(960.0), px(640.0)));
     if let Ok(icon) = image::load_from_memory(tokens::CURSOR_ICON_PNG) {
         options.icon = Some(std::sync::Arc::new(icon.to_rgba8()));

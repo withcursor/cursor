@@ -230,7 +230,6 @@ impl SessionFile {
     }
 }
 
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalInstall {
     pub server_url: String,
