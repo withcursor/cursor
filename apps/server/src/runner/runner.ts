@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { safeActionTarget } from '@flotilla/core/kernel/actionGate';
-import type { AdapterEvent, CostTotals, ProcessTransport, Thread } from '@flotilla/core/types';
-import { meter, budgetZero, inRunFence } from '@flotilla/core/kernel/budget';
+import type { AdapterEvent, BudgetPolicy, CostTotals, ProcessTransport, RunId, Thread, ThreadId } from '@flotilla/core/types';
+import { meter, budgetZero, inRunFence, reserve } from '@flotilla/core/kernel/budget';
 import { placeholderPriceTable } from '@flotilla/core/kernel/priceTable';
 import { createDeltaScrubber, scrub } from '@flotilla/core/kernel/scrub';
 import { EventStore } from '../events/store.js';
@@ -318,14 +318,19 @@ export class ThreadRunner {
     await this.pool.query(`UPDATE threads SET status='working',updated_at=now() WHERE id=$1`, [threadId]);
     await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: runId as never, kind: 'run.started', source: 'kernel', trust: 'trusted', payload: { trigger } }] as never);
 
-    const policy = thread.budget as { maxUsd: number | null; maxWallSec: number | null; maxTokens: number | null; warnAt: number };
-    const reserveAmount = Math.min(20_000, Math.max(1, policy.maxUsd ?? 20_000));
+    const policy = { ...budget(), ...thread.budget as BudgetPolicy };
+    const reservation = reserve(
+      [{ scope: 'thread', scopeId: threadId, policy, spent: thread.spent as CostTotals, reserved: 0 }],
+      20_000,
+      { threadId: threadId as ThreadId, captainId: null, runId: runId as RunId }
+    );
     let gate: ({ why: string; shared: boolean } & Partial<SharedBudgetGate>) | null = null; for (const check of runGates) gate ??= await check(thread);
-    if (gate || (policy.maxUsd !== null && (thread.spent as CostTotals).usd >= policy.maxUsd)) { await this.pool.query(`UPDATE runs SET state='paused_budget',ended_at=now() WHERE id=$1`, [runId]); await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: runId as never, kind: 'run.ended', source: 'kernel', trust: 'trusted', payload: { state: 'paused_budget', usage: zero } }] as never); await this.notifyAfterRun(threadId, runId, 'paused_budget'); return this.pauseBudget(threadId, runId, gate?.why ?? 'budget', gate?.shared ? { scope: gate.scope ?? 'global', scopeId: gate.scopeId ?? 'global', window: gate.window ?? 'month' } : false); }
+    if (gate || !reservation.ok) { await this.pool.query(`UPDATE runs SET state='paused_budget',ended_at=now() WHERE id=$1`, [runId]); await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: runId as never, kind: 'run.ended', source: 'kernel', trust: 'trusted', payload: { state: 'paused_budget', usage: zero } }] as never); await this.notifyAfterRun(threadId, runId, 'paused_budget'); return this.pauseBudget(threadId, runId, gate?.why ?? 'budget', gate?.shared ? { scope: gate.scope ?? 'global', scopeId: gate.scopeId ?? 'global', window: gate.window ?? 'month' } : false); }
     let prepared: PreparedSecrets;
     try { prepared = await this.deps.vault?.prepare(threadId) ?? { env: {}, grants: [] }; } catch (err) { return this.failStart(threadId, runId, err); }
-    if (policy.maxUsd !== null) {
-      await this.pool.query('INSERT INTO budget_holds (scope,scope_id,run_id,amount) VALUES ($1,$2,$3,$4)', ['thread', threadId, runId, reserveAmount]);
+    const [hold] = reservation.holds;
+    if (hold) {
+      await this.pool.query('INSERT INTO budget_holds (scope,scope_id,run_id,amount) VALUES ($1,$2,$3,$4)', [hold.scope, hold.scopeId, hold.runId, hold.amount]);
     }
 
     const adapter = this.adapterFor(thread);
@@ -378,7 +383,7 @@ export class ThreadRunner {
     const eng = thread.engine as { model?: string | null; effort?: string | null };
     this.live.set(threadId, { runId, adapter, sessionId: null });
     let stream: AsyncIterable<AdapterEvent>;
-    const startInput = { runId: runId as never, threadId: threadId as never, prompt, cwd, env: (thread.engine as Row).adapter === 'fake' ? { ...prepared.env, FLOTILLA_THREAD_ROLE: thread.role } : prepared.env, transport, resumeSessionId: null, attachments: files, model: eng.model ?? null, effort: eng.effort ?? null, contextWindow: (thread.engine as Row).contextWindow ?? null, vendorBudget: { maxMicroUsd: policy.maxUsd }, auth: { kind: 'none' }, mcpConfigPath: runToken || mcp ? '/run/flotilla/mcp.json' : null, images: [] };
+    const startInput = { runId: runId as never, threadId: threadId as never, prompt, cwd, env: (thread.engine as Row).adapter === 'fake' ? { ...prepared.env, FLOTILLA_THREAD_ROLE: thread.role } : prepared.env, transport, resumeSessionId: null, attachments: files, model: eng.model ?? null, effort: eng.effort ?? null, contextWindow: (thread.engine as Row).contextWindow ?? null, vendorBudget: { maxMicroUsd: hold?.amount ?? null }, auth: { kind: 'none' }, mcpConfigPath: runToken || mcp ? '/run/flotilla/mcp.json' : null, images: [] };
     try { stream = place.resumeSessionId ? adapter.resume({ ...startInput, adapterSessionId: place.resumeSessionId } as never) : adapter.start(startInput as never); } catch (err) { tokenService?.endRun(runId); throw err; }
     try {
       for await (const event of stream) {
@@ -392,8 +397,8 @@ export class ThreadRunner {
           await this.deps.store.appendEvents(threadId as Thread['id'], [{ runId: runId as never, kind: 'cost.entry', source: 'kernel', trust: 'trusted', payload: m.entry }] as never);
           const { delta } = m.entry;
           await this.pool.query(`UPDATE threads SET spent=jsonb_build_object('usd',(spent->>'usd')::numeric+$2::numeric,'inputTokens',(spent->>'inputTokens')::numeric+$3::numeric,'outputTokens',(spent->>'outputTokens')::numeric+$4::numeric,'cacheTokens',(spent->>'cacheTokens')::numeric+$5::numeric,'machineSec',(spent->>'machineSec')::numeric+$6::numeric),updated_at=now() WHERE id=$1`, [threadId, delta.usd, delta.inputTokens, delta.outputTokens, delta.cacheTokens, delta.machineSec]);
-          const fence = inRunFence({ estimate: usage, wallSec: (Date.now()-started)/1000, hold: { scope: 'thread', scopeId: threadId as never, runId: runId as never, amount: reserveAmount }, policy: policy as never });
-          if (fence !== 'continue' || (policy.maxUsd !== null && usage.usd >= policy.maxUsd)) { state = 'paused_budget'; await adapter.cancel(runId as never).catch(() => undefined); await this.pauseBudget(threadId, runId, fence === 'continue' ? 'usd' : fence.stop); break; }
+          const fence = inRunFence({ estimate: usage, wallSec: (Date.now()-started)/1000, hold: hold ?? { scope: 'thread', scopeId: threadId, runId: runId as RunId, amount: Infinity }, policy });
+          if (fence !== 'continue') { state = 'paused_budget'; await adapter.cancel(runId as never).catch(() => undefined); await this.pauseBudget(threadId, runId, fence.stop); break; }
         }
         if (event.t === 'done' && event.stopReason === 'error') { state = 'failed'; error = adapterError(scrub(event.error ?? '', eventSecrets) as string); }
         if (event.t === 'done' && event.stopReason === 'run_out' && state === 'completed') state = 'run_out';

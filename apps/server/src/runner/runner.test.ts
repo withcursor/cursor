@@ -49,6 +49,22 @@ describe('thread runner',()=>{
     expect(rows[0].usage).toMatchObject({ usd: 300, inputTokens: 5 });
     expect(rows[0].spent).toEqual(rows[0].usage);
   });
+  it('passes only the remaining reservation to the adapter and pauses at that amount', async () => {
+    const adapter = new FakeAdapter();
+    const caps: (number | null)[] = [];
+    adapter.start = async function* (input): AsyncIterable<AdapterEvent> {
+      caps.push(input.vendorBudget.maxMicroUsd);
+      yield { t: 'usage', cumulative: false, usdMicro: caps.length === 1 ? 15000 : 6000 };
+    };
+    const metered = new ThreadRunner({ ...runner.deps, adapters: new Map([['fake', adapter]]) });
+    const thread = await metered.createThread({ ownerId: 'usr_test', title: 'reserve', prompt: 'first', maxUsd: 21000 });
+    await metered.drain();
+    await metered.message(String(thread.id), 'second');
+    await metered.drain();
+    expect.soft(caps).toEqual([20000, 6000]);
+    const { rows } = await pool.query('SELECT state FROM runs WHERE thread_id=$1 ORDER BY ordinal', [thread.id]);
+    expect(rows.map(row => row.state)).toEqual(['completed', 'paused_budget']);
+  });
   it('pauses at cap and raise resumes',async()=>{
     const t=await runner.createThread({ownerId:'usr_test',title:'budget',prompt:'hello',maxUsd:1000,requestId:'req-budget'});
     await waitFor(`SELECT * FROM approvals WHERE thread_id=$1 AND kind='budget' AND state='open'`,[t.id as string]);
