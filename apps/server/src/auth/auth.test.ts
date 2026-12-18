@@ -29,6 +29,14 @@ beforeAll(async () => {
 afterAll(async () => { await store.pool.end(); await authStore(url).pool.end().catch(() => undefined); if (container) await exec('docker', ['rm', '-f', container]).catch(() => undefined); });
 
 describe('auth', () => {
+  it('rejects malformed credentials before setup or login', async () => {
+    for (const path of ['setup', 'login']) {
+      for (const body of [null, { email: 'a@x', password: 42, token: 'bad' }]) {
+        const response = await app.request(`http://local/api/v1/auth/${path}`, { method: 'POST', body: JSON.stringify(body) });
+        expect.soft(response.status, path).toBe(400);
+      }
+    }
+  });
   it('sets up once with token, logs in with secure host-only cookie, and rejects wrong password', async () => {
     const token = await store.getSetupToken();
     expect((await app.request('http://local/api/v1/auth/setup', { method: 'POST', body: JSON.stringify({ email: 'a@x', password: 'pw', token: 'bad' }) })).status).toBe(403);
