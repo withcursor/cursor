@@ -80,8 +80,10 @@ pub const INTER_FONT: &[u8] = include_bytes!("../assets/fonts/Inter.ttf");
 // weight and does not apply the variable wght axis, so semibold needs its own face.
 pub const INTER_MEDIUM_FONT: &[u8] = include_bytes!("../assets/fonts/Inter-Medium.ttf");
 pub const INTER_SEMIBOLD_FONT: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
-pub const INTER_DISPLAY_MEDIUM_FONT: &[u8] = include_bytes!("../assets/fonts/InterDisplay-Medium.ttf");
-pub const INTER_DISPLAY_SEMIBOLD_FONT: &[u8] = include_bytes!("../assets/fonts/InterDisplay-SemiBold.ttf");
+pub const INTER_DISPLAY_MEDIUM_FONT: &[u8] =
+    include_bytes!("../assets/fonts/InterDisplay-Medium.ttf");
+pub const INTER_DISPLAY_SEMIBOLD_FONT: &[u8] =
+    include_bytes!("../assets/fonts/InterDisplay-SemiBold.ttf");
 pub const JETBRAINS_MONO_FONT: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono.ttf");
 pub const CURSOR_MARK_SVG: &[u8] = include_bytes!("../assets/brand/cursor-mark.svg");
 pub const CURSOR_ICON_PNG: &[u8] = include_bytes!("../assets/brand/cursor-icon.png");
